@@ -25,6 +25,8 @@ jobs:
 
   sonarqube:
     name: SonarQube
+    # Runs triggered by Dependabot don't get SONAR_TOKEN, so the scan can't authenticate.
+    if: github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
