@@ -6,6 +6,7 @@ RUN apk add --no-cache python3
 COPY package-lock.json package.json ./
 RUN npm ci --ignore-scripts
 RUN npm_config_build_from_source=true npm rebuild better-sqlite3
+RUN npm prune --omit=dev
 COPY . .
 
 FROM node:24-alpine3.24
