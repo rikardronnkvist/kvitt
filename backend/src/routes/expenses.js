@@ -68,10 +68,11 @@ function normalizeOccurredAt(occurredAt) {
   return parsed.toISOString();
 }
 
-// Car expenses are mileage reimbursements, so an explicit distance is required.
-// Returns undefined when a car expense lacks a valid distance; null for other categories.
+// Car expenses may carry a distance; when given it must be a positive whole number of mil.
+// A car expense without distance is stored with an amount only (null distance).
+// Returns undefined when a car expense has an invalid distance; null for other categories.
 function resolveDistanceMil({ distanceMil, categoryIcon }) {
-  if (categoryIcon !== 'car') {
+  if (categoryIcon !== 'car' || distanceMil == null) {
     return null;
   }
   if (Number.isInteger(distanceMil) && distanceMil > 0) {
@@ -285,7 +286,7 @@ router.post('/:groupId', (req, res) => {
     categoryIcon: category.icon,
   });
   if (distanceMil === undefined) {
-    return res.status(400).json({ error: expenseMessages.distanceRequiredForCar });
+    return res.status(400).json({ error: expenseMessages.invalidDistanceForCar });
   }
 
   if (!memberIds.has(paid_by_user_id)) {
@@ -449,7 +450,7 @@ router.put('/:groupId/:expenseId', (req, res) => {
     categoryIcon: category.icon,
   });
   if (distanceMil === undefined) {
-    return res.status(400).json({ error: expenseMessages.distanceRequiredForCar });
+    return res.status(400).json({ error: expenseMessages.invalidDistanceForCar });
   }
 
   if (!allowedParticipantIds.has(paid_by_user_id)) {

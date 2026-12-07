@@ -92,32 +92,22 @@ function getCarTripTitle(distanceMil) {
   return `Bil ${distanceMil} mil`;
 }
 
-function deriveDistanceMil({ distance_mil: distanceMil, amount }, mileageRate) {
-  const fallbackDistance = Number(distanceMil);
-  if (distanceMil !== '' && Number.isFinite(fallbackDistance) && fallbackDistance > 0) {
-    return Math.round(fallbackDistance);
-  }
-
-  const fallbackFromAmount = Number(amount);
-  if (Number.isFinite(fallbackFromAmount) && fallbackFromAmount >= 0 && mileageRate > 0) {
-    return Math.round(fallbackFromAmount / mileageRate);
-  }
-
-  return 0;
+function hasDistance(distanceMil) {
+  const numericDistance = Number(distanceMil);
+  return distanceMil !== '' && distanceMil != null && Number.isInteger(numericDistance) && numericDistance > 0;
 }
 
-function getCategorySelectionUpdate(previous, category, categories, mileageRate) {
+function getCategorySelectionUpdate(previous, category, categories) {
   const previousCategory = categories.find((item) => String(item.id) === String(previous.category_id));
   const trimmedTitle = previous.title.trim();
   const shouldSyncTitle = !trimmedTitle
     || (previousCategory && trimmedTitle === previousCategory.name)
     || isCarTripTitle(trimmedTitle);
   const selectingCarTrip = category.icon === 'car';
-  const derivedDistance = deriveDistanceMil(previous, mileageRate);
   let nextTitle = previous.title;
 
-  if (selectingCarTrip) {
-    nextTitle = getCarTripTitle(derivedDistance);
+  if (selectingCarTrip && hasDistance(previous.distance_mil)) {
+    nextTitle = getCarTripTitle(Number(previous.distance_mil));
   } else if (shouldSyncTitle) {
     nextTitle = category.name;
   }
@@ -125,36 +115,32 @@ function getCategorySelectionUpdate(previous, category, categories, mileageRate)
   return {
     ...previous,
     category_id: String(category.id),
-    distance_mil: selectingCarTrip ? String(derivedDistance) : previous.distance_mil,
     title: nextTitle,
   };
 }
 
-function getDistanceMilUpdate(previous, distanceMil, mileageRate) {
-  const numericDistance = Number(distanceMil);
-  const calculatedAmount = Number.isFinite(numericDistance) && numericDistance >= 0
-    ? String(Math.round(numericDistance * mileageRate))
-    : '';
+// Distance drives the amount and title; the amount never drives the distance or title.
+function getDistanceMilUpdate(previous, distanceMil, mileageRate, carCategoryName) {
+  if (!hasDistance(distanceMil)) {
+    return {
+      ...previous,
+      distance_mil: distanceMil,
+      title: isCarTripTitle(previous.title) ? carCategoryName : previous.title,
+    };
+  }
 
   return {
     ...previous,
     distance_mil: distanceMil,
-    amount: calculatedAmount,
-    title: getCarTripTitle(distanceMil || 0),
+    amount: String(Math.min(99999, Math.round(Number(distanceMil) * mileageRate))),
+    title: getCarTripTitle(Number(distanceMil)),
   };
 }
 
-function getAmountUpdate(previous, amountValue, isCarTripCategory, mileageRate) {
-  const numericAmount = Number(amountValue);
-  const derivedDistance = Number.isFinite(numericAmount) && numericAmount >= 0 && mileageRate > 0
-    ? String(Math.round(numericAmount / mileageRate))
-    : '';
-
+function getAmountUpdate(previous, amountValue) {
   return {
     ...previous,
     amount: amountValue,
-    distance_mil: isCarTripCategory ? derivedDistance : previous.distance_mil,
-    title: isCarTripCategory ? getCarTripTitle(derivedDistance || 0) : previous.title,
   };
 }
 
@@ -175,7 +161,7 @@ function getCustomDifferenceClass(hasValidAmount, customDifference) {
   return customDifference === 0 ? 'amount-positive' : 'amount-negative';
 }
 
-function CategorySelector({ categories, form, setForm, mileageRate }) {
+function CategorySelector({ categories, form, setForm }) {
   const selectedDescription = categories
     .find((category) => String(category.id) === String(form.category_id))
     ?.description?.trim();
@@ -191,7 +177,7 @@ function CategorySelector({ categories, form, setForm, mileageRate }) {
               key={category.id}
               type="button"
               title={category.description?.trim() || category.name}
-              onClick={() => setForm((previous) => getCategorySelectionUpdate(previous, category, categories, mileageRate))}
+              onClick={() => setForm((previous) => getCategorySelectionUpdate(previous, category, categories))}
               className={[
                 'inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium transition',
                 isActive
@@ -426,6 +412,7 @@ export default function ExpenseFormFields({
   const { amount, selectedMembers, equalSplits, customTotal, customDifference, hasValidAmount, percentTotal, percentSplits, percentDifference } = getSplitSummary(form, members);
   const selectedCategory = categories.find((category) => String(category.id) === String(form.category_id));
   const isCarTripCategory = selectedCategory?.icon === 'car';
+  const isTitleFromDistance = isCarTripCategory && hasDistance(form.distance_mil);
   let sharesValid = true;
   if (form.split_type === 'custom') {
     sharesValid = !hasValidAmount || customDifference === 0;
@@ -453,7 +440,7 @@ export default function ExpenseFormFields({
 
   return (
     <form className="space-y-6" onSubmit={handleSubmit}>
-      <CategorySelector categories={categories} form={form} setForm={setForm} mileageRate={mileageRate} />
+      <CategorySelector categories={categories} form={form} setForm={setForm} />
 
       <div className="grid gap-4 md:grid-cols-4">
         <label className="field-label md:col-span-4">
@@ -462,8 +449,8 @@ export default function ExpenseFormFields({
             value={form.title}
             onChange={(event) => setForm((previous) => ({ ...previous, title: event.target.value }))}
             placeholder="Till exempel middag eller hotell"
-            readOnly={isCarTripCategory}
-            style={isCarTripCategory ? { background: 'var(--app-surface-muted)', color: 'var(--text-muted)', cursor: 'not-allowed' } : undefined}
+            readOnly={isTitleFromDistance}
+            style={isTitleFromDistance ? { background: 'var(--app-surface-muted)', color: 'var(--text-muted)', cursor: 'not-allowed' } : undefined}
             required
           />
         </label>
@@ -480,7 +467,7 @@ export default function ExpenseFormFields({
                   value={form.distance_mil || ''}
                   onChange={(event) => {
                     const distanceMil = sanitizeIntegerInput(event.target.value);
-                    setForm((previous) => getDistanceMilUpdate(previous, distanceMil, mileageRate));
+                    setForm((previous) => getDistanceMilUpdate(previous, distanceMil, mileageRate, selectedCategory.name));
                   }}
                   placeholder="0"
                   style={{ paddingRight: '2.6rem' }}
@@ -499,7 +486,7 @@ export default function ExpenseFormFields({
                   onChange={(event) => {
                     const raw = sanitizeIntegerInput(event.target.value);
                     const amountValue = raw === '' ? '' : String(Math.min(99999, Math.max(1, Number(raw))));
-                    setForm((previous) => getAmountUpdate(previous, amountValue, isCarTripCategory, mileageRate));
+                    setForm((previous) => getAmountUpdate(previous, amountValue));
                   }}
                   placeholder="0"
                   required
@@ -521,7 +508,7 @@ export default function ExpenseFormFields({
                 onChange={(event) => {
                   const raw = sanitizeIntegerInput(event.target.value);
                   const amountValue = raw === '' ? '' : String(Math.min(99999, Math.max(1, Number(raw))));
-                  setForm((previous) => getAmountUpdate(previous, amountValue, isCarTripCategory, mileageRate));
+                  setForm((previous) => getAmountUpdate(previous, amountValue));
                 }}
                 placeholder="0"
                 required

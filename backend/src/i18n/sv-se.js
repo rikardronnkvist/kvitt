@@ -35,7 +35,7 @@ export const oauthMessages = {
 // Admins can change them afterwards; seeding only fills in empty descriptions.
 export const defaultCategoryDescriptions = {
   Övrigt: 'Allt som inte passar i någon annan kategori, till exempel presenter, biljetter, hyrd utrustning och avgifter.',
-  Bil: 'Milersättning för körning med egen bil. Antal mil krävs, och beloppet räknas fram från gruppens milersättning. Parkering, tullar, bränsle och laddning hör inte hit.',
+  Bil: 'Milersättning för körning med egen bil. Anges antal mil räknas beloppet fram från gruppens milersättning, annars anges beloppet direkt. Parkering, tullar, bränsle och laddning hör inte hit.',
   Resa: 'Resekostnader utöver egen bils milersättning, till exempel tåg, flyg, buss, taxi, hyrbil, parkering, vägtullar, färjor och bränsle eller laddning.',
   Mat: 'Måltider och livsmedel, som restaurang, café, take-away och matinköp.',
   Dryck: 'Dryck som köps separat från mat, till exempel bar, vin, öl och systembolaget.',
@@ -43,7 +43,7 @@ export const defaultCategoryDescriptions = {
 };
 
 export const expenseMessages = {
-  distanceRequiredForCar: 'Antal mil krävs för kategorin Bil och måste vara ett heltal större än 0.',
+  invalidDistanceForCar: 'Antal mil för kategorin Bil måste vara ett heltal större än 0.',
 };
 
 export const groupMembershipMessages = {

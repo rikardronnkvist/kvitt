@@ -268,7 +268,7 @@
     "invalidCustomAmount": "Ange ett giltigt heltalsbelopp för {name}.",
     "customSharesMustMatch": "Summan av egna andelar måste motsvara utgiftens totalbelopp.",
     "invalidDateTime": "Ange ett giltigt datum och tid.",
-    "distanceRequired": "Ange antal mil (heltal större än 0) för kategorin Bil."
+    "invalidDistance": "Antal mil måste vara ett heltal större än 0."
   },
   "users": {
     "userWithId": "Användare {id}",

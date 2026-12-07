@@ -38,7 +38,6 @@ export default function AddExpense() {
           members: groupData.members || [],
           categories: categoriesData,
           currentUserId: getCurrentUserId(),
-          mileageRate: resolveMileageRate(groupData?.mileage_rate),
         }));
         setError('');
       } catch (loadError) {

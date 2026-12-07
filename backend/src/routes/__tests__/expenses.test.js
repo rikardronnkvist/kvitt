@@ -93,18 +93,18 @@ afterAll(async () => {
 });
 
 describe('expense mileage persistence', () => {
-  it('rejects car expenses without distance_mil instead of guessing it', async () => {
+  it('stores car expenses without distance_mil as amount only, without guessing a distance', async () => {
     const response = await createExpense({
       title: 'Bil ToR Sandviken',
-      amount: 300,
+      amount: 900,
       category_id: carCategoryId,
       paid_by_user_id: userId,
       notes: '15 mil × 20 kr/mil',
       occurred_at: '2026-09-28T09:50:00.000Z',
     });
 
-    expect(response.status).toBe(400);
-    expect(db.prepare('SELECT COUNT(*) AS count FROM expenses').get().count).toBe(0);
+    expect(response.status).toBe(201);
+    await expect(response.json()).resolves.toMatchObject({ title: 'Bil ToR Sandviken', amount: 900, distance_mil: null });
   });
 
   it('rejects car expenses with zero distance_mil', async () => {
@@ -144,7 +144,7 @@ describe('expense mileage persistence', () => {
     await expect(updated.json()).resolves.toMatchObject({ id: expense.id, distance_mil: 12 });
   });
 
-  it('rejects switching an expense to the car category without distance_mil', async () => {
+  it('allows switching an expense to the car category without distance_mil', async () => {
     const created = await createExpense({
       title: 'Parkering',
       amount: 225,
@@ -162,7 +162,8 @@ describe('expense mileage persistence', () => {
       occurred_at: '2026-09-28T09:50:00.000Z',
     });
 
-    expect(updated.status).toBe(400);
+    expect(updated.status).toBe(200);
+    await expect(updated.json()).resolves.toMatchObject({ category_id: carCategoryId, distance_mil: null });
   });
 
   it('stores explicit distance_mil updates and clears it for non-car categories', async () => {
@@ -193,7 +194,7 @@ describe('expense mileage persistence', () => {
     });
   });
 
-  it('rejects an explicit null distance_mil on a car expense', async () => {
+  it('clears the distance when a car expense is updated with an explicit null distance_mil', async () => {
     const created = await createExpense({
       title: 'Bil 12 mil',
       amount: 240,
@@ -214,8 +215,8 @@ describe('expense mileage persistence', () => {
       occurred_at: '2026-09-28T10:00:00.000Z',
     });
 
-    expect(updated.status).toBe(400);
-    expect(db.prepare('SELECT distance_mil FROM expenses WHERE id = ?').get(expense.id).distance_mil).toBe(12);
+    expect(updated.status).toBe(200);
+    expect(db.prepare('SELECT distance_mil FROM expenses WHERE id = ?').get(expense.id).distance_mil).toBeNull();
   });
 });
 
@@ -229,7 +230,7 @@ describe('expense categories', () => {
     const categories = await response.json();
     const car = categories.find((category) => category.icon === 'car');
     const travel = categories.find((category) => category.name === 'Resa');
-    expect(car.description).toMatch(/Antal mil krävs/u);
+    expect(car.description).toMatch(/antal mil/u);
     expect(travel.description).toMatch(/parkering/u);
   });
 
