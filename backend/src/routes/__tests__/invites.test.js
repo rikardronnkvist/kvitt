@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import express from 'express';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -12,7 +13,7 @@ const { default: invitesRouter } = await import('../invites.js');
 
 const memberId = 96001;
 const outsiderId = 96002;
-const inviteToken = '02d71107-7c87-4984-8ce6-ea1b74d363e8';
+const inviteToken = crypto.randomUUID();
 let server;
 let baseUrl;
 
@@ -87,7 +88,7 @@ describe('GET /api/invite/:token/membership', () => {
   });
 
   it('rejects unknown invite tokens', async () => {
-    const response = await getMembership(memberId, '00000000-0000-0000-0000-000000000000');
+    const response = await getMembership(memberId, crypto.randomUUID());
 
     expect(response.status).toBe(410);
   });
