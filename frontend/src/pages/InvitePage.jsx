@@ -38,20 +38,50 @@ export default function InvitePage() {
   useEffect(() => {
     let active = true;
     setLoading(true);
+
+    // Returns the group slug if the logged-in user already belongs to the group.
+    // Failures are ignored so the regular invite flow is shown instead.
+    const getExistingMembershipSlug = async () => {
+      const authToken = localStorage.getItem('token');
+      if (!authToken) return null;
+      try {
+        const res = await fetch(`/api/invite/${encodeURIComponent(token)}/membership`, {
+          headers: { Authorization: `Bearer ${authToken}` },
+        });
+        if (!res.ok) return null;
+        const data = await res.json();
+        return data.is_member && data.slug ? data.slug : null;
+      } catch {
+        return null;
+      }
+    };
+
     fetch(`/api/invite/${encodeURIComponent(token)}`)
       .then(async (res) => {
-        if (!active) return;
         if (!res.ok) {
           const data = await res.json().catch(() => ({}));
           throw new Error(data.error || t('invitePage.invalidOrExpiredInvite'));
         }
         return res.json();
       })
-      .then((data) => { if (active) setInviteInfo(data); })
-      .catch((err) => { if (active) setError(err.message); })
-      .finally(() => { if (active) setLoading(false); });
+      .then(async (data) => {
+        if (!active) return;
+        const memberSlug = await getExistingMembershipSlug();
+        if (!active) return;
+        if (memberSlug) {
+          navigate(`/groups/${encodeURIComponent(memberSlug)}`, { replace: true });
+          return;
+        }
+        setInviteInfo(data);
+        setLoading(false);
+      })
+      .catch((err) => {
+        if (!active) return;
+        setError(err.message);
+        setLoading(false);
+      });
     return () => { active = false; };
-  }, [token]);
+  }, [token, navigate]);
 
   const goToAuth = (path) => {
     sessionStorage.setItem(PENDING_INVITE_TOKEN_KEY, token);

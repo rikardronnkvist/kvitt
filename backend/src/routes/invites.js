@@ -3,7 +3,7 @@ import { z } from 'zod';
 import authMiddleware from '../middleware/auth.js';
 import { db } from '../db/database.js';
 import { getSubscriptionsForUsers, isConfigured, sendPushNotification } from '../utils/push.js';
-import { notifications } from '../i18n/sv-se.js';
+import { inviteMessages, notifications } from '../i18n/sv-se.js';
 
 const router = express.Router();
 
@@ -21,7 +21,7 @@ function getValidInvite(token) {
 router.get('/:token', (req, res) => {
   const invite = getValidInvite(req.params.token);
   if (!invite) {
-    return res.status(410).json({ error: 'Inbjudningslänken har gått ut eller är ogiltig.' });
+    return res.status(410).json({ error: inviteMessages.invalidOrExpired });
   }
 
   const placeholders = db.prepare(`
@@ -40,6 +40,20 @@ router.get('/:token', (req, res) => {
     },
     placeholders,
   });
+});
+
+// Authenticated: tell the current user whether they already belong to the invited group
+router.get('/:token/membership', authMiddleware, (req, res) => {
+  const invite = getValidInvite(req.params.token);
+  if (!invite) {
+    return res.status(410).json({ error: inviteMessages.invalidOrExpired });
+  }
+
+  const isMember = Boolean(db.prepare(
+    'SELECT 1 FROM group_members WHERE group_id = ? AND user_id = ?',
+  ).get(invite.group_id, req.user.id));
+
+  return res.json({ is_member: isMember, slug: isMember ? invite.group_slug : null });
 });
 
 const acceptSchema = z.object({
@@ -69,7 +83,7 @@ function getMatchingPlaceholderId(groupId, fullName) {
 router.post('/:token/accept', authMiddleware, (req, res) => {
   const invite = getValidInvite(req.params.token);
   if (!invite) {
-    return res.status(410).json({ error: 'Inbjudningslänken har gått ut eller är ogiltig.' });
+    return res.status(410).json({ error: inviteMessages.invalidOrExpired });
   }
 
   const parsed = acceptSchema.safeParse(req.body);
