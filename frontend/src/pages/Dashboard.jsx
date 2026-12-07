@@ -78,7 +78,7 @@ export default function Dashboard() {
       }, POLL_INTERVAL);
     };
 
-    const onVisibilityChange = () => { checkAndRefresh(); };
+    const onVisibilityChange = () => { void checkAndRefresh(); };
 
     schedule();
     document.addEventListener('visibilitychange', onVisibilityChange);

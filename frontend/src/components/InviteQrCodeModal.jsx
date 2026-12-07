@@ -16,29 +16,18 @@ export default function InviteQrCodeModal({
   const [qrError, setQrError] = useState('');
 
   useEffect(() => {
-    let active = true;
     if (!inviteUrl) {
       setQrDataUrl('');
-      return () => {
-        active = false;
-      };
+      return;
     }
 
-    setQrError('');
-    createQrDataUrl(inviteUrl)
-      .then((value) => {
-        if (!active) return;
-        setQrDataUrl(value);
-      })
-      .catch(() => {
-        if (!active) return;
-        setQrDataUrl('');
-        setQrError(t('inviteQr.qrCreateFailed'));
-      });
-
-    return () => {
-      active = false;
-    };
+    try {
+      setQrDataUrl(createQrDataUrl(inviteUrl));
+      setQrError('');
+    } catch {
+      setQrDataUrl('');
+      setQrError(t('inviteQr.qrCreateFailed'));
+    }
   }, [inviteUrl]);
 
   return (

@@ -98,7 +98,7 @@ export default function QrScannerModal({ onClose, onDetected }) {
       }
     };
 
-    start();
+    void start();
 
     return () => {
       active = false;

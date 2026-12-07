@@ -1,4 +1,7 @@
 export const notifications = {
+  appName: 'Kvitt',
+  unknownMember: 'Någon',
+  expenseAdded: (creatorName, title, amount, currency) => `${creatorName} lade till "${title}" – ${amount.toLocaleString('sv-SE')} ${currency}`,
   groupMemberJoined: (memberName) => `${memberName} gick med i gruppen`,
 };
 

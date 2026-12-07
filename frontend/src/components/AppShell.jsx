@@ -705,7 +705,7 @@ export default function AppShell() {
     if (!isPushSupported()) { setNotifState('unsupported'); return; }
     if (isIosNonStandalone()) { setNotifState('ios_install'); return; }
     if (localStorage.getItem('notifications_dismissed')) { setNotifState('dismissed'); return; }
-    getSubscriptionState().then(setNotifState);
+    getSubscriptionState().then(setNotifState).catch(() => setNotifState('unsupported'));
   }, []);
 
   const handleEnableNotifications = async () => {

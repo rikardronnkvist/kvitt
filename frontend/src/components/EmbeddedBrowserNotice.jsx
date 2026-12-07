@@ -37,7 +37,7 @@ export default function EmbeddedBrowserNotice({ forceShow = false }) {
         {copied ? <Check size={18} aria-hidden="true" /> : <Copy size={18} aria-hidden="true" />}
         {t('auth.copyBrowserLink')}
       </button>
-      <div role="status" className="text-sm text-[var(--text-secondary)]">
+      <output className="block text-sm text-[var(--text-secondary)]">
         {copied ? t('auth.browserLinkCopied') : null}
         {copyFailed ? (
           <label className="field-label">
@@ -45,7 +45,7 @@ export default function EmbeddedBrowserNotice({ forceShow = false }) {
             <input aria-label={t('auth.browserLinkLabel')} type="text" readOnly value={manualLink} onFocus={(event) => event.target.select()} className="w-full min-w-0" />
           </label>
         ) : null}
-      </div>
+      </output>
     </aside>
   );
 }

@@ -6,7 +6,7 @@ import { getSubscriptionsForUsers, sendPushNotification, isConfigured } from '..
 import { toAvatarUrl } from '../utils/avatar.js';
 import { logActivity, resolveRequestIp } from '../utils/activity-log.js';
 import { changesFormerMemberBalance, getExpenseBalanceEffects } from '../utils/balance.js';
-import { expenseMessages, groupMembershipMessages } from '../i18n/sv-se.js';
+import { expenseMessages, groupMembershipMessages, notifications } from '../i18n/sv-se.js';
 
 const router = express.Router();
 router.use(authMiddleware);
@@ -358,16 +358,16 @@ router.post('/:groupId', (req, res) => {
 
   if (isConfigured()) {
     const group = db.prepare('SELECT name, slug FROM groups WHERE id = ?').get(groupId);
-    const creatorName = db.prepare('SELECT full_name FROM users WHERE id = ?').get(req.user.id)?.full_name || 'Någon';
+    const creatorName = db.prepare('SELECT full_name FROM users WHERE id = ?').get(req.user.id)?.full_name || notifications.unknownMember;
     const recipients = groupMembers
       .filter((m) => m.id !== req.user.id && !m.is_placeholder)
       .map((m) => m.id);
     const subscriptions = getSubscriptionsForUsers(recipients);
     // fire-and-forget — don't block the response
-    Promise.allSettled(subscriptions.map((sub) =>
+    void Promise.allSettled(subscriptions.map((sub) =>
       sendPushNotification(sub, {
-        title: group?.name ?? 'Kvitt',
-        body: `${creatorName} lade till "${title}" – ${amount.toLocaleString('sv-SE')} ${currency}`,
+        title: group?.name ?? notifications.appName,
+        body: notifications.expenseAdded(creatorName, title, amount, currency),
         url: `/groups/${group?.slug ?? groupId}`,
       }),
     ));
@@ -444,7 +444,7 @@ router.put('/:groupId/:expenseId', (req, res) => {
   if (!occurredAt) {
     return res.status(400).json({ error: 'Ogiltigt datum eller tid för utlägget.' });
   }
-  const distanceMilProvided = Object.prototype.hasOwnProperty.call(req.body ?? {}, 'distance_mil');
+  const distanceMilProvided = Object.hasOwn(req.body ?? {}, 'distance_mil');
   const distanceMil = resolveDistanceMil({
     distanceMil: distanceMilProvided ? parsed.data.distance_mil : expense.distance_mil,
     categoryIcon: category.icon,

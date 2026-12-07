@@ -62,15 +62,11 @@ export default function QrLoginModal({ onClose }) {
         setSession(data);
         setStatus('pending');
 
-        createQrDataUrl(data.loginUrl)
-          .then((url) => {
-            if (!activeRef.current) return;
-            setQrDataUrl(url);
-          })
-          .catch(() => {
-            if (!activeRef.current) return;
-            setError(t('qrLogin.qrCreateFailed'));
-          });
+        try {
+          setQrDataUrl(createQrDataUrl(data.loginUrl));
+        } catch {
+          setError(t('qrLogin.qrCreateFailed'));
+        }
 
         pollRef.current = setInterval(async () => {
           if (!activeRef.current) return;

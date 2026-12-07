@@ -47,7 +47,7 @@ export default function AddExpense() {
       }
     };
 
-    loadGroup();
+    void loadGroup();
   }, [slug]);
 
   const groupSlug = group?.slug || slug;

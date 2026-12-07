@@ -57,8 +57,8 @@ export default function ApiTokens() {
   };
 
   useEffect(() => {
-    loadTokens();
-    loadGrants();
+    void loadTokens();
+    void loadGrants();
   }, []);
 
   const createToken = async (event) => {
