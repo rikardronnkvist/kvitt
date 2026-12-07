@@ -25,6 +25,7 @@ jobs:
       matrix:
         language:
           - javascript-typescript
+          - actions
 
     steps:
       - name: Check out repository
@@ -37,6 +38,7 @@ jobs:
           queries: security-and-quality
 
       - name: Autobuild
+        if: matrix.language != 'actions'
         uses: github/codeql-action/autobuild@v4
 
       - name: Perform CodeQL Analysis
