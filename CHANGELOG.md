@@ -1,10 +1,15 @@
 # Changelog
 
-## Unreleased
+## 1.3.17 - 2026-12-07
 
 ### Changed
 - Replaced the MPL-2.0 licensed `web-push` dependency with a built-in Web Push sender (VAPID + aes128gcm) using Node's crypto module. Existing VAPID keys and push subscriptions keep working.
 - Moved Tailwind CSS to frontend devDependencies since it is only used at build time.
+- Made distance optional for car (Bil) expenses. Entering an amount no longer derives the distance or rewrites the title; entering a distance still calculates the amount.
+- Existing group members who open an invite link are now redirected straight to the group.
+
+### Updated
+- Updated dependencies across the backend, frontend, and MCP packages, including Vite, React Router, Lucide icons, better-sqlite3, express-rate-limit, Vitest, and cross-spawn.
 
 ## 1.3.16 - 2026-11-18
 
