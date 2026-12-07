@@ -42,6 +42,20 @@ router.get('/:token', (req, res) => {
   });
 });
 
+// Authenticated: tell the current user whether they already belong to the invited group
+router.get('/:token/membership', authMiddleware, (req, res) => {
+  const invite = getValidInvite(req.params.token);
+  if (!invite) {
+    return res.status(410).json({ error: 'Inbjudningslänken har gått ut eller är ogiltig.' });
+  }
+
+  const isMember = Boolean(db.prepare(
+    'SELECT 1 FROM group_members WHERE group_id = ? AND user_id = ?',
+  ).get(invite.group_id, req.user.id));
+
+  return res.json({ is_member: isMember, slug: isMember ? invite.group_slug : null });
+});
+
 const acceptSchema = z.object({
   placeholder_id: z.number().int().positive().optional(),
 });
