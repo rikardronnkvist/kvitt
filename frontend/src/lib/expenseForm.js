@@ -85,7 +85,7 @@ function isCarCategory(categories, categoryId) {
 }
 
 function extractDistanceMil(value) {
-  const match = /(\d{1,6})\s*mil\b/iu.exec(String(value || ''));
+  const match = /(?<!\d)(\d+)\s*mil\b/iu.exec(String(value || ''));
   if (!match) {
     return null;
   }
