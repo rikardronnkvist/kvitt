@@ -1,12 +1,12 @@
-import { sendNotification, setVapidDetails } from 'web-push';
 import { db } from '../db/database.js';
+import { sendNotification } from './web-push.js';
 
-if (process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY) {
-  setVapidDetails(
-    `mailto:${process.env.VAPID_CONTACT_EMAIL || 'admin@example.com'}`,
-    process.env.VAPID_PUBLIC_KEY,
-    process.env.VAPID_PRIVATE_KEY,
-  );
+function getVapidDetails() {
+  return {
+    publicKey: process.env.VAPID_PUBLIC_KEY,
+    privateKey: process.env.VAPID_PRIVATE_KEY,
+    subject: `mailto:${process.env.VAPID_CONTACT_EMAIL || 'admin@example.com'}`,
+  };
 }
 
 export function getSubscriptionsForUsers(userIds) {
@@ -22,6 +22,7 @@ export async function sendPushNotification(subscription, payload) {
     await sendNotification(
       { endpoint: subscription.endpoint, keys: { p256dh: subscription.p256dh, auth: subscription.auth } },
       JSON.stringify(payload),
+      getVapidDetails(),
     );
   } catch (err) {
     if (err.statusCode === 410) {

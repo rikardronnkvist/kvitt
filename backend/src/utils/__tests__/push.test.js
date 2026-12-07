@@ -1,10 +1,10 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { generateVAPIDKeys } from 'web-push';
 import { describe, expect, it } from 'vitest';
+import { generateVapidKeys } from '../web-push.js';
 
 const execFileAsync = promisify(execFile);
-const vapidKeys = generateVAPIDKeys();
+const vapidKeys = generateVapidKeys();
 
 describe('push module startup', () => {
   it.each([false, true])('loads in Node with VAPID configured: %s', async (configured) => {
