@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Copy, SendHorizontal } from 'lucide-react';
-import QRCode from 'qrcode';
+import { createQrDataUrl } from '../lib/qrCode.js';
 import ModalShell from './ModalShell.jsx';
 import { t } from '../lib/i18n.js';
 
@@ -25,14 +25,7 @@ export default function InviteQrCodeModal({
     }
 
     setQrError('');
-    QRCode.toDataURL(inviteUrl, {
-      width: 320,
-      margin: 1,
-      color: {
-        dark: '#0f172a',
-        light: '#ffffff',
-      },
-    })
+    createQrDataUrl(inviteUrl)
       .then((value) => {
         if (!active) return;
         setQrDataUrl(value);
