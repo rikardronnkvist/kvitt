@@ -19,5 +19,8 @@
   },
   "devDependencies": {
     "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "nanoid": "^6.0.2"
   }
 }

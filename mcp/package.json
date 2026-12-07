@@ -12,5 +12,8 @@
     "express": "5.2.1",
     "express-rate-limit": "8.7.0",
     "zod": "^4.6.7"
+  },
+  "overrides": {
+    "which": "^7.0.0"
   }
 }
