@@ -6,15 +6,15 @@ import { createExpenseForm } from '../lib/expenseForm.js';
 import { t } from '../lib/i18n.js';
 
 export default function EditExpenseModal({ expense, members, categories, mileageRate, groupId, onClose, onSave, onDelete }) {
-  const [form, setForm] = useState(() => createExpenseForm({ members, categories, expense, mileageRate }));
+  const [form, setForm] = useState(() => createExpenseForm({ members, categories, expense }));
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (expense) {
-      setForm(createExpenseForm({ members, categories, expense, mileageRate }));
+      setForm(createExpenseForm({ members, categories, expense }));
     }
-  }, [expense, members, categories, mileageRate]);
+  }, [expense, members, categories]);
 
   useEffect(() => {
     const handleEscape = (event) => {

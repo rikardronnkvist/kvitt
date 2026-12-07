@@ -1,7 +1,6 @@
 import { getUserDisplayName } from './users.js';
 import { getDefaultCategoryId } from './expenseCategories.js';
 import { t } from './i18n.js';
-import { DEFAULT_MILEAGE_RATE } from './mileage.js';
 
 function toLocalDateTimeInputValue(input) {
   const date = input ? new Date(input) : new Date();
@@ -93,7 +92,7 @@ function extractDistanceMil(value) {
   return Number(match[1]);
 }
 
-function resolveInitialDistanceMil(expense, categories, mileageRate) {
+function resolveInitialDistanceMil(expense, categories) {
   if (!expense || !isCarCategory(categories, expense.category_id)) {
     return '';
   }
@@ -102,19 +101,14 @@ function resolveInitialDistanceMil(expense, categories, mileageRate) {
   }
 
   const derivedDistance = extractDistanceMil(expense.notes) ?? extractDistanceMil(expense.title);
-  if (Number.isInteger(derivedDistance) && derivedDistance >= 0) {
+  if (Number.isInteger(derivedDistance) && derivedDistance > 0) {
     return String(derivedDistance);
-  }
-
-  const numericAmount = Number(expense.amount);
-  if (Number.isFinite(numericAmount) && numericAmount >= 0 && mileageRate > 0) {
-    return String(Math.round(numericAmount / mileageRate));
   }
 
   return '';
 }
 
-export function createExpenseForm({ members, categories = [], currentUserId, defaultPaidByUserId, expense, mileageRate = DEFAULT_MILEAGE_RATE }) {
+export function createExpenseForm({ members, categories = [], currentUserId, defaultPaidByUserId, expense }) {
   const defaultPayerId = resolveDefaultPayerId({ defaultPaidByUserId, currentUserId, expense, members });
 
   const includedUsers = Object.fromEntries(
@@ -139,7 +133,7 @@ export function createExpenseForm({ members, categories = [], currentUserId, def
     paid_by_user_id: String(expense?.paid_by_user_id || defaultPayerId),
     notes: expense?.notes || '',
     occurred_at: toLocalDateTimeInputValue(expense?.occurred_at || expense?.created_at),
-    distance_mil: resolveInitialDistanceMil(expense, categories, mileageRate),
+    distance_mil: resolveInitialDistanceMil(expense, categories),
     split_type: deriveSplitType(expense, members),
     included_users: includedUsers,
     custom_amounts: customAmounts,
@@ -234,10 +228,12 @@ export function buildExpensePayload(form, members, categories = []) {
   if (carTripCategory) {
     const distanceInput = String(form.distance_mil ?? '').trim();
     const parsedDistanceMil = Number(distanceInput);
-    if (distanceInput === '' || !Number.isInteger(parsedDistanceMil) || parsedDistanceMil <= 0) {
-      throw new Error(t('expenseForm.distanceRequired'));
+    if (distanceInput !== '') {
+      if (!Number.isInteger(parsedDistanceMil) || parsedDistanceMil <= 0) {
+        throw new Error(t('expenseForm.invalidDistance'));
+      }
+      distanceMil = parsedDistanceMil;
     }
-    distanceMil = parsedDistanceMil;
   }
 
   return {

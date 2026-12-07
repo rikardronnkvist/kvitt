@@ -335,7 +335,7 @@ server.registerTool('list_expenses', {
 });
 
 server.registerTool('create_expense', {
-  description: "Create a persistent expense in a group where the authenticated Kvitt user is a member. Amounts are whole currency units. Choose category_id from list_expense_categories based on the category descriptions. The Bil category is only for mileage reimbursement when driving your own car and requires distance_mil (a whole number of mil, at least 1); parking, tolls, fuel and charging are not Bil. If group_id is omitted, the user's most recently used group (is_default in list_groups) is used. If paid_by_user_id is omitted, the authenticated user is the payer. If splits are omitted, the expense is split equally across all members and any remainder is assigned in member order. Requires permission to create expenses.",
+  description: "Create a persistent expense in a group where the authenticated Kvitt user is a member. Amounts are whole currency units. Choose category_id from list_expense_categories based on the category descriptions. The Bil category is only for mileage reimbursement when driving your own car; distance_mil (a whole number of mil, at least 1) is optional and should be given when the distance is known; parking, tolls, fuel and charging are not Bil. If group_id is omitted, the user's most recently used group (is_default in list_groups) is used. If paid_by_user_id is omitted, the authenticated user is the payer. If splits are omitted, the expense is split equally across all members and any remainder is assigned in member order. Requires permission to create expenses.",
   annotations: { destructiveHint: false },
   inputSchema: {
     group_id: z.coerce.number().int().positive().optional(),
@@ -402,7 +402,7 @@ const expenseInputSchema = {
 };
 
 server.registerTool('update_expense', {
-  description: 'Replace an existing expense in a group where the authenticated Kvitt user is a member. The complete expense payload is required; amounts are whole currency units. Choose category_id from list_expense_categories based on the category descriptions. The Bil category is only for mileage reimbursement and requires distance_mil (a whole number of mil, at least 1); if distance_mil is omitted the stored distance is kept.',
+  description: 'Replace an existing expense in a group where the authenticated Kvitt user is a member. The complete expense payload is required; amounts are whole currency units. Choose category_id from list_expense_categories based on the category descriptions. The Bil category is only for mileage reimbursement; distance_mil (a whole number of mil, at least 1) is optional, and if omitted the stored distance is kept.',
   annotations: { destructiveHint: false },
   inputSchema: expenseInputSchema,
 }, async ({ group_id: groupId, expense_id: expenseId, ...expense }, extra) => {
