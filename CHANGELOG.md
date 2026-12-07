@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+- Replaced the MPL-2.0 licensed `web-push` dependency with a built-in Web Push sender (VAPID + aes128gcm) using Node's crypto module. Existing VAPID keys and push subscriptions keep working.
+- Moved Tailwind CSS to frontend devDependencies since it is only used at build time.
+
 ## 1.3.16 - 2026-11-18
 
 ### Fixed

@@ -92,7 +92,7 @@ Kvitt can send Web Push notifications to group members when a new expense is add
 
 Generate a VAPID keypair:
 ```bash
-npx web-push generate-vapid-keys
+node -e "const e=require('crypto').createECDH('prime256v1');e.generateKeys();console.log('VAPID_PUBLIC_KEY='+e.getPublicKey('base64url'));console.log('VAPID_PRIVATE_KEY='+e.getPrivateKey('base64url'))"
 ```
 
 Copy the output into your `.env` (or Docker Compose environment):
