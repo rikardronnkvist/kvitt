@@ -57,3 +57,7 @@ export const groupMembershipMessages = {
   ownBalanceNotZero: 'Du måste ha balans 0 för att kunna lämna gruppen.',
   formerMemberBalanceChanged: 'Ändringen skulle påverka balansen för en person som inte längre är medlem i gruppen.',
 };
+
+export const inviteMessages = {
+  invalidOrExpired: 'Inbjudningslänken har gått ut eller är ogiltig.',
+};
