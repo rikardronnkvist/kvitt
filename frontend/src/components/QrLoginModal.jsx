@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import QRCode from 'qrcode';
+import { createQrDataUrl } from '../lib/qrCode.js';
 import { ChevronDown, QrCode } from 'lucide-react';
 import ModalShell from './ModalShell.jsx';
 import ErrorMessage from './ErrorMessage.jsx';
@@ -62,11 +62,7 @@ export default function QrLoginModal({ onClose }) {
         setSession(data);
         setStatus('pending');
 
-        QRCode.toDataURL(data.loginUrl, {
-          width: 320,
-          margin: 1,
-          color: { dark: '#0f172a', light: '#ffffff' },
-        })
+        createQrDataUrl(data.loginUrl)
           .then((url) => {
             if (!activeRef.current) return;
             setQrDataUrl(url);
