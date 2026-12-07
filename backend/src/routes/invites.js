@@ -137,7 +137,7 @@ router.post('/:token/accept', authMiddleware, (req, res) => {
 
   if (!alreadyMember && isConfigured()) {
     const group = db.prepare('SELECT name, slug FROM groups WHERE id = ?').get(groupId);
-    const memberName = req.user.full_name || 'Någon';
+    const memberName = req.user.full_name || notifications.unknownMember;
     const recipients = db.prepare(`
       SELECT gm.user_id
       FROM group_members gm
@@ -146,9 +146,9 @@ router.post('/:token/accept', authMiddleware, (req, res) => {
     `).all(groupId, realUserId).map((member) => member.user_id);
     const subscriptions = getSubscriptionsForUsers(recipients);
 
-    Promise.allSettled(subscriptions.map((subscription) => (
+    void Promise.allSettled(subscriptions.map((subscription) => (
       sendPushNotification(subscription, {
-        title: group?.name ?? 'Kvitt',
+        title: group?.name ?? notifications.appName,
         body: notifications.groupMemberJoined(memberName),
         url: `/groups/${group?.slug ?? groupId}`,
       })

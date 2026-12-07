@@ -85,7 +85,7 @@ function isCarCategory(categories, categoryId) {
 }
 
 function extractDistanceMil(value) {
-  const match = /(\d+)\s*mil\b/iu.exec(String(value || ''));
+  const match = /(?<!\d)(\d+)\s*mil\b/iu.exec(String(value || ''));
   if (!match) {
     return null;
   }
@@ -182,7 +182,7 @@ export function getSplitSummary(form, members) {
 export function buildExpensePayload(form, members, categories = []) {
   const { amount, selectedMembers, customDifference, percentDifference, percentSplits } = getSplitSummary(form, members);
   const categoryId = Number(form.category_id);
-  const carTripCategory = categories.find((category) => String(category.id) === String(form.category_id) && category.icon === 'car');
+  const carTripCategory = isCarCategory(categories, form.category_id);
 
   if (!selectedMembers.length) {
     throw new Error(t('expenseForm.selectOneMember'));

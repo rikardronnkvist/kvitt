@@ -11,7 +11,9 @@ if (import.meta.env.DEV) {
 }
 
 initTheme();
-registerServiceWorker();
+registerServiceWorker().catch(() => {
+  // Push notifications stay unavailable if the service worker cannot register.
+});
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>

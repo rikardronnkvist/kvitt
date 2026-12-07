@@ -11,16 +11,12 @@ export function extractQrLoginPath(value) {
   }
 }
 export function createQrDataUrl(value) {
-  try {
-    const svg = renderSVG(String(value), {
-      ecc: 'M',
-      border: 1,
-      pixelSize: 10,
-      blackColor: '#0f172a',
-      whiteColor: '#ffffff',
-    });
-    return Promise.resolve(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`);
-  } catch (error) {
-    return Promise.reject(error);
-  }
+  const svg = renderSVG(String(value), {
+    ecc: 'M',
+    border: 1,
+    pixelSize: 10,
+    blackColor: '#0f172a',
+    whiteColor: '#ffffff',
+  });
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }

@@ -55,7 +55,7 @@ function HeatmapView({ data, dimension, title }) {
   return (
     <section className="min-w-0" aria-labelledby={headingId}>
       <h3 id={headingId} className="m-0 text-sm font-semibold">{title}</h3>
-      <div className="expense-heatmap-scroll mt-3" role="region" aria-label={title} tabIndex="0">
+      <section className="expense-heatmap-scroll mt-3" aria-label={title} tabIndex="0">
         <table className="expense-heatmap-table">
           <thead>
             <tr>
@@ -84,7 +84,7 @@ function HeatmapView({ data, dimension, title }) {
                     count: row.counts[index],
                   });
                   return (
-                    <td key={column.key} className={`expense-heatmap-cell${value ? ` level-${getCellLevel(value, data.max)}` : ' level-0'}`} title={tooltip}>
+                    <td key={column.key} className={`expense-heatmap-cell level-${getCellLevel(value, data.max)}`} title={tooltip}>
                       {value ? formatAmount(value) : '–'}
                     </td>
                   );
@@ -94,7 +94,7 @@ function HeatmapView({ data, dimension, title }) {
             ))}
           </tbody>
         </table>
-      </div>
+      </section>
 
     </section>
   );

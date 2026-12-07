@@ -55,7 +55,9 @@ function countPeriods(first, last, granularity) {
 
 function chooseGranularity(first, last) {
   const days = calendarDayDifference(first, last);
-  let granularity = days <= 14 ? 'day' : days <= 90 ? 'week' : 'month';
+  let granularity = 'month';
+  if (days <= 14) granularity = 'day';
+  else if (days <= 90) granularity = 'week';
   const coarser = { day: 'week', week: 'month', month: 'year' };
 
   while (countPeriods(first, last, granularity) > MAX_COLUMNS && coarser[granularity]) {
@@ -101,7 +103,7 @@ function getRowInfo(expense, dimension, person, categoryInfo) {
 }
 
 function makeEmptyRow(info, columnCount) {
-  return { ...info, values: Array(columnCount).fill(0), counts: Array(columnCount).fill(0), total: 0 };
+  return { ...info, values: new Array(columnCount).fill(0), counts: new Array(columnCount).fill(0), total: 0 };
 }
 
 function addValue(row, columnIndex, amount) {
@@ -136,8 +138,8 @@ export function buildHeatmap(expenses, {
     return { granularity: granularity === 'auto' ? 'month' : granularity, columns: [], rows: [], columnTotals: [], grandTotal: 0, max: 0 };
   }
 
-  const first = datedExpenses.reduce((earliest, item) => item.date < earliest ? item.date : earliest, datedExpenses[0].date);
-  const last = datedExpenses.reduce((latest, item) => item.date > latest ? item.date : latest, datedExpenses[0].date);
+  const first = new Date(datedExpenses.reduce((earliest, item) => Math.min(earliest, item.date.getTime()), Infinity));
+  const last = new Date(datedExpenses.reduce((latest, item) => Math.max(latest, item.date.getTime()), -Infinity));
   let selectedGranularity = granularity === 'auto' ? chooseGranularity(first, last) : granularity;
   const coarser = { day: 'week', week: 'month', month: 'year' };
   while (countPeriods(first, last, selectedGranularity) > MAX_COLUMNS && coarser[selectedGranularity]) {
