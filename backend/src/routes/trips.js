@@ -1,0 +1,582 @@
+import express from 'express';
+import { z } from 'zod';
+import { randomBytes } from 'node:crypto';
+import authMiddleware from '../middleware/auth.js';
+import { db } from '../db/database.js';
+import { toAvatarUrl } from '../utils/avatar.js';
+import { createUniqueSlug, slugifyGroupName } from '../utils/slug.js';
+import { logActivity, resolveRequestIp } from '../utils/activity-log.js';
+import { DEFAULT_MILEAGE_RATE } from '../utils/mileage.js';
+import { getFrontendPublicOrigin, getTrippPublicOrigin } from '../utils/public-origin.js';
+import { tripMessages } from '../i18n/sv-se.js';
+
+const router = express.Router();
+router.use(authMiddleware);
+
+const TRIP_INVITE_TTL_DAYS = 30;
+const MAX_DATE_OPTIONS = 12;
+const MAX_TRIP_DAYS = 60;
+
+function isValidIsoDate(value) {
+  if (!/^\d{4}-\d{2}-\d{2}$/u.test(value)) return false;
+  const date = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+function daysBetween(start, end) {
+  return Math.round((Date.parse(`${end}T00:00:00Z`) - Date.parse(`${start}T00:00:00Z`)) / 86_400_000);
+}
+
+const isoDate = z.string().trim().refine(isValidIsoDate);
+const optionalText = (max) => z.string().trim().max(max).optional().nullable()
+  .transform((value) => (value ? value : null));
+
+const dateRange = z.object({
+  start_date: isoDate,
+  end_date: isoDate,
+  note: optionalText(80),
+}).refine((range) => range.end_date >= range.start_date && daysBetween(range.start_date, range.end_date) <= MAX_TRIP_DAYS, {
+  message: tripMessages.invalidDateRange,
+});
+
+const answerSchema = z.enum(['yes', 'maybe', 'no']);
+
+const createTripSchema = z.object({
+  name: z.string().trim().min(1).max(80),
+  area: optionalText(120),
+  description: optionalText(1000),
+  response_deadline: isoDate.optional().nullable(),
+  date_options: z.array(dateRange).max(MAX_DATE_OPTIONS).optional(),
+});
+
+const updateTripSchema = z.object({
+  name: z.string().trim().min(1).max(80).optional(),
+  area: optionalText(120),
+  description: optionalText(1000),
+  response_deadline: isoDate.optional().nullable(),
+});
+
+const interestSchema = z.object({ interest: answerSchema.nullable() });
+const voteSchema = z.object({ answer: answerSchema.nullable() });
+const roleSchema = z.object({ role: z.enum(['admin', 'member']) });
+
+const confirmSchema = z.object({
+  option_id: z.number().int().positive().optional(),
+  start_date: isoDate.optional(),
+  end_date: isoDate.optional(),
+  participant_ids: z.array(z.number().int().positive()).min(1).max(100),
+  group_name: z.string().trim().min(1).max(100).optional(),
+});
+
+function badRequest(res, parsed) {
+  const issue = parsed.error.issues.find((entry) => entry.message === tripMessages.invalidDateRange);
+  return res.status(400).json({
+    error: issue ? tripMessages.invalidDateRange : tripMessages.invalidData,
+    details: parsed.error.flatten(),
+  });
+}
+
+function parseTripId(value) {
+  return /^\d+$/u.test(String(value)) ? Number(value) : null;
+}
+
+function getTrip(tripId) {
+  return db.prepare(`
+    SELECT t.id, t.name, t.area, t.description, t.status, t.group_id, t.start_date, t.end_date,
+           t.response_deadline, t.created_by, t.created_at, t.confirmed_at,
+           g.slug AS group_slug, g.name AS group_name
+    FROM trips t
+    LEFT JOIN groups g ON g.id = t.group_id
+    WHERE t.id = ?
+  `).get(tripId);
+}
+
+function getParticipant(tripId, userId) {
+  return db.prepare('SELECT role, interest FROM trip_participants WHERE trip_id = ? AND user_id = ?').get(tripId, userId);
+}
+
+// Non-participants get 404 so trip ids cannot be probed.
+function requireParticipant(req, res, next) {
+  const tripId = parseTripId(req.params.id);
+  const trip = tripId ? getTrip(tripId) : null;
+  const participant = trip ? getParticipant(trip.id, req.user.id) : null;
+  if (!trip || !participant) {
+    return res.status(404).json({ error: tripMessages.notFound });
+  }
+  req.trip = trip;
+  req.tripRole = participant.role;
+  return next();
+}
+
+function requireTripAdmin(req, res, next) {
+  if (req.tripRole !== 'admin') {
+    return res.status(403).json({ error: tripMessages.adminRequired });
+  }
+  return next();
+}
+
+function requireProposal(req, res, next) {
+  if (req.trip.status !== 'proposal') {
+    return res.status(409).json({ error: tripMessages.notProposal });
+  }
+  return next();
+}
+
+function toPerson(row) {
+  return {
+    id: Number(row.user_id),
+    full_name: row.full_name,
+    initials: row.initials,
+    avatar_url: toAvatarUrl(row.avatar_path, row.avatar_version),
+  };
+}
+
+function getActiveInvite(tripId) {
+  return db.prepare(`
+    SELECT token, expires_at FROM trip_invites
+    WHERE trip_id = ? AND datetime(expires_at) > datetime('now')
+    ORDER BY expires_at DESC
+    LIMIT 1
+  `).get(tripId);
+}
+
+function buildInviteUrl(token) {
+  const origin = getTrippPublicOrigin();
+  return origin ? `${origin}/join/${token}` : null;
+}
+
+function serializeTrip(trip, userId, role) {
+  const participants = db.prepare(`
+    SELECT tp.user_id, tp.role, tp.interest, tp.joined_at,
+           u.full_name, u.initials, u.avatar_path, u.avatar_version
+    FROM trip_participants tp
+    JOIN users u ON u.id = tp.user_id
+    WHERE tp.trip_id = ?
+    ORDER BY tp.joined_at ASC, tp.user_id ASC
+  `).all(trip.id);
+
+  const options = db.prepare(`
+    SELECT id, start_date, end_date, note
+    FROM trip_date_options
+    WHERE trip_id = ?
+    ORDER BY start_date ASC, end_date ASC, id ASC
+  `).all(trip.id);
+
+  const votes = db.prepare(`
+    SELECT v.option_id, v.user_id, v.answer
+    FROM trip_date_votes v
+    JOIN trip_date_options o ON o.id = v.option_id
+    JOIN trip_participants tp ON tp.trip_id = o.trip_id AND tp.user_id = v.user_id
+    WHERE o.trip_id = ?
+  `).all(trip.id);
+
+  const dateOptions = options.map((option) => {
+    const optionVotes = votes.filter((vote) => vote.option_id === option.id);
+    const count = (answer) => optionVotes.filter((vote) => vote.answer === answer).length;
+    const yes = count('yes');
+    const maybe = count('maybe');
+    return {
+      ...option,
+      votes: optionVotes.map((vote) => ({ user_id: Number(vote.user_id), answer: vote.answer })),
+      counts: { yes, maybe, no: count('no') },
+      score: (yes * 2) + maybe,
+      my_answer: optionVotes.find((vote) => Number(vote.user_id) === Number(userId))?.answer ?? null,
+    };
+  });
+
+  const invite = role === 'admin' && trip.status === 'proposal' ? getActiveInvite(trip.id) : null;
+  const me = participants.find((participant) => Number(participant.user_id) === Number(userId));
+
+  return {
+    id: trip.id,
+    name: trip.name,
+    area: trip.area,
+    description: trip.description,
+    status: trip.status,
+    start_date: trip.start_date,
+    end_date: trip.end_date,
+    response_deadline: trip.response_deadline,
+    created_at: trip.created_at,
+    confirmed_at: trip.confirmed_at,
+    my_role: role,
+    my_interest: me?.interest ?? null,
+    group: trip.group_id
+      ? {
+        id: trip.group_id,
+        slug: trip.group_slug,
+        name: trip.group_name,
+        url: trip.group_slug ? `${getFrontendPublicOrigin()}/groups/${trip.group_slug}` : null,
+      }
+      : null,
+    participants: participants.map((participant) => ({
+      ...toPerson(participant),
+      role: participant.role,
+      interest: participant.interest,
+    })),
+    date_options: dateOptions,
+    invite: invite ? { token: invite.token, expires_at: invite.expires_at, url: buildInviteUrl(invite.token) } : null,
+  };
+}
+
+function touchTrip(tripId) {
+  db.prepare('UPDATE trips SET updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(tripId);
+}
+
+function insertDateOption(tripId, option, userId) {
+  return db.prepare(`
+    INSERT INTO trip_date_options (trip_id, start_date, end_date, note, created_by)
+    VALUES (?, ?, ?, ?, ?)
+  `).run(tripId, option.start_date, option.end_date, option.note ?? null, userId);
+}
+
+router.get('/', (req, res) => {
+  const trips = db.prepare(`
+    SELECT t.id, t.name, t.area, t.status, t.start_date, t.end_date, t.response_deadline,
+           t.created_at, tp.role AS my_role, tp.interest AS my_interest, g.slug AS group_slug,
+           (SELECT COUNT(*) FROM trip_participants p WHERE p.trip_id = t.id) AS participant_count,
+           (SELECT COUNT(*) FROM trip_date_options o WHERE o.trip_id = t.id) AS date_option_count,
+           (
+             SELECT COUNT(*) FROM trip_date_options o
+             WHERE o.trip_id = t.id
+               AND NOT EXISTS (SELECT 1 FROM trip_date_votes v WHERE v.option_id = o.id AND v.user_id = tp.user_id)
+           ) AS my_unanswered_count
+    FROM trips t
+    JOIN trip_participants tp ON tp.trip_id = t.id AND tp.user_id = ?
+    LEFT JOIN groups g ON g.id = t.group_id
+    ORDER BY CASE WHEN t.status = 'proposal' THEN 0 ELSE 1 END ASC,
+             COALESCE(t.start_date, t.created_at) DESC,
+             t.id DESC
+  `).all(req.user.id);
+
+  return res.json(trips.map((trip) => ({
+    ...trip,
+    participant_count: Number(trip.participant_count),
+    date_option_count: Number(trip.date_option_count),
+    my_unanswered_count: trip.status === 'proposal' ? Number(trip.my_unanswered_count) : 0,
+  })));
+});
+
+router.post('/', (req, res) => {
+  const parsed = createTripSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return badRequest(res, parsed);
+  }
+
+  const data = parsed.data;
+  const tx = db.transaction(() => {
+    const result = db.prepare(`
+      INSERT INTO trips (name, area, description, response_deadline, created_by)
+      VALUES (?, ?, ?, ?, ?)
+    `).run(data.name, data.area, data.description, data.response_deadline ?? null, req.user.id);
+    const tripId = Number(result.lastInsertRowid);
+    db.prepare("INSERT INTO trip_participants (trip_id, user_id, role, interest) VALUES (?, ?, 'admin', 'yes')").run(tripId, req.user.id);
+    for (const option of data.date_options ?? []) {
+      insertDateOption(tripId, option, req.user.id);
+    }
+    logActivity({
+      eventType: 'trip.created',
+      action: 'create',
+      actorUserId: req.user.id,
+      entityType: 'trip',
+      entityId: tripId,
+      metadata: { name: data.name },
+      ipAddress: resolveRequestIp(req),
+    });
+    return tripId;
+  });
+
+  const tripId = tx();
+  return res.status(201).json(serializeTrip(getTrip(tripId), req.user.id, 'admin'));
+});
+
+router.get('/:id', requireParticipant, (req, res) => {
+  return res.json(serializeTrip(req.trip, req.user.id, req.tripRole));
+});
+
+router.patch('/:id', requireParticipant, requireTripAdmin, requireProposal, (req, res) => {
+  const parsed = updateTripSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return badRequest(res, parsed);
+  }
+
+  const fields = [];
+  const values = [];
+  for (const key of ['name', 'area', 'description', 'response_deadline']) {
+    if (Object.hasOwn(req.body ?? {}, key)) {
+      fields.push(`${key} = ?`);
+      values.push(parsed.data[key] ?? null);
+    }
+  }
+  if (fields.length > 0) {
+    db.prepare(`UPDATE trips SET ${fields.join(', ')}, updated_at = CURRENT_TIMESTAMP WHERE id = ?`).run(...values, req.trip.id);
+  }
+  return res.json(serializeTrip(getTrip(req.trip.id), req.user.id, req.tripRole));
+});
+
+router.delete('/:id', requireParticipant, requireTripAdmin, (req, res) => {
+  if (req.trip.status !== 'proposal') {
+    return res.status(409).json({ error: tripMessages.cannotDeleteConfirmed });
+  }
+  db.prepare('DELETE FROM trips WHERE id = ?').run(req.trip.id);
+  logActivity({
+    eventType: 'trip.deleted',
+    action: 'delete',
+    actorUserId: req.user.id,
+    entityType: 'trip',
+    entityId: req.trip.id,
+    metadata: { name: req.trip.name },
+    ipAddress: resolveRequestIp(req),
+  });
+  return res.status(204).end();
+});
+
+router.put('/:id/interest', requireParticipant, requireProposal, (req, res) => {
+  const parsed = interestSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return badRequest(res, parsed);
+  }
+  db.prepare('UPDATE trip_participants SET interest = ? WHERE trip_id = ? AND user_id = ?')
+    .run(parsed.data.interest, req.trip.id, req.user.id);
+  touchTrip(req.trip.id);
+  return res.json(serializeTrip(getTrip(req.trip.id), req.user.id, req.tripRole));
+});
+
+router.post('/:id/date-options', requireParticipant, requireTripAdmin, requireProposal, (req, res) => {
+  const parsed = dateRange.safeParse(req.body);
+  if (!parsed.success) {
+    return badRequest(res, parsed);
+  }
+  const count = db.prepare('SELECT COUNT(*) AS count FROM trip_date_options WHERE trip_id = ?').get(req.trip.id).count;
+  if (Number(count) >= MAX_DATE_OPTIONS) {
+    return res.status(400).json({ error: tripMessages.invalidData });
+  }
+  insertDateOption(req.trip.id, parsed.data, req.user.id);
+  touchTrip(req.trip.id);
+  return res.status(201).json(serializeTrip(getTrip(req.trip.id), req.user.id, req.tripRole));
+});
+
+function getDateOption(tripId, optionId) {
+  if (!/^\d+$/u.test(String(optionId))) return null;
+  return db.prepare('SELECT id, start_date, end_date FROM trip_date_options WHERE id = ? AND trip_id = ?').get(Number(optionId), tripId);
+}
+
+router.delete('/:id/date-options/:optionId', requireParticipant, requireTripAdmin, requireProposal, (req, res) => {
+  const option = getDateOption(req.trip.id, req.params.optionId);
+  if (!option) {
+    return res.status(404).json({ error: tripMessages.dateOptionNotFound });
+  }
+  db.prepare('DELETE FROM trip_date_options WHERE id = ?').run(option.id);
+  touchTrip(req.trip.id);
+  return res.json(serializeTrip(getTrip(req.trip.id), req.user.id, req.tripRole));
+});
+
+router.put('/:id/date-options/:optionId/vote', requireParticipant, requireProposal, (req, res) => {
+  const option = getDateOption(req.trip.id, req.params.optionId);
+  if (!option) {
+    return res.status(404).json({ error: tripMessages.dateOptionNotFound });
+  }
+  const parsed = voteSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return badRequest(res, parsed);
+  }
+  if (parsed.data.answer === null) {
+    db.prepare('DELETE FROM trip_date_votes WHERE option_id = ? AND user_id = ?').run(option.id, req.user.id);
+  } else {
+    db.prepare(`
+      INSERT INTO trip_date_votes (option_id, user_id, answer, updated_at)
+      VALUES (?, ?, ?, CURRENT_TIMESTAMP)
+      ON CONFLICT(option_id, user_id) DO UPDATE SET answer = excluded.answer, updated_at = CURRENT_TIMESTAMP
+    `).run(option.id, req.user.id, parsed.data.answer);
+  }
+  touchTrip(req.trip.id);
+  return res.json(serializeTrip(getTrip(req.trip.id), req.user.id, req.tripRole));
+});
+
+router.post('/:id/invite', requireParticipant, requireTripAdmin, requireProposal, (req, res) => {
+  let invite = getActiveInvite(req.trip.id);
+  if (!invite) {
+    const token = randomBytes(24).toString('base64url');
+    db.prepare(`
+      INSERT INTO trip_invites (trip_id, token, created_by, expires_at)
+      VALUES (?, ?, ?, datetime('now', ?))
+    `).run(req.trip.id, token, req.user.id, `+${TRIP_INVITE_TTL_DAYS} days`);
+    invite = getActiveInvite(req.trip.id);
+  }
+  return res.status(201).json({ token: invite.token, expires_at: invite.expires_at, url: buildInviteUrl(invite.token) });
+});
+
+router.delete('/:id/invite', requireParticipant, requireTripAdmin, (req, res) => {
+  db.prepare('DELETE FROM trip_invites WHERE trip_id = ?').run(req.trip.id);
+  return res.status(204).end();
+});
+
+function countAdmins(tripId) {
+  return Number(db.prepare("SELECT COUNT(*) AS count FROM trip_participants WHERE trip_id = ? AND role = 'admin'").get(tripId).count);
+}
+
+router.patch('/:id/participants/:userId', requireParticipant, requireTripAdmin, (req, res) => {
+  const userId = parseTripId(req.params.userId);
+  const participant = userId ? getParticipant(req.trip.id, userId) : null;
+  if (!participant) {
+    return res.status(404).json({ error: tripMessages.participantNotFound });
+  }
+  const parsed = roleSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return badRequest(res, parsed);
+  }
+  if (participant.role === 'admin' && parsed.data.role === 'member' && countAdmins(req.trip.id) <= 1) {
+    return res.status(409).json({ error: tripMessages.lastAdmin });
+  }
+  db.prepare('UPDATE trip_participants SET role = ? WHERE trip_id = ? AND user_id = ?').run(parsed.data.role, req.trip.id, userId);
+  const role = userId === req.user.id ? parsed.data.role : req.tripRole;
+  return res.json(serializeTrip(getTrip(req.trip.id), req.user.id, role));
+});
+
+// Admins remove anyone; members may only remove themselves (leave).
+router.delete('/:id/participants/:userId', requireParticipant, requireProposal, (req, res) => {
+  const userId = parseTripId(req.params.userId);
+  if (userId !== req.user.id && req.tripRole !== 'admin') {
+    return res.status(403).json({ error: tripMessages.adminRequired });
+  }
+  const participant = userId ? getParticipant(req.trip.id, userId) : null;
+  if (!participant) {
+    return res.status(404).json({ error: tripMessages.participantNotFound });
+  }
+  if (participant.role === 'admin' && countAdmins(req.trip.id) <= 1) {
+    return res.status(409).json({ error: tripMessages.lastAdmin });
+  }
+  db.transaction(() => {
+    db.prepare(`
+      DELETE FROM trip_date_votes
+      WHERE user_id = ? AND option_id IN (SELECT id FROM trip_date_options WHERE trip_id = ?)
+    `).run(userId, req.trip.id);
+    db.prepare('DELETE FROM trip_participants WHERE trip_id = ? AND user_id = ?').run(req.trip.id, userId);
+  })();
+  if (userId === req.user.id) {
+    return res.status(204).end();
+  }
+  return res.json(serializeTrip(getTrip(req.trip.id), req.user.id, req.tripRole));
+});
+
+function createGroupForTrip({ name, creatorId, memberIds, ipAddress }) {
+  const slug = createUniqueSlug(
+    slugifyGroupName(name),
+    (candidate) => Boolean(db.prepare('SELECT 1 FROM groups WHERE slug = ?').get(candidate)),
+  );
+  const result = db.prepare('INSERT INTO groups (name, slug, mileage_rate, created_by) VALUES (?, ?, ?, ?)')
+    .run(name, slug, DEFAULT_MILEAGE_RATE, creatorId);
+  const groupId = Number(result.lastInsertRowid);
+  logActivity({
+    eventType: 'group.created',
+    action: 'create',
+    actorUserId: creatorId,
+    targetUserId: creatorId,
+    groupId,
+    entityType: 'group',
+    entityId: groupId,
+    metadata: { name, slug, theme_color: null, mileage_rate: DEFAULT_MILEAGE_RATE, source: 'tripp' },
+    ipAddress,
+  });
+
+  const insertMember = db.prepare('INSERT OR IGNORE INTO group_members (group_id, user_id) VALUES (?, ?)');
+  for (const memberId of memberIds) {
+    insertMember.run(groupId, memberId);
+    if (memberId !== creatorId) {
+      logActivity({
+        eventType: 'group.member.added',
+        action: 'add',
+        actorUserId: creatorId,
+        targetUserId: memberId,
+        groupId,
+        entityType: 'group_member',
+        entityId: memberId,
+        metadata: { source: 'tripp' },
+        ipAddress,
+      });
+    }
+  }
+  return groupId;
+}
+
+router.post('/:id/confirm', requireParticipant, requireTripAdmin, (req, res) => {
+  if (req.trip.status !== 'proposal') {
+    return res.status(409).json({ error: tripMessages.alreadyConfirmed });
+  }
+  const parsed = confirmSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return badRequest(res, parsed);
+  }
+  const data = parsed.data;
+
+  let dates = null;
+  if (data.option_id) {
+    const option = getDateOption(req.trip.id, data.option_id);
+    if (!option) {
+      return res.status(404).json({ error: tripMessages.dateOptionNotFound });
+    }
+    dates = { start_date: option.start_date, end_date: option.end_date };
+  } else if (data.start_date && data.end_date) {
+    const range = dateRange.safeParse({ start_date: data.start_date, end_date: data.end_date });
+    if (!range.success) {
+      return badRequest(res, range);
+    }
+    dates = range.data;
+  } else {
+    return res.status(400).json({ error: tripMessages.confirmNeedsDates });
+  }
+
+  const participantIds = [...new Set(data.participant_ids)];
+  if (!participantIds.includes(req.user.id)) {
+    return res.status(400).json({ error: tripMessages.confirmNeedsSelf });
+  }
+  const knownIds = new Set(db.prepare('SELECT user_id FROM trip_participants WHERE trip_id = ?')
+    .all(req.trip.id).map((row) => Number(row.user_id)));
+  if (participantIds.some((id) => !knownIds.has(id))) {
+    return res.status(400).json({ error: tripMessages.confirmUnknownParticipant });
+  }
+
+  const ipAddress = resolveRequestIp(req);
+  const tx = db.transaction(() => {
+    // Re-check inside the transaction so two admins cannot create two groups.
+    const current = db.prepare('SELECT status FROM trips WHERE id = ?').get(req.trip.id);
+    if (current?.status !== 'proposal') {
+      throw Object.assign(new Error(tripMessages.alreadyConfirmed), { status: 409 });
+    }
+    const groupId = createGroupForTrip({
+      name: data.group_name ?? req.trip.name,
+      creatorId: req.user.id,
+      memberIds: participantIds,
+      ipAddress,
+    });
+    const placeholders = participantIds.map(() => '?').join(', ');
+    db.prepare(`DELETE FROM trip_participants WHERE trip_id = ? AND user_id NOT IN (${placeholders})`)
+      .run(req.trip.id, ...participantIds);
+    db.prepare('DELETE FROM trip_invites WHERE trip_id = ?').run(req.trip.id);
+    db.prepare(`
+      UPDATE trips
+      SET status = 'confirmed', group_id = ?, start_date = ?, end_date = ?,
+          confirmed_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+      WHERE id = ?
+    `).run(groupId, dates.start_date, dates.end_date, req.trip.id);
+    logActivity({
+      eventType: 'trip.confirmed',
+      action: 'update',
+      actorUserId: req.user.id,
+      groupId,
+      entityType: 'trip',
+      entityId: req.trip.id,
+      metadata: { name: req.trip.name, participant_count: participantIds.length, ...dates },
+      ipAddress,
+    });
+  });
+
+  try {
+    tx();
+  } catch (error) {
+    return res.status(error.status || 500).json({ error: error.message });
+  }
+
+  return res.json(serializeTrip(getTrip(req.trip.id), req.user.id, req.tripRole));
+});
+
+export default router;

@@ -1,0 +1,72 @@
+import express from 'express';
+import authMiddleware, { requireInteractiveSession } from '../middleware/auth.js';
+import { db } from '../db/database.js';
+import { logActivity, resolveRequestIp } from '../utils/activity-log.js';
+import { tripMessages } from '../i18n/sv-se.js';
+
+const router = express.Router();
+
+function getValidTripInvite(token) {
+  if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{16,64}$/u.test(token)) {
+    return null;
+  }
+  return db.prepare(`
+    SELECT ti.trip_id, t.name, t.area, t.description, t.status, t.response_deadline,
+           u.full_name AS created_by_name
+    FROM trip_invites ti
+    JOIN trips t ON t.id = ti.trip_id
+    LEFT JOIN users u ON u.id = t.created_by
+    WHERE ti.token = ? AND datetime(ti.expires_at) > datetime('now') AND t.status = 'proposal'
+  `).get(token);
+}
+
+// Public: minimal trip info so an invitee can see what they are joining before logging in.
+router.get('/:token', (req, res) => {
+  const invite = getValidTripInvite(req.params.token);
+  if (!invite) {
+    return res.status(410).json({ error: tripMessages.invalidInvite });
+  }
+  const participantCount = db.prepare('SELECT COUNT(*) AS count FROM trip_participants WHERE trip_id = ?').get(invite.trip_id).count;
+  const dateOptions = db.prepare(`
+    SELECT start_date, end_date FROM trip_date_options WHERE trip_id = ? ORDER BY start_date ASC, id ASC
+  `).all(invite.trip_id);
+
+  return res.json({
+    trip: {
+      name: invite.name,
+      area: invite.area,
+      description: invite.description,
+      response_deadline: invite.response_deadline,
+      created_by_name: invite.created_by_name,
+      participant_count: Number(participantCount),
+      date_options: dateOptions,
+    },
+  });
+});
+
+router.post('/:token/accept', authMiddleware, requireInteractiveSession, (req, res) => {
+  const invite = getValidTripInvite(req.params.token);
+  if (!invite) {
+    return res.status(410).json({ error: tripMessages.invalidInvite });
+  }
+
+  const result = db.prepare(`
+    INSERT OR IGNORE INTO trip_participants (trip_id, user_id, role) VALUES (?, ?, 'member')
+  `).run(invite.trip_id, req.user.id);
+
+  if (result.changes > 0) {
+    logActivity({
+      eventType: 'trip.participant.joined',
+      action: 'add',
+      actorUserId: req.user.id,
+      targetUserId: req.user.id,
+      entityType: 'trip',
+      entityId: invite.trip_id,
+      ipAddress: resolveRequestIp(req),
+    });
+  }
+
+  return res.json({ trip_id: invite.trip_id, already_participant: result.changes === 0 });
+});
+
+export default router;

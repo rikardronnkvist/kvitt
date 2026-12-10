@@ -14,6 +14,7 @@ import settlementRoutes from './routes/settlements.js';
 import adminRoutes from './routes/admin.js';
 import inviteRoutes from './routes/invites.js';
 import pushRoutes from './routes/push.js';
+import { mountTrippRoutes } from './routes/tripp.js';
 import oauthRoutes, { oauthApiRouter, oauthMetadataRouter } from './routes/oauth.js';
 import { avatarDirectory, ensureAvatarDirectory } from './utils/avatar.js';
 import { configureTrustProxy } from './utils/trust-proxy.js';
@@ -165,6 +166,7 @@ app.use('/api/settlements', apiRateLimit, settlementRoutes);
 app.use('/api/admin', adminRateLimit, adminRoutes);
 app.use('/api/invite', apiRateLimit, inviteRoutes);
 app.use('/api/push', apiRateLimit, pushRoutes);
+const trippEnabled = mountTrippRoutes(app, apiRateLimit);
 
 app.use((req, res) => {
   res.status(404).json({ error: `Hittade ingen route för ${req.method} ${req.originalUrl}` });
@@ -183,6 +185,7 @@ app.listen(port, () => {
 
   console.log(`Kvitt backend v${version} listening on port ${port}`);
   console.log(`Backend mode: ${isDevMode ? 'development' : 'production'}`);
+  console.log(`Tripp module: ${trippEnabled ? 'enabled' : 'disabled'}`);
   const registrationUrl = getRegistrationUrl();
   if (registrationUrl) {
     console.log(`Registration URL: ${registrationUrl}`);

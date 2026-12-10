@@ -627,6 +627,68 @@ function ensurePasskeyColumnsAndSeedCategories() {
   }
 }
 
+function createTripSchema() {
+  // Tripp tables are always created so the module can be enabled later without a migration step.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS trips (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      area TEXT,
+      description TEXT,
+      status TEXT NOT NULL DEFAULT 'proposal' CHECK (status IN ('proposal', 'confirmed')),
+      group_id INTEGER UNIQUE REFERENCES groups(id) ON DELETE SET NULL,
+      start_date TEXT,
+      end_date TEXT,
+      response_deadline TEXT,
+      created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      confirmed_at DATETIME
+    );
+
+    CREATE TABLE IF NOT EXISTS trip_participants (
+      trip_id INTEGER NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      role TEXT NOT NULL DEFAULT 'member' CHECK (role IN ('admin', 'member')),
+      interest TEXT CHECK (interest IN ('yes', 'maybe', 'no')),
+      joined_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (trip_id, user_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS trip_date_options (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      trip_id INTEGER NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+      start_date TEXT NOT NULL,
+      end_date TEXT NOT NULL,
+      note TEXT,
+      created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS trip_date_votes (
+      option_id INTEGER NOT NULL REFERENCES trip_date_options(id) ON DELETE CASCADE,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      answer TEXT NOT NULL CHECK (answer IN ('yes', 'maybe', 'no')),
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (option_id, user_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS trip_invites (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      trip_id INTEGER NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+      token TEXT NOT NULL UNIQUE,
+      created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      expires_at DATETIME NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_trip_participants_user_id ON trip_participants(user_id);
+    CREATE INDEX IF NOT EXISTS idx_trip_date_options_trip_id ON trip_date_options(trip_id);
+    CREATE INDEX IF NOT EXISTS idx_trip_date_votes_user_id ON trip_date_votes(user_id);
+    CREATE INDEX IF NOT EXISTS idx_trip_invites_trip_id ON trip_invites(trip_id);
+  `);
+}
+
 export function initializeDatabase() {
   ensureUsersSchemaForPasskeys();
 
@@ -638,6 +700,7 @@ export function initializeDatabase() {
   ensureGroupColumnsAndSlugs();
   ensureExpenseColumnsAndData();
   ensurePasskeyColumnsAndSeedCategories();
+  createTripSchema();
 
   ensureRegistrationAccessToken();
 }
