@@ -8,6 +8,7 @@ services:
       - DB_PATH=/app/data/kvitt.db
       - PASSKEY_RP_ID=${PASSKEY_RP_ID:-localhost}
       - PASSKEY_RP_NAME=${PASSKEY_RP_NAME:-Kvitt}
+      - PASSKEY_LEGACY_RP_IDS=${PASSKEY_LEGACY_RP_IDS:-}
       - PASSKEY_ORIGIN=${PASSKEY_ORIGIN:-http://localhost:8080}
       - OAUTH_ISSUER=${OAUTH_ISSUER:-http://localhost:8080}
       - MCP_RESOURCE_URL=${MCP_RESOURCE_URL:-http://localhost:8080/mcp}

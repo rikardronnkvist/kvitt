@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { ScanLine, QrCode } from 'lucide-react';
+import { History, ScanLine, QrCode } from 'lucide-react';
 import { get, post } from '../api/client.js';
 import PasskeyButton from '../components/PasskeyButton.jsx';
 import ErrorMessage from '../components/ErrorMessage.jsx';
@@ -238,7 +238,15 @@ function RegisterSection({
   );
 }
 
-function LoginSection({ isBusy, passkeyLoading, handlePasskeyLogin, setIsScannerOpen, setIsQrLoginOpen }) {
+function LoginSection({
+  isBusy,
+  passkeyLoading,
+  handlePasskeyLogin,
+  legacyPasskeyAvailable,
+  handleLegacyPasskeyLogin,
+  setIsScannerOpen,
+  setIsQrLoginOpen,
+}) {
   return (
     <div className="space-y-4">
       <PasskeyButton
@@ -248,6 +256,12 @@ function LoginSection({ isBusy, passkeyLoading, handlePasskeyLogin, setIsScanner
         disabled={isBusy}
         onClick={handlePasskeyLogin}
       />
+      {legacyPasskeyAvailable ? (
+        <button type="button" className="btn-secondary w-full" disabled={isBusy} onClick={handleLegacyPasskeyLogin}>
+          <History className="h-4 w-4" />
+          {t('auth.loginLegacyPasskey')}
+        </button>
+      ) : null}
       <button type="button" className="btn-secondary w-full" disabled={isBusy} onClick={() => setIsQrLoginOpen(true)}>
         <QrCode className="h-4 w-4" />
         {t('auth.loginQr')}
@@ -341,7 +355,14 @@ export default function Login() {
   const { devboxUsers, devboxAvailable, devboxLoading } = useDevboxUsers({ isRegisterMode, setError });
   const hasValidRegistrationToken = hasRegistrationToken && registrationTokenValid;
   const hasValidRegisterName = registerForm.full_name.trim().length >= 3;
-  const { passkeyLoading, passkeyFailed, handlePasskeySignup, handlePasskeyLogin } = usePasskeyAuth({ navigate, setError });
+  const {
+    passkeyLoading,
+    passkeyFailed,
+    legacyPasskeyAvailable,
+    handlePasskeySignup,
+    handlePasskeyLogin,
+    handleLegacyPasskeyLogin,
+  } = usePasskeyAuth({ navigate, setError });
   const isBusy = passkeyLoading || devboxLoading || devboxLoginLoading || checkingRegistrationToken;
 
   useEffect(() => {
@@ -447,6 +468,8 @@ export default function Login() {
               isBusy={isBusy}
               passkeyLoading={passkeyLoading}
               handlePasskeyLogin={handlePasskeyLogin}
+              legacyPasskeyAvailable={legacyPasskeyAvailable}
+              handleLegacyPasskeyLogin={handleLegacyPasskeyLogin}
               setIsScannerOpen={setIsScannerOpen}
               setIsQrLoginOpen={setIsQrLoginOpen}
             />

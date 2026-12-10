@@ -64,3 +64,7 @@ export const groupMembershipMessages = {
 export const inviteMessages = {
   invalidOrExpired: 'Inbjudningslänken har gått ut eller är ogiltig.',
 };
+
+export const passkeyMessages = {
+  invalidRpId: 'Ogiltig passkey-adress.',
+};

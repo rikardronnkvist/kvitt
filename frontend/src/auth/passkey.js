@@ -1,6 +1,7 @@
 import { browserSupportsWebAuthn, startAuthentication, startRegistration } from '@simplewebauthn/browser';
 import { del, get, post, put } from '../api/client.js';
 import { t } from '../lib/i18n.js';
+import { runWithRpIdFallback } from '../lib/passkeyFallback.js';
 
 function isCancelError(error) {
   return error?.name === 'AbortError'
@@ -30,14 +31,34 @@ async function startAuthenticationCompat(optionsJSON) {
   }
 }
 
+let availabilityRequest = null;
+
+function fetchServerAvailability() {
+  availabilityRequest ??= get('/api/auth/passkey/available').catch((error) => {
+    availabilityRequest = null;
+    throw error;
+  });
+  return availabilityRequest;
+}
+
 export async function checkPasskeyAvailability() {
   const browserAvailable = browserSupportsWebAuthn();
   if (!browserAvailable) {
     return false;
   }
 
-  const serverAvailability = await get('/api/auth/passkey/available');
+  const serverAvailability = await fetchServerAvailability();
   return Boolean(serverAvailability.available);
+}
+
+// RP IDs of earlier passkey addresses that can still be used to log in during a migration.
+export async function getLegacyRpIds() {
+  try {
+    const serverAvailability = await fetchServerAvailability();
+    return Array.isArray(serverAvailability.legacyRpIDs) ? serverAvailability.legacyRpIDs : [];
+  } catch {
+    return [];
+  }
 }
 
 export async function registerWithPasskey(displayName, phone, registrationToken) {
@@ -75,13 +96,24 @@ export async function deleteMyPasskey(passkeyId) {
   await del(`/api/auth/passkey/mine/${passkeyId}`);
 }
 
-export async function loginWithPasskey() {
-  const optionsResponse = await post('/api/auth/passkey/login/options', {});
+async function loginAttempt(rpID) {
+  const optionsResponse = await post('/api/auth/passkey/login/options', rpID ? { rp_id: rpID } : {});
   const response = await startAuthenticationCompat(optionsResponse.options);
   return post('/api/auth/passkey/login/verify', {
     requestId: optionsResponse.requestId,
     response,
   });
+}
+
+// Tries the current RP ID first, then any legacy RP IDs while users are migrating.
+export async function loginWithPasskey() {
+  const legacyRpIds = await getLegacyRpIds();
+  return runWithRpIdFallback([undefined, ...legacyRpIds], loginAttempt, isCancelError);
+}
+
+export async function loginWithLegacyPasskey() {
+  const legacyRpIds = await getLegacyRpIds();
+  return runWithRpIdFallback(legacyRpIds, loginAttempt, isCancelError);
 }
 
 export function getPasskeyErrorMessage(error, mode) {

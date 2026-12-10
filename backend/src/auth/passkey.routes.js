@@ -16,6 +16,7 @@ import {
   verifyUserPasskeyRegistration,
 } from './passkey.service.js';
 import { resolveRequestIp, tryLogActivity } from '../utils/activity-log.js';
+import { passkeyMessages } from '../i18n/sv-se.js';
 
 const router = express.Router();
 
@@ -33,6 +34,10 @@ const verifyRegistrationSchema = z.object({
 const verifyLoginSchema = z.object({
   requestId: z.string().uuid(),
   response: z.record(z.unknown()),
+});
+
+const loginOptionsSchema = z.object({
+  rp_id: z.string().trim().min(1).max(253).optional(),
 });
 
 const updatePasskeyNameSchema = z.object({
@@ -149,9 +154,14 @@ router.delete('/mine/:passkeyId', requireAuth, (req, res, next) => {
   }
 });
 
-router.post('/login/options', async (_req, res, next) => {
+router.post('/login/options', async (req, res, next) => {
+  const parsed = loginOptionsSchema.safeParse(req.body ?? {});
+  if (!parsed.success) {
+    return res.status(400).json({ error: passkeyMessages.invalidRpId, details: parsed.error.flatten() });
+  }
+
   try {
-    const data = await createAuthenticationOptions();
+    const data = await createAuthenticationOptions(parsed.data.rp_id);
     return res.json(data);
   } catch (error) {
     return next(error);

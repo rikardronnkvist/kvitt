@@ -209,33 +209,43 @@ function AdminUsersTab({
   handleDeleteUser,
   handleCopyRecoveryUrl,
 }) {
+  const pendingMigrationCount = users.filter((user) => user.passkey_migration_pending).length;
+
   return (
-    <div className="divide-y divide-[var(--border-subtle)] rounded-lg border border-[var(--border-subtle)] bg-[var(--app-surface-muted)]">
-      <div className="hidden items-center gap-x-3 px-4 py-2 sm:flex">
-        <span className="min-w-0 flex-1 text-xs font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">Namn</span>
-        <span className="w-14 shrink-0 text-center text-xs font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">Admin</span>
-        <span className="w-16 shrink-0 text-center text-xs font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">Grupper</span>
-        <span className="w-16 shrink-0 text-center text-xs font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">Passkeys</span>
-        <span className="w-9 shrink-0" />
-        <span className="w-9 shrink-0" />
-        <span className="w-9 shrink-0" />
+    <div className="space-y-3">
+      {pendingMigrationCount > 0 ? (
+        <p className="m-0 flex items-center gap-2 text-sm text-[var(--text-secondary)]">
+          <History className="h-4 w-4 shrink-0 text-[var(--accent)]" />
+          {t('admin.passkeyMigrationPendingSummary', { count: pendingMigrationCount })}
+        </p>
+      ) : null}
+      <div className="divide-y divide-[var(--border-subtle)] rounded-lg border border-[var(--border-subtle)] bg-[var(--app-surface-muted)]">
+        <div className="hidden items-center gap-x-3 px-4 py-2 sm:flex">
+          <span className="min-w-0 flex-1 text-xs font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">Namn</span>
+          <span className="w-14 shrink-0 text-center text-xs font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">Admin</span>
+          <span className="w-16 shrink-0 text-center text-xs font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">Grupper</span>
+          <span className="w-16 shrink-0 text-center text-xs font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">Passkeys</span>
+          <span className="w-9 shrink-0" />
+          <span className="w-9 shrink-0" />
+          <span className="w-9 shrink-0" />
+        </div>
+        {users.map((user) => (
+          <AdminUserRow
+            key={user.id}
+            user={user}
+            draft={userDrafts[user.id] || { is_admin: false, full_name: '' }}
+            recoveryUrl={recoveryUrls[user.id]}
+            isGenerating={generatingRecoveryUserId === user.id}
+            savingUserId={savingUserId}
+            deletingUserId={deletingUserId}
+            onDraftChange={handleUserDraftChange}
+            onSaveUser={handleSaveUser}
+            onGenerateRecoveryLink={handleGenerateRecoveryLink}
+            onDeleteUser={handleDeleteUser}
+            onCopyRecoveryUrl={handleCopyRecoveryUrl}
+          />
+        ))}
       </div>
-      {users.map((user) => (
-        <AdminUserRow
-          key={user.id}
-          user={user}
-          draft={userDrafts[user.id] || { is_admin: false, full_name: '' }}
-          recoveryUrl={recoveryUrls[user.id]}
-          isGenerating={generatingRecoveryUserId === user.id}
-          savingUserId={savingUserId}
-          deletingUserId={deletingUserId}
-          onDraftChange={handleUserDraftChange}
-          onSaveUser={handleSaveUser}
-          onGenerateRecoveryLink={handleGenerateRecoveryLink}
-          onDeleteUser={handleDeleteUser}
-          onCopyRecoveryUrl={handleCopyRecoveryUrl}
-        />
-      ))}
     </div>
   );
 }
@@ -364,7 +374,12 @@ function AdminUserRow({
           />
         </div>
         <span className="hidden w-16 shrink-0 text-center text-sm text-[var(--text-muted)] sm:block">{user.group_count}</span>
-        <span className="hidden w-16 shrink-0 text-center text-sm text-[var(--text-muted)] sm:block">{user.passkey_count}</span>
+        <span className="hidden w-16 shrink-0 items-center justify-center gap-1 text-center text-sm text-[var(--text-muted)] sm:flex">
+          {user.passkey_count}
+          {user.passkey_migration_pending ? (
+            <History className="h-3.5 w-3.5 text-[var(--accent)]" aria-label={t('admin.passkeyMigrationPending')} title={t('admin.passkeyMigrationPendingTitle')} />
+          ) : null}
+        </span>
         <AdminUserSaveButton
           userId={user.id}
           isDirty={isDirty}
@@ -398,6 +413,9 @@ function AdminUserRow({
         </label>
         <span className="text-xs text-[var(--text-muted)]">{user.group_count} grupper</span>
         <span className="text-xs text-[var(--text-muted)]">{user.passkey_count} passkeys</span>
+        {user.passkey_migration_pending ? (
+          <span className="text-xs text-[var(--accent)]">{t('admin.passkeyMigrationPending')}</span>
+        ) : null}
       </div>
       <AdminUserRecoveryUrl userId={user.id} recoveryUrl={recoveryUrl} onCopyRecoveryUrl={onCopyRecoveryUrl} />
     </div>

@@ -6,6 +6,7 @@ import { ensureRegistrationAccessToken } from '../utils/settings.js';
 import { createUniqueSlug, slugifyGroupName } from '../utils/slug.js';
 import { DEFAULT_MILEAGE_RATE } from '../utils/mileage.js';
 import { defaultCategoryDescriptions } from '../i18n/sv-se.js';
+import { getWebAuthnConfig } from '../auth/webauthn.config.js';
 
 function resolveDbPath() {
   const preferredPath = process.env.DB_PATH || '/app/data/kvitt.db';
@@ -554,6 +555,15 @@ function ensurePasskeyColumnsAndSeedCategories() {
   const passkeyColumns = db.prepare('PRAGMA table_info(passkeys)').all();
   if (!tableHasColumn(passkeyColumns, 'name')) {
     db.exec('ALTER TABLE passkeys ADD COLUMN name TEXT');
+  }
+  if (!tableHasColumn(passkeyColumns, 'rp_id')) {
+    db.exec('ALTER TABLE passkeys ADD COLUMN rp_id TEXT');
+  }
+  // Without a configured migration all existing passkeys belong to the current RP ID. During a migration
+  // they stay NULL (unknown) and are resolved from the authenticator data on the next login.
+  const { rpID, legacyRpIDs } = getWebAuthnConfig();
+  if (legacyRpIDs.length === 0) {
+    db.prepare('UPDATE passkeys SET rp_id = ? WHERE rp_id IS NULL').run(rpID);
   }
 
   const categories = [

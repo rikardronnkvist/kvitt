@@ -14,6 +14,7 @@ import {
   listMyPasskeys,
   renameMyPasskey,
 } from '../auth/passkey.js';
+import { browserSupportsWebAuthn } from '@simplewebauthn/browser';
 import { formatDateTime } from '../lib/format.js';
 import { formatPhoneNumber, getPhonePlaceholder, sanitizePhoneInput } from '../lib/phone.js';
 import { isPushSupported, isIosNonStandalone, subscribeToPush, unsubscribeFromPush, getSubscriptionState } from '../lib/pushNotifications.js';
@@ -503,6 +504,11 @@ function PasskeyRow({
       {isCurrentPasskey ? (
         <p className="mt-1 m-0 text-xs text-[var(--text-secondary)]">{t('shell.activeSessionPasskey')}</p>
       ) : null}
+      {passkey.is_legacy ? (
+        <p className="mt-1 m-0 text-xs text-[var(--text-secondary)]">
+          {t('shell.legacyPasskey', { rpId: passkey.rp_id || '?' })}
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -625,6 +631,35 @@ function PasskeysModal({
   );
 }
 
+function PasskeyMigrationModal({ open, saving, error, onCreate, onLogout }) {
+  if (!open) {
+    return null;
+  }
+
+  return (
+    <dialog open className="modal-backdrop app-shell-modal-backdrop" aria-label={t('shell.passkeyMigrationTitle')}>
+      <div className="modal-sheet app-shell-modal-sheet relative md:w-[480px]">
+        <div className="space-y-5 p-5 sm:p-6">
+          <div className="space-y-1">
+            <p className="section-eyebrow">{t('shell.securityEyebrow')}</p>
+            <h2 className="m-0 text-xl font-semibold">{t('shell.passkeyMigrationTitle')}</h2>
+          </div>
+          <p className="m-0 text-sm text-[var(--text-secondary)]">{t('shell.passkeyMigrationDescription')}</p>
+          <ErrorMessage message={error} className="m-0" />
+          <div className="flex gap-3">
+            <button type="button" className="btn-secondary flex-1" onClick={onLogout} disabled={saving}>
+              {t('shell.passkeyMigrationLogout')}
+            </button>
+            <button type="button" className="btn-primary flex-1" onClick={onCreate} disabled={saving}>
+              {saving ? t('shell.starting') : t('shell.passkeyMigrationCreate')}
+            </button>
+          </div>
+        </div>
+      </div>
+    </dialog>
+  );
+}
+
 export default function AppShell() {
   const navigate = useNavigate();
   const { settings: appSettings } = useAppSettings();
@@ -658,6 +693,8 @@ export default function AppShell() {
   const [passkeysActionId, setPasskeysActionId] = useState(null);
   const [passkeysError, setPasskeysError] = useState('');
   const [scannerOpen, setScannerOpen] = useState(false);
+  // Browsers without WebAuthn cannot create a passkey, so the forced migration must not lock them out.
+  const [passkeyBrowserSupported] = useState(() => browserSupportsWebAuthn());
   const [user, setUser] = useState(() => parseUser());
   const dropdownRef = useRef(null);
   const [notifState, setNotifState] = useState('loading'); // loading | unsupported | default | subscribed | denied | dismissed
@@ -1064,6 +1101,14 @@ export default function AppShell() {
         onRenamePasskey={handleRenamePasskey}
         onDeletePasskey={handleDeletePasskey}
         onAddPasskey={handleAddPasskey}
+      />
+
+      <PasskeyMigrationModal
+        open={Boolean(user?.passkey_migration_required) && passkeyBrowserSupported}
+        saving={passkeysSaving}
+        error={passkeysError}
+        onCreate={handleAddPasskey}
+        onLogout={handleLogout}
       />
 
       {scannerOpen ? (

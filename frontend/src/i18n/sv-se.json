@@ -65,6 +65,7 @@
     "loadDevUsersFailed": "Kunde inte ladda testanvändare.",
     "loginDevUserFailed": "Kunde inte logga in testanvändare.",
     "loginQr": "Logga in via QR-kod",
+    "loginLegacyPasskey": "Logga in med Passkey från tidigare adress",
     "passkeyLoginFailed": "Passkey-inloggningen avbröts eller misslyckades.",
     "passkeyRegistrationCancelled": "Passkey-registreringen avbröts eller misslyckades."
   },
@@ -203,7 +204,12 @@
     "activeSessionPasskey": "Aktiv i denna session och kan inte tas bort.",
     "noPasskeys": "Inga passkeys registrerade ännu.",
     "starting": "Startar...",
-    "addPasskey": "Lägg till Passkey"
+    "addPasskey": "Lägg till Passkey",
+    "legacyPasskey": "Tidigare adress ({rpId}) – ersätt med en ny Passkey",
+    "passkeyMigrationTitle": "Skapa en ny Passkey",
+    "passkeyMigrationDescription": "Kvitt har bytt adress för Passkeys. Din nuvarande Passkey fungerar bara under en övergångsperiod. Skapa en ny Passkey nu för att fortsätta använda Kvitt. Du kan ta bort den gamla efteråt.",
+    "passkeyMigrationCreate": "Skapa ny Passkey",
+    "passkeyMigrationLogout": "Logga ut"
   },
   "apiTokens": {
     "eyebrow": "Integrationer",
@@ -461,6 +467,9 @@
     "registerNewPasskey": "Registrera ny passkey"
   },
   "admin": {
+    "passkeyMigrationPending": "Väntar på ny Passkey",
+    "passkeyMigrationPendingTitle": "Användaren har bara Passkeys från tidigare adress",
+    "passkeyMigrationPendingSummary": "{count} användare har ännu inte skapat en ny Passkey.",
     "userNoPasskeysUseRegisterLink": "Användaren saknar passkeys – använd registreringslänken",
     "generateRecoveryLink": "Generera återhämtningslänk",
     "cannotDeleteUserWithGroups": "Kan inte radera användare med grupper",

@@ -59,6 +59,7 @@ Policy:
 | `OAUTH_CIMD_ALLOW_PRIVATE` | `backend` | `false` | Allows CIMD metadata on private IPs only when exactly `true`. Leave disabled in production; this is intended only for isolated local development. DNS results are still pinned for the outbound request. |
 | `PASSKEY_RP_ID` | `backend` | `localhost` | WebAuthn relying party ID. Use your domain in production. |
 | `PASSKEY_RP_NAME` | `backend` | `Kvitt` | Displayed relying party name for passkey prompts. |
+| `PASSKEY_LEGACY_RP_IDS` | `backend` | _(empty)_ | Previous RP ID(s), comma-separated, that are still accepted for login while users migrate to a new `PASSKEY_RP_ID`. See [Changing the passkey domain](#changing-the-passkey-domain-rp-id). |
 | `PASSKEY_ORIGIN` | `backend` | `http://localhost:5173` | Allowed WebAuthn origin(s), comma-separated if needed. |
 | `KVITT_LANGUAGE` | `frontend` (runtime env) | `sv-se` | Active UI language served via runtime config. Current supported value is `sv-se`. |
 | `VITE_LANGUAGE` | `frontend` (build env / local dev) | `sv-se` | Build-time fallback language used in local Vite development. |
@@ -110,6 +111,18 @@ VAPID_CONTACT_EMAIL=you@mydomain.se
 - **Local development**: use `PASSKEY_RP_ID=localhost` and `PASSKEY_ORIGIN=http://localhost:5173`.
 - **Production**: set `PASSKEY_RP_ID` to your real domain and `PASSKEY_ORIGIN` to your HTTPS app origin (for example `https://kvitt.mydomain.se`).
 - WebAuthn verification will fail if RP ID or origin does not match the browser context.
+- The RP ID must be the origin's host or a parent domain of it. `PASSKEY_RP_ID=mydomain.se` works for the origin `https://kvitt.mydomain.se` and lets the same passkey be shared by other services under `mydomain.se`.
+
+#### Changing the passkey domain (RP ID)
+A passkey is permanently bound to the RP ID it was created for and cannot be moved. To change it (for example from `kvitt.mydomain.se` to `mydomain.se`), users must create a new passkey, so the change is done in a migration period:
+
+1. Deploy this version first without changing any environment variable. Existing passkeys are recorded with the current RP ID.
+2. Set `PASSKEY_RP_ID=mydomain.se` and `PASSKEY_LEGACY_RP_IDS=kvitt.mydomain.se`. Keep `PASSKEY_ORIGIN` as it is (`https://kvitt.mydomain.se`); only the RP ID changes.
+3. Users log in as usual. The login first asks for a passkey on the new RP ID and then falls back to the old one (there is also a "log in with passkey from previous address" button). After login, users who have no passkey on the new RP ID must create one before they can continue. The old passkeys are marked in **My Passkeys** and can be removed afterwards.
+4. The admin user list marks users who are still waiting to create a new passkey. When nobody is pending, remove `PASSKEY_LEGACY_RP_IDS`.
+5. A user who is locked out after step 4 can be helped with a recovery link from the admin panel, which registers a passkey on the new RP ID.
+
+Moving to an unrelated domain (a different `PASSKEY_ORIGIN` host) additionally requires WebAuthn Related Origin Requests and is not covered by this migration.
 
 ### Registration access control
 - New account registration requires an admin-managed invite URL (`/register?<token>`).

@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { db } from '../db/database.js';
 import requireAuth, { requireInteractiveSession } from '../middleware/auth.js';
 import passkeyRoutes from '../auth/passkey.routes.js';
+import { isPasskeyMigrationRequired } from '../auth/passkey.service.js';
 import qrLoginRoutes from '../auth/qr-login.routes.js';
 import {
   API_TOKEN_SCOPES,
@@ -204,7 +205,7 @@ router.get('/me', requireAuth, requireInteractiveSession, (req, res) => {
   if (!user) {
     return res.status(404).json({ error: 'Användaren hittades inte.' });
   }
-  return res.json({ user });
+  return res.json({ user: { ...user, passkey_migration_required: isPasskeyMigrationRequired(user.id) } });
 });
 
 router.post('/logout', (_req, res) => {

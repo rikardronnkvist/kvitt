@@ -12,6 +12,7 @@ import { calculateMemberBalances } from '../utils/balance.js';
 import { resolveRequestIp, tryLogActivity } from '../utils/activity-log.js';
 import { toAvatarUrl } from '../utils/avatar.js';
 import { isConfigured as isPushConfigured } from '../utils/push.js';
+import { getWebAuthnConfig } from '../auth/webauthn.config.js';
 
 const require = createRequire(import.meta.url);
 const { version: backendVersion } = require('../../package.json');
@@ -318,17 +319,25 @@ router.post('/registration-access/reset', (req, res) => {
   });
 });
 
+// True while a legacy RP ID is configured and the user has passkeys but none on the current RP ID.
+function isPasskeyMigrationPending(user) {
+  return getWebAuthnConfig().legacyRpIDs.length > 0
+    && Number(user.passkey_count) > 0
+    && Number(user.current_rp_passkey_count) === 0;
+}
+
 router.get('/users', (_req, res) => {
   const users = db.prepare(`
     SELECT u.id, u.is_admin, u.full_name, u.initials, u.avatar_path, u.avatar_version, u.created_at,
            COUNT(DISTINCT gm.group_id) AS group_count,
-           COUNT(DISTINCT p.id) AS passkey_count
+           COUNT(DISTINCT p.id) AS passkey_count,
+           COUNT(DISTINCT CASE WHEN p.rp_id = ? THEN p.id END) AS current_rp_passkey_count
     FROM users u
     LEFT JOIN group_members gm ON gm.user_id = u.id
     LEFT JOIN passkeys p ON p.user_id = u.id
     GROUP BY u.id
     ORDER BY u.created_at ASC
-  `).all();
+  `).all(getWebAuthnConfig().rpID);
 
   return res.json(users.map((user) => ({
     id: user.id,
@@ -338,6 +347,7 @@ router.get('/users', (_req, res) => {
     is_admin: Boolean(user.is_admin),
     group_count: Number(user.group_count),
     passkey_count: Number(user.passkey_count),
+    passkey_migration_pending: isPasskeyMigrationPending(user),
     avatar_url: toAvatarUrl(user.avatar_path, user.avatar_version),
   })));
 });
@@ -388,7 +398,7 @@ router.delete('/users/:id', (req, res) => {
     LEFT JOIN group_members gm ON gm.user_id = u.id
     WHERE u.id = ?
     GROUP BY u.id
-  `).get(userId);
+  `).get(getWebAuthnConfig().rpID, userId);
 
   if (!user) {
     return res.status(404).json({ error: 'Användaren hittades inte.' });
@@ -465,13 +475,14 @@ router.put('/users/:id', (req, res) => {
   const updated = db.prepare(`
     SELECT u.id, u.is_admin, u.full_name, u.initials, u.avatar_path, u.avatar_version, u.created_at,
            COUNT(DISTINCT gm.group_id) AS group_count,
-           COUNT(DISTINCT p.id) AS passkey_count
+           COUNT(DISTINCT p.id) AS passkey_count,
+           COUNT(DISTINCT CASE WHEN p.rp_id = ? THEN p.id END) AS current_rp_passkey_count
     FROM users u
     LEFT JOIN group_members gm ON gm.user_id = u.id
     LEFT JOIN passkeys p ON p.user_id = u.id
     WHERE u.id = ?
     GROUP BY u.id
-  `).get(userId);
+  `).get(getWebAuthnConfig().rpID, userId);
 
   return res.json({
     id: updated.id,
@@ -481,6 +492,7 @@ router.put('/users/:id', (req, res) => {
     is_admin: Boolean(updated.is_admin),
     group_count: Number(updated.group_count),
     passkey_count: Number(updated.passkey_count),
+    passkey_migration_pending: isPasskeyMigrationPending(updated),
     avatar_url: toAvatarUrl(updated.avatar_path, updated.avatar_version),
   });
 });

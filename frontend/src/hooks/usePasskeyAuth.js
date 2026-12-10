@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import {
   checkPasskeyAvailability,
+  getLegacyRpIds,
   getPasskeyErrorMessage,
+  loginWithLegacyPasskey,
   loginWithPasskey,
   registerWithPasskey,
 } from '../auth/passkey.js';
@@ -12,6 +14,7 @@ export function usePasskeyAuth({ navigate, setError }) {
   const [passkeyLoading, setPasskeyLoading] = useState(false);
   const [passkeySupported, setPasskeySupported] = useState(true);
   const [passkeyFailed, setPasskeyFailed] = useState(false);
+  const [legacyPasskeyAvailable, setLegacyPasskeyAvailable] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -26,6 +29,12 @@ export function usePasskeyAuth({ navigate, setError }) {
           setPasskeySupported(false);
         }
       });
+
+    getLegacyRpIds().then((rpIds) => {
+      if (active) {
+        setLegacyPasskeyAvailable(rpIds.length > 0);
+      }
+    });
 
     return () => {
       active = false;
@@ -66,7 +75,7 @@ export function usePasskeyAuth({ navigate, setError }) {
     }
   };
 
-  const handlePasskeyLogin = async () => {
+  const runPasskeyLogin = async (login) => {
     if (!ensurePasskeySupport()) {
       return;
     }
@@ -75,7 +84,7 @@ export function usePasskeyAuth({ navigate, setError }) {
     setPasskeyFailed(false);
     setPasskeyLoading(true);
     try {
-      const data = await loginWithPasskey();
+      const data = await login();
       finishAuth(data);
     } catch (error) {
       setPasskeyFailed(true);
@@ -85,10 +94,15 @@ export function usePasskeyAuth({ navigate, setError }) {
     }
   };
 
+  const handlePasskeyLogin = () => runPasskeyLogin(loginWithPasskey);
+  const handleLegacyPasskeyLogin = () => runPasskeyLogin(loginWithLegacyPasskey);
+
   return {
     passkeyLoading,
     passkeyFailed,
+    legacyPasskeyAvailable,
     handlePasskeySignup,
     handlePasskeyLogin,
+    handleLegacyPasskeyLogin,
   };
 }

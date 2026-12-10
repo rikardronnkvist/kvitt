@@ -11,6 +11,7 @@ import { getWebAuthnConfig } from './webauthn.config.js';
 import { getAuthUserById, signToken } from './token.js';
 import { getPhoneAndSwishEnabled, isValidInviteToken, isValidRegistrationAccessToken } from '../utils/settings.js';
 import { logActivity, tryLogActivity } from '../utils/activity-log.js';
+import { passkeyMessages } from '../i18n/sv-se.js';
 
 function createHttpError(status, message) {
   const error = new Error(message);
@@ -76,10 +77,10 @@ function createPasskeyUser(displayName, phone, userHandle) {
   return Number(result.lastInsertRowid);
 }
 
-function savePasskey({ userId, credentialID, name, publicKey, counter, deviceType, backedUp, transports }) {
+function savePasskey({ userId, credentialID, name, publicKey, counter, deviceType, backedUp, transports, rpID }) {
   const result = db.prepare(`
-    INSERT INTO passkeys (user_id, credential_id, name, public_key, counter, device_type, backed_up, transports, last_used_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+    INSERT INTO passkeys (user_id, credential_id, name, public_key, counter, device_type, backed_up, transports, rp_id, last_used_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
   `).run(
     userId,
     credentialID,
@@ -89,6 +90,7 @@ function savePasskey({ userId, credentialID, name, publicKey, counter, deviceTyp
     deviceType,
     backedUp ? 1 : 0,
     safeTransports(transports),
+    rpID,
   );
   return Number(result.lastInsertRowid);
 }
@@ -103,7 +105,8 @@ function getPasskeyByCredentialId(credentialID) {
       p.counter,
       p.device_type,
       p.backed_up,
-      p.transports
+      p.transports,
+      p.rp_id
     FROM passkeys p
     WHERE p.credential_id = ?
   `).get(credentialID);
@@ -117,12 +120,12 @@ function getUserPasskeyById(userId, passkeyId) {
   `).get(passkeyId, userId);
 }
 
-function updatePasskeyCounter(passkeyId, newCounter) {
+function updatePasskeyUsage(passkeyId, newCounter, rpID) {
   db.prepare(`
     UPDATE passkeys
-    SET counter = ?, last_used_at = CURRENT_TIMESTAMP
+    SET counter = ?, rp_id = ?, last_used_at = CURRENT_TIMESTAMP
     WHERE id = ?
-  `).run(newCounter, passkeyId);
+  `).run(newCounter, rpID, passkeyId);
 }
 
 function getUserForPasskeyEnrollment(userId) {
@@ -134,8 +137,9 @@ function getUserForPasskeyEnrollment(userId) {
 }
 
 function getPasskeysForUser(userId) {
+  const { rpID } = getWebAuthnConfig();
   return db.prepare(`
-    SELECT id, credential_id, name, device_type, backed_up, transports, created_at, last_used_at
+    SELECT id, credential_id, name, device_type, backed_up, transports, rp_id, created_at, last_used_at
     FROM passkeys
     WHERE user_id = ?
     ORDER BY created_at DESC, id DESC
@@ -146,6 +150,8 @@ function getPasskeysForUser(userId) {
     device_type: passkey.device_type,
     backed_up: Boolean(passkey.backed_up),
     transports: parseStoredTransports(passkey.transports) || [],
+    rp_id: passkey.rp_id,
+    is_legacy: passkey.rp_id !== rpID,
     created_at: passkey.created_at,
     last_used_at: passkey.last_used_at,
   }));
@@ -237,6 +243,7 @@ export async function verifyRegistration({ requestId, response }, context = {}) 
       deviceType: credentialDeviceType,
       backedUp: credentialBackedUp,
       transports: credential.transports,
+      rpID: config.rpID,
     });
 
     if (createdNewUser) {
@@ -308,7 +315,8 @@ export async function createUserPasskeyOptions(userId) {
       residentKey: config.residentKey,
       userVerification: config.userVerification,
     },
-    excludeCredentials: userPasskeys.map((passkey) => ({
+    // Passkeys bound to a legacy RP ID do not exist for the new RP ID, so they must not block creating a new one.
+    excludeCredentials: userPasskeys.filter((passkey) => !passkey.is_legacy).map((passkey) => ({
       id: passkey.credential_id,
       type: 'public-key',
       transports: passkey.transports,
@@ -368,6 +376,7 @@ export async function verifyUserPasskeyRegistration({ requestId, response, userI
     deviceType: credentialDeviceType,
     backedUp: credentialBackedUp,
     transports: credential.transports,
+    rpID: config.rpID,
   });
 
   tryLogActivity({
@@ -446,12 +455,16 @@ export function deleteUserPasskey(userId, passkeyId, currentPasskeyId, context =
   });
 }
 
-export async function createAuthenticationOptions() {
+export async function createAuthenticationOptions(requestedRpID) {
   const config = getWebAuthnConfig();
+  const rpID = requestedRpID || config.rpID;
+  if (!config.allowedRpIDs.includes(rpID)) {
+    throw createHttpError(400, passkeyMessages.invalidRpId);
+  }
   const requestId = randomUUID();
 
   const options = await generateAuthenticationOptions({
-    rpID: config.rpID,
+    rpID,
     userVerification: config.userVerification,
   });
 
@@ -484,7 +497,8 @@ export async function verifyAuthentication({ requestId, response }, context = {}
       response,
       expectedChallenge: challengeEntry.challenge,
       expectedOrigin: config.origins,
-      expectedRPID: config.rpID,
+      // The authenticator only signs for the RP ID the passkey was created on, so any allowed RP ID is safe here.
+      expectedRPID: config.allowedRpIDs,
       credential: {
         id: passkey.credential_id,
         publicKey: deserializePublicKey(passkey.public_key),
@@ -501,7 +515,11 @@ export async function verifyAuthentication({ requestId, response }, context = {}
     throw createHttpError(401, 'Inloggningen misslyckades.');
   }
 
-  updatePasskeyCounter(passkey.id, verification.authenticationInfo.newCounter);
+  updatePasskeyUsage(
+    passkey.id,
+    verification.authenticationInfo.newCounter,
+    verification.authenticationInfo.rpID || passkey.rp_id || config.rpID,
+  );
 
   const user = getAuthUserById(passkey.user_id);
   if (!user) {
@@ -530,6 +548,17 @@ export function getPasskeyAvailability() {
   return {
     available: Boolean(config.rpID && config.origins.length > 0),
     rpID: config.rpID,
+    legacyRpIDs: config.legacyRpIDs,
     rpName: config.rpName,
   };
+}
+
+export function isPasskeyMigrationRequired(userId) {
+  const config = getWebAuthnConfig();
+  if (config.legacyRpIDs.length === 0) {
+    return false;
+  }
+
+  const current = db.prepare('SELECT COUNT(*) AS count FROM passkeys WHERE user_id = ? AND rp_id = ?').get(userId, config.rpID);
+  return Number(current.count) === 0;
 }
