@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.3.19 - 2026-12-10
 
 ### Added
 - Prepare app-specific push subscriptions, trip OAuth scopes and group membership checks without adding trip routes.
