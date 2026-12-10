@@ -9,8 +9,8 @@ self.addEventListener('push', (event) => {
   event.waitUntil(
     self.registration.showNotification(title, {
       body,
-      icon: '/icon-192.png',
-      badge: '/icon-192.png',
+      icon: '/android-chrome-192x192.png',
+      badge: '/favicon-32x32.png',
       data: { url: url || '/' },
     }),
   );

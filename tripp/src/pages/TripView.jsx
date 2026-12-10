@@ -28,7 +28,7 @@ function DateOptionCard({ option, best, people, isAdmin, onVote, onRemove, busy 
     .map((vote) => ({ ...vote, name: people.get(vote.user_id) }))
     .filter((vote) => vote.name);
   return (
-    <div className="card flex flex-col gap-3 p-4" style={best ? { borderColor: 'var(--yes)', borderWidth: 2 } : undefined}>
+    <div className="card flex flex-col gap-3 p-4" style={best ? { borderColor: 'var(--highlight)', borderWidth: 2 } : undefined}>
       <div className="flex items-start justify-between gap-2">
         <div>
           <div className="font-semibold">{formatRange(option.start_date, option.end_date)}</div>
@@ -38,7 +38,7 @@ function DateOptionCard({ option, best, people, isAdmin, onVote, onRemove, busy 
         </div>
         <div className="flex items-center gap-1">
           {best && (
-            <span className="whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold" style={{ background: 'var(--yes-soft)', color: 'var(--yes)' }}>
+            <span className="whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold" style={{ background: 'var(--highlight)', color: 'var(--on-highlight)' }}>
               {t('trip.best')}
             </span>
           )}
@@ -211,8 +211,8 @@ export default function TripView() {
       <div className="flex flex-col gap-1">
         <Link to="/" className="text-sm text-accent">‹ {t('trips.title')}</Link>
         <div className="flex items-start justify-between gap-2">
-          <h1 className="m-0 text-2xl font-bold">{trip.name}</h1>
-          <span className="mt-1 rounded-full px-2 py-0.5 text-xs font-semibold" style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>
+          <h1 className="m-0 text-2xl font-bold text-brand">{trip.name}</h1>
+          <span className="mt-1 rounded-full px-2 py-0.5 text-xs font-semibold" style={{ background: 'var(--highlight)', color: 'var(--on-highlight)' }}>
             {isProposal ? t('trips.statusProposal') : t('trips.statusConfirmed')}
           </span>
         </div>

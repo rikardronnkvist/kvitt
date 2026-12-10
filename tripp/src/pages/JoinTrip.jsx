@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { CalendarDays, MapPin, Mountain, UserPlus } from 'lucide-react';
+import { CalendarDays, MapPin, UserPlus } from 'lucide-react';
+import Logo from '../components/Logo.jsx';
 import { get, post } from '../api/client.js';
 import { getPasskeyErrorMessage, registerWithPasskey } from '../auth/passkey.js';
 import ErrorText from '../components/ErrorText.jsx';
@@ -54,8 +55,8 @@ export default function JoinTrip() {
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center gap-5 px-4 py-8">
-      <div className="flex items-center justify-center gap-2 text-xl font-bold">
-        <Mountain size={26} className="text-accent" aria-hidden="true" />{t('app.name')}
+      <div className="flex items-center justify-center gap-2 text-xl font-bold text-brand">
+        <Logo size={36} />{t('app.name')}
       </div>
 
       {invalid && <ErrorText message={t('join.invalid')} />}
