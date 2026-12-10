@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- Tripp MVP, an optional trip planner (`TRIPP_ENABLED`, off by default): trip proposals with interest and date voting, invite links that also allow creating a Kvitt account, trip admins, and confirming a proposal into a Kvitt group with the chosen participants.
+- Separate `tripp/` PWA container (`kvitt-tripp` image, Compose profile `tripp`) that talks to the Kvitt backend same-origin through nginx.
+- `trips:read` and `trips:write` scopes now apply to the new `/api/trips` routes.
+
 ## 1.3.19 - 2026-12-10
 
 ### Added

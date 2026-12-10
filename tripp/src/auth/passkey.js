@@ -1,0 +1,64 @@
+import { browserSupportsWebAuthn, startAuthentication, startRegistration } from '@simplewebauthn/browser';
+import { get, post } from '../api/client.js';
+import { t } from '../lib/i18n.js';
+import { runWithRpIdFallback } from '../lib/passkeyFallback.js';
+
+// Same passkey endpoints as Kvitt: one account and one passkey (RP ID shared by both apps).
+function isCancelError(error) {
+  return error?.name === 'AbortError'
+    || error?.name === 'NotAllowedError'
+    || String(error?.message || '').toLowerCase().includes('cancel');
+}
+
+let availabilityRequest = null;
+function fetchAvailability() {
+  availabilityRequest ??= get('/api/auth/passkey/available').catch((error) => {
+    availabilityRequest = null;
+    throw error;
+  });
+  return availabilityRequest;
+}
+
+export async function checkPasskeyAvailability() {
+  if (!browserSupportsWebAuthn()) return false;
+  return Boolean((await fetchAvailability()).available);
+}
+
+export async function getLegacyRpIds() {
+  try {
+    const data = await fetchAvailability();
+    return Array.isArray(data.legacyRpIDs) ? data.legacyRpIDs : [];
+  } catch {
+    return [];
+  }
+}
+
+async function loginAttempt(rpID) {
+  const optionsResponse = await post('/api/auth/passkey/login/options', rpID ? { rp_id: rpID } : {});
+  const response = await startAuthentication({ optionsJSON: optionsResponse.options });
+  return post('/api/auth/passkey/login/verify', { requestId: optionsResponse.requestId, response });
+}
+
+export async function loginWithPasskey() {
+  return runWithRpIdFallback([undefined, ...(await getLegacyRpIds())], loginAttempt, isCancelError);
+}
+
+export async function loginWithLegacyPasskey() {
+  return runWithRpIdFallback(await getLegacyRpIds(), loginAttempt, isCancelError);
+}
+
+// A valid trip invite token is accepted as a registration token by the backend.
+export async function registerWithPasskey(displayName, registrationToken) {
+  const optionsResponse = await post('/api/auth/passkey/register/options', {
+    displayName,
+    phone: '',
+    registration_token: registrationToken,
+  });
+  const response = await startRegistration({ optionsJSON: optionsResponse.options });
+  return post('/api/auth/passkey/register/verify', { requestId: optionsResponse.requestId, response });
+}
+
+export function getPasskeyErrorMessage(error, mode) {
+  if (!isCancelError(error) && error?.message) return error.message;
+  return mode === 'register' ? t('auth.passkeyRegistrationCancelled') : t('auth.passkeyLoginFailed');
+}

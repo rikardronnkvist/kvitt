@@ -9,6 +9,7 @@ Kvitt is a self-hosted bill-splitting web application for small groups, trips, h
 - Balance calculation with settlement support
 - Environment-driven phone/Swish settings with configurable phone number format
 - Docker-based self-hosted deployment
+- Optional trip planner, Tripp: trip proposals with interest and date voting that become a Kvitt group once confirmed
 
 ### Quick start with Docker Compose
 ```bash
@@ -62,7 +63,9 @@ Policy:
 | `PASSKEY_LEGACY_RP_IDS` | `backend` | _(empty)_ | Previous RP ID(s), comma-separated, that are still accepted for login while users migrate to a new `PASSKEY_RP_ID`. See [Changing the passkey domain](#changing-the-passkey-domain-rp-id). |
 | `PASSKEY_ORIGIN` | `backend` | `http://localhost:5173` | Allowed WebAuthn origin(s), comma-separated if needed. |
 | `FRONTEND_PUBLIC_ORIGIN` | `backend` | First `PASSKEY_ORIGIN` | Kvitt public origin for account, invite, recovery and QR-login links, and the OAuth issuer fallback. |
-| `TRIPP_PUBLIC_ORIGIN` | `backend` | _(none)_ | Optional Tripp public origin for future app-specific notification links. Tripp delivery is disabled until configured. |
+| `TRIPP_ENABLED` | `backend` | `false` | Enables the Tripp API (`/api/trips`, `/api/trip-invites`). When off, the routes are not mounted and Kvitt behaves as before. |
+| `TRIPP_PUBLIC_ORIGIN` | `backend` | _(none)_ | Tripp public origin, used for trip invite links and Tripp notification links. |
+| `TRIPP_PORT` | Compose (host) | `8081` | Host port mapped to the optional `tripp` container. |
 | `CORS_ALLOWED_ORIGINS` | `backend` | `PASSKEY_ORIGIN` | Comma-separated CORS allowlist; no wildcard or cross-origin credentials. |
 | `KVITT_LANGUAGE` | `frontend` (runtime env) | `sv-se` | Active UI language served via runtime config. Current supported value is `sv-se`. |
 | `VITE_LANGUAGE` | `frontend` (build env / local dev) | `sv-se` | Build-time fallback language used in local Vite development. |
@@ -116,11 +119,22 @@ VAPID_CONTACT_EMAIL=you@mydomain.se
 - WebAuthn verification will fail if RP ID or origin does not match the browser context.
 - The RP ID must be the origin's host or a parent domain of it. `PASSKEY_RP_ID=mydomain.se` works for the origin `https://kvitt.mydomain.se` and lets the same passkey be shared by other services under `mydomain.se`.
 
-### Preparing for Tripp
+### Tripp (optional trip planner)
 
-Tripp is a separate PWA and is not included in this repository. For a shared backend and RP ID, an example production configuration is:
+Tripp is a separate PWA in [`tripp/`](tripp/) built as its own container (`kvitt-tripp`). It uses the same Kvitt backend, database, accounts and passkeys. Kvitt runs exactly as before without it: the backend only mounts the Tripp API when `TRIPP_ENABLED=true`, and the `tripp` Compose service is behind the `tripp` profile.
+
+Flow in the current MVP:
+
+1. Anyone logged in creates a **trip proposal** with optional date options and becomes its admin.
+2. The admin shares an invite link (`TRIPP_PUBLIC_ORIGIN/join/<token>`). Invitees log in with their Kvitt passkey, or create a Kvitt account directly from the invite, and then register interest and answer each date option (Passar / Kanske / Passar inte).
+3. An admin **confirms** the trip: picks the dates and who is going. This creates one Kvitt group with those participants, which is where expenses are shared. Deleting a proposal never touches Kvitt groups, and a confirmed trip cannot be deleted from Tripp.
+
+Trip tables are always created by the migrations, so enabling Tripp later needs no extra step. Only real (non-placeholder) users can take part. API tokens and OAuth clients need `trips:read` for `GET /api/trips…` and `trips:write` for changes; accepting an invite requires an interactive session.
+
+For a shared backend and RP ID, an example production configuration is:
 
 ```env
+TRIPP_ENABLED=true
 PASSKEY_RP_ID=teambail.se
 PASSKEY_ORIGIN=https://kvitt.teambail.se,https://tripp.teambail.se
 FRONTEND_PUBLIC_ORIGIN=https://kvitt.teambail.se
@@ -129,69 +143,13 @@ CORS_ALLOWED_ORIGINS=https://kvitt.teambail.se,https://tripp.teambail.se
 OAUTH_ISSUER=https://kvitt.teambail.se
 ```
 
+Local Compose: `docker compose --profile tripp up --build` starts Tripp on `http://localhost:8081`; add `http://localhost:8081` to `PASSKEY_ORIGIN` and set `TRIPP_ENABLED=true`. For development, run `npm run dev` in `tripp/` (Vite on port 5174, proxying `/api` to `localhost:3000`) and add `http://localhost:5174` to `PASSKEY_ORIGIN`.
+
 All origins must be HTTPS, without paths, trailing slashes, query strings, fragments or credentials. HTTP is allowed only for `localhost`, including local Docker development. Invalid origins stop the backend at startup. CORS defaults to the configured passkey origins rather than allowing all origins when `PASSKEY_ORIGIN` is absent; deployments relying on other cross-origin clients must configure `CORS_ALLOWED_ORIGINS`.
 
-Tripp's nginx must proxy `/api/` and `/uploads/` to `backend:3000`, with the same `Host`, `X-Real-IP`, `X-Forwarded-For` and `X-Forwarded-Proto` headers as [`frontend/nginx.conf`](frontend/nginx.conf). Configure `TRUST_PROXY` to cover the actual trusted proxy addresses in both frontend paths, including any TLS-terminating proxy; keep the backend private and do not trust arbitrary clients. Each PWA logs in separately and stores its Bearer token in its own origin's local storage; no shared cookies or SSO are used.
+Tripp's nginx ([`tripp/nginx.conf`](tripp/nginx.conf)) proxies `/api/` and `/uploads/` to `backend:3000` with the same `Host`, `X-Real-IP`, `X-Forwarded-For` and `X-Forwarded-Proto` headers as [`frontend/nginx.conf`](frontend/nginx.conf), so the API is same-origin and needs no CORS. Configure `TRUST_PROXY` to cover the actual trusted proxy addresses in both frontend paths, including any TLS-terminating proxy; keep the backend private and do not trust arbitrary clients. Each PWA logs in separately and stores its Bearer token in its own origin's local storage; no shared cookies or SSO are used.
 
-Push subscriptions belong to their PWA. Existing subscriptions and Kvitt expense and membership notifications remain Kvitt-only. Tripp subscriptions may be stored before its origin is configured, but Tripp delivery is skipped until configured. No Tripp notifications are generated yet. The future `trips:read` and `trips:write` OAuth scopes do not enable any trip API routes.
-
-#### Changing the passkey domain (RP ID)
-A passkey is permanently bound to the RP ID it was created for and cannot be moved. To change it (for example from `kvitt.mydomain.se` to `mydomain.se`), users must create a new passkey, so the change is done in a migration period:
-
-1. Deploy this version first without changing any environment variable. Existing passkeys are recorded with the current RP ID.
-2. Set `PASSKEY_RP_ID=mydomain.se` and `PASSKEY_LEGACY_RP_IDS=kvitt.mydomain.se`. Keep `PASSKEY_ORIGIN` as it is (`https://kvitt.mydomain.se`); only the RP ID changes.
-3. Users log in as usual. The login first asks for a passkey on the new RP ID and then falls back to the old one (there is also a "log in with passkey from previous address" button). After login, users who have no passkey on the new RP ID must create one before they can continue. The old passkeys are marked in **My Passkeys** and can be removed afterwards.
-4. The admin user list marks users who are still waiting to create a new passkey. When nobody is pending, remove `PASSKEY_LEGACY_RP_IDS`.
-5. A user who is locked out after step 4 can be helped with a recovery link from the admin panel, which registers a passkey on the new RP ID.
-
-Moving to an unrelated domain (a different `PASSKEY_ORIGIN` host) additionally requires WebAuthn Related Origin Requests and is not covered by this migration.
-
-### Registration access control
-- New account registration requires an admin-managed invite URL (`/register?<token>`).
-- Admins can view, rotate, and copy the active registration link in the admin panel.
-
-### Phone numbers and Swish
-- Phone numbers are controlled by `KVITT_PHONE_ENABLED` and are enabled by default.
-- The display format is controlled by `KVITT_PHONE_FORMAT`.
-- Supported formats are `swedish`, `international`, `national`, and `norwegian`.
-- The same settings are used for profile phone input, registration phone input, and Swish suggestions.
-- Set the same values in the backend environment and the frontend runtime environment if you want the frontend config to match immediately on load.
-- Swish payment suggestions are hidden automatically when phone handling is disabled.
-
-### Payment deep-link provider configuration
-The settlement modal can generate payment links from a configurable provider mapping.
-
-Set `VITE_PAYMENT_LINK_CONFIG` to a JSON object:
-
-```bash
-VITE_PAYMENT_LINK_CONFIG={"base_link":"https://app.swish.nu/1/p/sw/","query_params":{"phone":"sw","amount":"amt","message":"msg"}}
-```
-
-Fields:
-
-- `base_link`: provider URL prefix
-- `query_params.phone`: query parameter name for recipient phone
-- `query_params.amount`: query parameter name for amount
-- `query_params.message`: query parameter name for message text
-
-If the variable is missing or invalid JSON, Kvitt falls back to the Swish default structure above.
-
-### Database backup
-The SQLite database is stored in the named Docker volume `kvitt_data`.
-
-Create a backup:
-```bash
-docker run --rm -v kvitt_kvitt_data:/data -v "$PWD":/backup alpine \
-  sh -c 'cp /data/kvitt.db /backup/kvitt-backup.db'
-```
-
-Restore a backup:
-```bash
-docker run --rm -v kvitt_kvitt_data:/data -v "$PWD":/backup alpine \
-  sh -c 'cp /backup/kvitt-backup.db /data/kvitt.db'
-```
-
-Adjust the volume name if your Compose project name differs.
+Push subscriptions belong to their PWA. Existing subscriptions and Kvitt expense and membership notifications remain Kvitt-only. Tripp does not send notifications yet.
 
 ### Development setup
 Run both backend and frontend together from the project root:
@@ -285,6 +243,22 @@ services:
         - "traefik.http.routers.kvitt-mcp.tls=true"
         - "traefik.http.routers.kvitt-mcp.tls.certresolver=le"
         - "traefik.http.services.kvitt-mcp.loadbalancer.server.port=3001"
+
+  # Optional: Tripp trip planner. Also set TRIPP_ENABLED, TRIPP_PUBLIC_ORIGIN and add the Tripp origin to PASSKEY_ORIGIN on the backend.
+  tripp:
+    image: ghcr.io/rikardronnkvist/kvitt-tripp:latest
+    deploy:
+      replicas: 1
+      labels:
+        - "traefik.enable=true"
+        - "traefik.http.routers.tripp.rule=Host(`tripp.mydomain.se`)"
+        - "traefik.http.routers.tripp.entrypoints=websecure"
+        - "traefik.http.routers.tripp.tls=true"
+        - "traefik.http.routers.tripp.tls.certresolver=le"
+        - "traefik.http.services.tripp.loadbalancer.server.port=80"
+    networks:
+      - backend
+      - traefik
 
 networks:
   traefik:
