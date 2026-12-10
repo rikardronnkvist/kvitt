@@ -39,7 +39,7 @@ export default function NewTrip() {
   return (
     <form onSubmit={submit} className="flex flex-col gap-4">
       <div className="flex items-center justify-between">
-        <h1 className="m-0 text-2xl font-bold">{t('newTrip.title')}</h1>
+        <h1 className="m-0 text-2xl font-bold text-brand">{t('newTrip.title')}</h1>
         <Link to="/" className="text-sm text-secondary">{t('common.cancel')}</Link>
       </div>
 

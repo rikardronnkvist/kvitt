@@ -4,46 +4,56 @@
   color-scheme: light;
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   line-height: 1.5;
-  --accent: #0f6cbd;
-  --accent-strong: #0c548f;
-  --accent-soft: #ebf3fc;
-  --on-accent: #ffffff;
-  --app-bg: #f7f7f5;
-  --surface: #ffffff;
-  --text: #1f2328;
-  --text-secondary: #5f6b76;
-  --border: rgba(17, 24, 39, 0.1);
-  --yes: #107c10;
-  --yes-soft: #dff6dd;
-  --maybe: #8a6100;
-  --maybe-soft: #fff4ce;
-  --no: #a4262c;
-  --no-soft: #fde7e9;
+  /* Brand: aubergine, terracotta, gold on crème */
+  --accent: #512641;
+  --accent-strong: #3e1b31;
+  --accent-soft: #f3e1ea;
+  --on-accent: #fff8ed;
+  --secondary: #ca4d3d;
+  --secondary-text: #a83a2c;
+  --highlight: #ffbd45;
+  --on-highlight: #512641;
+  --app-bg: #fbe8d3;
+  --surface: #fff8ed;
+  --text: #2b1622;
+  --text-secondary: #6b5560;
+  --border: rgba(81, 38, 65, 0.14);
+  --yes: #2e7d4f;
+  --yes-soft: #ddf0e3;
+  --maybe: #8a5a00;
+  --maybe-soft: #ffefc7;
+  --no: #a83a2c;
+  --no-soft: #f9dcd5;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
     color-scheme: dark;
-    --accent: #479ef5;
-    --accent-strong: #62abf5;
-    --accent-soft: #0e2a44;
-    --on-accent: #0b1a2a;
-    --app-bg: #121416;
-    --surface: #1b1e21;
-    --text: #eceff1;
-    --text-secondary: #a7b0b8;
-    --border: rgba(236, 239, 241, 0.12);
-    --yes: #6ccb5f;
-    --yes-soft: #173b17;
-    --maybe: #f2c661;
-    --maybe-soft: #3b2f0b;
-    --no: #f1707b;
-    --no-soft: #43181c;
+    --accent: #ffbd45;
+    --accent-strong: #ffcd6e;
+    --accent-soft: #3d2433;
+    --on-accent: #512641;
+    --secondary: #ca4d3d;
+    --secondary-text: #f08c7c;
+    --highlight: #ffbd45;
+    --on-highlight: #512641;
+    --app-bg: #1c1117;
+    --surface: #28191f;
+    --text: #fbe8d3;
+    --text-secondary: #cdb8ae;
+    --border: rgba(251, 232, 211, 0.14);
+    --yes: #6fcf8e;
+    --yes-soft: #173b25;
+    --maybe: #ffcd6e;
+    --maybe-soft: #3b2c0b;
+    --no: #f08c7c;
+    --no-soft: #43201b;
   }
 }
 
 html, body {
   margin: 0;
+  accent-color: var(--accent);
   background: var(--app-bg);
   color: var(--text);
 }
@@ -92,4 +102,5 @@ html, body {
 }
 
 .text-secondary { color: var(--text-secondary); }
-.text-accent { color: var(--accent); }
+.text-accent { color: var(--secondary-text); }
+.text-brand { color: var(--accent); }
