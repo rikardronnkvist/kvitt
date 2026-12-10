@@ -92,4 +92,5 @@ export const tripMessages = {
   confirmNeedsDates: 'Välj ett datumförslag eller ange start- och slutdatum.',
   cannotDeleteConfirmed: 'En bekräftad resa kan inte tas bort här. Kvitt-gruppen och dess utgifter finns kvar.',
   invalidInvite: 'Inbjudningslänken har gått ut eller är ogiltig.',
+  rateLimited: 'För många anrop. Försök igen om en stund.',
 };

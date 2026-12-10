@@ -1,4 +1,5 @@
 import express from 'express';
+import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import { randomBytes } from 'node:crypto';
 import authMiddleware from '../middleware/auth.js';
@@ -11,6 +12,14 @@ import { getFrontendPublicOrigin, getTrippPublicOrigin } from '../utils/public-o
 import { tripMessages } from '../i18n/sv-se.js';
 
 const router = express.Router();
+const tripRateLimit = rateLimit({
+  windowMs: 60_000,
+  limit: 120,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { error: tripMessages.rateLimited },
+});
+router.use(tripRateLimit);
 router.use(authMiddleware);
 
 const TRIP_INVITE_TTL_DAYS = 30;

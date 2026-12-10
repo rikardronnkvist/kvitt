@@ -1,10 +1,19 @@
 import express from 'express';
+import rateLimit from 'express-rate-limit';
 import authMiddleware, { requireInteractiveSession } from '../middleware/auth.js';
 import { db } from '../db/database.js';
 import { logActivity, resolveRequestIp } from '../utils/activity-log.js';
 import { tripMessages } from '../i18n/sv-se.js';
 
 const router = express.Router();
+const tripInviteRateLimit = rateLimit({
+  windowMs: 60_000,
+  limit: 30,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { error: tripMessages.rateLimited },
+});
+router.use(tripInviteRateLimit);
 
 function getValidTripInvite(token) {
   if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{16,64}$/u.test(token)) {
