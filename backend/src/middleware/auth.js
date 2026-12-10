@@ -53,6 +53,10 @@ function isAllowedApiTokenRequest(req, scopes) {
     }
   }
 
+  if (req.baseUrl === '/api/trips') {
+    return hasScope(req.method === 'GET' ? 'trips:read' : 'trips:write');
+  }
+
   if (req.baseUrl === '/api/settlements' && req.method === 'GET' && /^\/\d+(?:\/balances)?$/u.test(req.path)) {
     return ['settlements:read', 'expenses:read'].some(hasScope);
   }

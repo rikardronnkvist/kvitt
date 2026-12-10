@@ -40,6 +40,8 @@ const createApiTokenSchema = z.object({
   name: z.string().trim().min(1).max(100),
   can_write_expenses: z.boolean().default(true),
   can_write_groups: z.boolean().default(false),
+  can_read_trips: z.boolean().default(false),
+  can_write_trips: z.boolean().default(false),
   expires_in_days: z.union([z.literal(30), z.literal(90), z.literal(365)]).nullable().optional().default(90),
 });
 
@@ -345,6 +347,13 @@ router.post('/api-tokens', requireAuth, requireInteractiveSession, (req, res) =>
   }
   if (parsed.data.can_write_groups) {
     scopes.push(API_TOKEN_SCOPES.groupsWrite);
+  }
+  // Trip scopes are opt-in; write access implies read access.
+  if (parsed.data.can_read_trips || parsed.data.can_write_trips) {
+    scopes.push(API_TOKEN_SCOPES.tripsRead);
+  }
+  if (parsed.data.can_write_trips) {
+    scopes.push(API_TOKEN_SCOPES.tripsWrite);
   }
 
   db.prepare(`
