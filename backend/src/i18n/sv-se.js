@@ -76,3 +76,21 @@ export const inviteMessages = {
 export const passkeyMessages = {
   invalidRpId: 'Ogiltig passkey-adress.',
 };
+
+export const tripMessages = {
+  notFound: 'Resan hittades inte.',
+  invalidData: 'Ogiltiga uppgifter för resan.',
+  invalidDateRange: 'Slutdatum måste vara samma dag som eller efter startdatum.',
+  adminRequired: 'Endast resans administratörer kan göra detta.',
+  notProposal: 'Resan är redan bekräftad.',
+  alreadyConfirmed: 'Resan är redan bekräftad.',
+  dateOptionNotFound: 'Datumförslaget hittades inte.',
+  participantNotFound: 'Deltagaren hittades inte.',
+  lastAdmin: 'Resan måste ha minst en administratör.',
+  confirmNeedsSelf: 'Du måste själv vara med på resan för att kunna bekräfta den.',
+  confirmUnknownParticipant: 'Alla valda deltagare måste vara anmälda till resan.',
+  confirmNeedsDates: 'Välj ett datumförslag eller ange start- och slutdatum.',
+  cannotDeleteConfirmed: 'En bekräftad resa kan inte tas bort här. Kvitt-gruppen och dess utgifter finns kvar.',
+  invalidInvite: 'Inbjudningslänken har gått ut eller är ogiltig.',
+  rateLimited: 'För många anrop. Försök igen om en stund.',
+};

@@ -61,7 +61,11 @@ jobs:
         run: npm ci
         working-directory: frontend
 
-      - name: Audit all backend and frontend dependencies
+      - name: Install Tripp dependencies
+        run: npm ci
+        working-directory: tripp
+
+      - name: Audit all backend, frontend and Tripp dependencies
         shell: bash
         run: |
           audit() {
@@ -102,7 +106,7 @@ jobs:
                 return isAllowlisted(cause, visiting);
               }
               return (name === 'picomatch' && cause?.url === picomatchAdvisory) ||
-                (project === 'frontend' && cause?.url === frontendAdvisory);
+                (['frontend', 'tripp'].includes(project) && cause?.url === frontendAdvisory);
             });
             visiting.delete(name);
             return allowed;
@@ -126,3 +130,4 @@ jobs:
           }
           audit backend
           audit frontend
+          audit tripp

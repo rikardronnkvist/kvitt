@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { db } from '../db/database.js';
+import { getFrontendPublicOrigin, getTrippPublicOrigin } from './public-origin.js';
 
 const REGISTRATION_TOKEN_KEY = 'registration_access_token';
 const PHONE_ENABLED_ENV = 'KVITT_PHONE_ENABLED';
 const PHONE_FORMAT_ENV = 'KVITT_PHONE_FORMAT';
+const TRIPP_ENABLED_ENV = 'TRIPP_ENABLED';
 const DEFAULT_PHONE_AND_SWISH_ENABLED = true;
 const DEFAULT_PHONE_FORMAT = 'swedish';
 const ALLOWED_PHONE_FORMATS = new Set(['swedish', 'international', 'national', 'norwegian']);
@@ -70,13 +72,26 @@ export function isValidRegistrationAccessToken(token) {
   return token === expected;
 }
 
+export function isTrippEnabled() {
+  return toBooleanSetting(process.env[TRIPP_ENABLED_ENV], false);
+}
+
+export function isValidTripInviteToken(token) {
+  if (!token || !isTrippEnabled()) return false;
+  const row = db.prepare(`
+    SELECT 1 FROM trip_invites
+    WHERE token = ? AND datetime(expires_at) > datetime('now')
+  `).get(token);
+  return Boolean(row);
+}
+
 export function isValidInviteToken(token) {
   if (!token) return false;
   const row = db.prepare(`
     SELECT 1 FROM group_invites
     WHERE token = ? AND datetime(expires_at) > datetime('now')
   `).get(token);
-  return Boolean(row);
+  return Boolean(row) || isValidTripInviteToken(token);
 }
 
 export function getPhoneAndSwishEnabled() {
@@ -91,5 +106,10 @@ export function getPublicSettings() {
   return {
     phone_enabled: getPhoneAndSwishEnabled(),
     phone_format: getPhoneFormat(),
+    tripp: {
+      enabled: isTrippEnabled(),
+      public_origin: isTrippEnabled() ? getTrippPublicOrigin() : null,
+      kvitt_public_origin: getFrontendPublicOrigin(),
+    },
   };
 }

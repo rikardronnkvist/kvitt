@@ -1,0 +1,378 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { CalendarDays, Check, Copy, ExternalLink, MapPin, Plus, Share2, Trash2, X } from 'lucide-react';
+import { del, get, patch, post, put } from '../api/client.js';
+import AnswerButtons from '../components/AnswerButtons.jsx';
+import Avatar from '../components/Avatar.jsx';
+import DateRangeFields from '../components/DateRangeFields.jsx';
+import ErrorText from '../components/ErrorText.jsx';
+import { formatDate, formatRange, formatRangeDetail } from '../lib/format.js';
+import { getCurrentUserId } from '../lib/session.js';
+import { t } from '../lib/i18n.js';
+
+const answerLabels = { yes: t('trip.answers.yes'), maybe: t('trip.answers.maybe'), no: t('trip.answers.no') };
+const interestLabels = { yes: t('trip.interest.yes'), maybe: t('trip.interest.maybe'), no: t('trip.interest.no') };
+const answerColor = { yes: 'var(--yes)', maybe: 'var(--maybe)', no: 'var(--no)' };
+
+function Section({ title, children }) {
+  return (
+    <section className="flex flex-col gap-2">
+      <h2 className="m-0 text-sm font-semibold uppercase tracking-wide text-secondary">{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+function DateOptionCard({ option, best, people, isAdmin, onVote, onRemove, busy }) {
+  const voters = option.votes
+    .map((vote) => ({ ...vote, name: people.get(vote.user_id) }))
+    .filter((vote) => vote.name);
+  return (
+    <div className="card flex flex-col gap-3 p-4" style={best ? { borderColor: 'var(--yes)', borderWidth: 2 } : undefined}>
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <div className="font-semibold">{formatRange(option.start_date, option.end_date)}</div>
+          <div className="text-xs text-secondary">
+            {formatRangeDetail(option.start_date, option.end_date)}{option.note ? ` · ${option.note}` : ''}
+          </div>
+        </div>
+        <div className="flex items-center gap-1">
+          {best && (
+            <span className="whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold" style={{ background: 'var(--yes-soft)', color: 'var(--yes)' }}>
+              {t('trip.best')}
+            </span>
+          )}
+          {isAdmin && (
+            <button type="button" aria-label={t('common.remove')} className="flex h-9 w-9 items-center justify-center text-secondary" onClick={onRemove} disabled={busy}>
+              <X size={16} aria-hidden="true" />
+            </button>
+          )}
+        </div>
+      </div>
+      <div className="text-xs text-secondary">{t('trip.counts', option.counts)}</div>
+      {voters.length > 0 && (
+        <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
+          {voters.map((vote) => (
+            <span key={vote.user_id} style={{ color: answerColor[vote.answer] }}>{t('trip.voterAnswer', { name: vote.name, answer: answerLabels[vote.answer] })}</span>
+          ))}
+        </div>
+      )}
+      {onVote && (
+        <AnswerButtons
+          label={formatRange(option.start_date, option.end_date)}
+          value={option.my_answer}
+          labels={answerLabels}
+          disabled={busy}
+          onChange={onVote}
+        />
+      )}
+    </div>
+  );
+}
+
+function InviteCard({ trip, onCreate, busy }) {
+  const [copied, setCopied] = useState(false);
+  const url = trip.invite ? (trip.invite.url || `${window.location.origin}/join/${trip.invite.token}`) : null;
+
+  const copy = async () => {
+    await navigator.clipboard.writeText(url);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+  const share = () => navigator.share({ title: trip.name, text: t('trip.shareText', { name: trip.name }), url }).catch(() => {});
+
+  return (
+    <div className="card flex flex-col gap-3 p-4">
+      <p className="m-0 text-sm text-secondary">{t('trip.inviteHint')}</p>
+      {url ? (
+        <>
+          <input className="field text-sm" readOnly value={url} aria-label={t('trip.inviteTitle')} onFocus={(event) => event.target.select()} />
+          <div className="flex gap-2">
+            <button type="button" className="btn-secondary flex flex-1 items-center justify-center gap-1" onClick={copy}>
+              {copied ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
+              {copied ? t('trip.copied') : t('trip.copy')}
+            </button>
+            {typeof navigator.share === 'function' && (
+              <button type="button" className="btn-secondary flex flex-1 items-center justify-center gap-1" onClick={share}>
+                <Share2 size={16} aria-hidden="true" />{t('trip.share')}
+              </button>
+            )}
+          </div>
+        </>
+      ) : (
+        <button type="button" className="btn-primary" onClick={onCreate} disabled={busy}>{t('trip.createInvite')}</button>
+      )}
+    </div>
+  );
+}
+
+function ConfirmCard({ trip, bestOptionId, onConfirm, busy }) {
+  const [choice, setChoice] = useState(bestOptionId ? String(bestOptionId) : 'custom');
+  const [custom, setCustom] = useState({ start_date: '', end_date: '' });
+  const [groupName, setGroupName] = useState(trip.name);
+  const [selected, setSelected] = useState(() => new Set(trip.participants
+    .filter((person) => person.interest !== 'no' || person.id === getCurrentUserId())
+    .map((person) => person.id)));
+
+  const toggle = (id) => {
+    const next = new Set(selected);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    setSelected(next);
+  };
+
+  const submit = (event) => {
+    event.preventDefault();
+    const dates = choice === 'custom' ? custom : { option_id: Number(choice) };
+    onConfirm({ ...dates, participant_ids: [...selected], group_name: groupName });
+  };
+
+  return (
+    <form onSubmit={submit} className="card flex flex-col gap-4 p-4">
+      <p className="m-0 text-sm text-secondary">{t('trip.confirmHint')}</p>
+      <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
+        <legend className="mb-1 text-sm font-semibold">{t('trip.confirmDates')}</legend>
+        {trip.date_options.map((option) => (
+          <label key={option.id} className="flex min-h-11 items-center gap-2 text-sm">
+            <input type="radio" name="confirm-date" value={option.id} checked={choice === String(option.id)} onChange={(event) => setChoice(event.target.value)} />
+            {formatRange(option.start_date, option.end_date)}
+            <span className="text-xs text-secondary">{t('trip.counts', option.counts)}</span>
+          </label>
+        ))}
+        <label className="flex min-h-11 items-center gap-2 text-sm">
+          <input type="radio" name="confirm-date" value="custom" checked={choice === 'custom'} onChange={(event) => setChoice(event.target.value)} />
+          {t('trip.customDates')}
+        </label>
+        {choice === 'custom' && <DateRangeFields idPrefix="confirm" value={custom} onChange={setCustom} withNote={false} />}
+      </fieldset>
+      <fieldset className="m-0 flex flex-col gap-1 border-0 p-0">
+        <legend className="mb-1 text-sm font-semibold">{t('trip.confirmParticipants')}</legend>
+        {trip.participants.map((person) => (
+          <label key={person.id} className="flex min-h-11 items-center gap-2 text-sm">
+            <input type="checkbox" checked={selected.has(person.id)} onChange={() => toggle(person.id)} />
+            <Avatar person={person} size={24} />
+            {person.full_name}
+            {person.interest && <span className="text-xs" style={{ color: answerColor[person.interest] }}>{interestLabels[person.interest]}</span>}
+          </label>
+        ))}
+      </fieldset>
+      <label className="flex flex-col gap-1 text-sm font-semibold" htmlFor="group-name">
+        {t('trip.groupName')}
+        <input id="group-name" className="field font-normal" required maxLength={100} value={groupName} onChange={(event) => setGroupName(event.target.value)} />
+      </label>
+      <button type="submit" className="btn-primary" disabled={busy || selected.size === 0}>{t('trip.confirmButton')}</button>
+    </form>
+  );
+}
+
+export default function TripView() {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const [trip, setTrip] = useState(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [newOption, setNewOption] = useState(null);
+  const myId = getCurrentUserId();
+
+  useEffect(() => {
+    get(`/api/trips/${id}`).then(setTrip).catch((err) => setError(err.message));
+  }, [id]);
+
+  const run = async (action, after) => {
+    setBusy(true);
+    setError('');
+    try {
+      const result = await action();
+      if (result && result.id) setTrip(result);
+      after?.(result);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const people = useMemo(() => new Map((trip?.participants ?? []).map((person) => [person.id, person.full_name])), [trip]);
+  const bestOptionId = useMemo(() => {
+    const scored = (trip?.date_options ?? []).filter((option) => option.score > 0);
+    if (scored.length === 0) return null;
+    return scored.reduce((best, option) => (option.score > best.score ? option : best)).id;
+  }, [trip]);
+
+  if (!trip) {
+    return error ? <ErrorText message={error} /> : <p className="text-secondary">{t('common.loading')}</p>;
+  }
+
+  const isAdmin = trip.my_role === 'admin';
+  const isProposal = trip.status === 'proposal';
+  const base = `/api/trips/${trip.id}`;
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-1">
+        <Link to="/" className="text-sm text-accent">‹ {t('trips.title')}</Link>
+        <div className="flex items-start justify-between gap-2">
+          <h1 className="m-0 text-2xl font-bold">{trip.name}</h1>
+          <span className="mt-1 rounded-full px-2 py-0.5 text-xs font-semibold" style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>
+            {isProposal ? t('trips.statusProposal') : t('trips.statusConfirmed')}
+          </span>
+        </div>
+        {trip.area && <p className="m-0 flex items-center gap-1 text-sm text-secondary"><MapPin size={14} aria-hidden="true" />{trip.area}</p>}
+        {trip.description && <p className="m-0 whitespace-pre-line text-sm">{trip.description}</p>}
+        {isProposal && trip.response_deadline && (
+          <p className="m-0 text-sm font-semibold text-accent">{t('trip.deadline', { date: formatDate(trip.response_deadline) })}</p>
+        )}
+      </div>
+
+      <ErrorText message={error} />
+
+      {!isProposal && (
+        <div className="card flex flex-col gap-3 p-4">
+          <h2 className="m-0 text-lg font-semibold">{t('trip.confirmedTitle')}</h2>
+          <p className="m-0 flex items-center gap-2"><CalendarDays size={18} aria-hidden="true" />{formatRange(trip.start_date, trip.end_date)} · {formatRangeDetail(trip.start_date, trip.end_date)}</p>
+          {trip.group?.url && (
+            <a href={trip.group.url} className="btn-primary flex items-center justify-center gap-2">
+              <ExternalLink size={16} aria-hidden="true" />{t('trip.openInKvitt')}
+            </a>
+          )}
+        </div>
+      )}
+
+      {isProposal && (
+        <Section title={t('trip.interestTitle')}>
+          <AnswerButtons
+            label={t('trip.interestTitle')}
+            value={trip.my_interest}
+            labels={interestLabels}
+            disabled={busy}
+            onChange={(interest) => run(() => put(`${base}/interest`, { interest }))}
+          />
+        </Section>
+      )}
+
+      {isProposal && (
+        <Section title={t('trip.datesTitle')}>
+          {trip.date_options.length === 0 && <p className="m-0 text-sm text-secondary">{t('trip.noDates')}</p>}
+          {trip.date_options.map((option) => (
+            <DateOptionCard
+              key={option.id}
+              option={option}
+              best={option.id === bestOptionId}
+              people={people}
+              isAdmin={isAdmin}
+              busy={busy}
+              onVote={(answer) => run(() => put(`${base}/date-options/${option.id}/vote`, { answer }))}
+              onRemove={() => run(() => del(`${base}/date-options/${option.id}`))}
+            />
+          ))}
+          {isAdmin && (newOption ? (
+            <form
+              className="card flex flex-col gap-3 p-3"
+              onSubmit={(event) => {
+                event.preventDefault();
+                run(() => post(`${base}/date-options`, { ...newOption, note: newOption.note || null }), () => setNewOption(null));
+              }}
+            >
+              <DateRangeFields idPrefix="new-option" value={newOption} onChange={setNewOption} />
+              <div className="flex gap-2">
+                <button type="button" className="btn-secondary flex-1" onClick={() => setNewOption(null)}>{t('common.cancel')}</button>
+                <button type="submit" className="btn-primary flex-1" disabled={busy}>{t('common.save')}</button>
+              </div>
+            </form>
+          ) : (
+            <button type="button" className="btn-secondary flex items-center justify-center gap-1" onClick={() => setNewOption({ start_date: '', end_date: '', note: '' })}>
+              <Plus size={16} aria-hidden="true" />{t('trip.addDate')}
+            </button>
+          ))}
+        </Section>
+      )}
+
+      <Section title={t('trip.participantsTitle')}>
+        <ul className="card m-0 flex list-none flex-col p-0">
+          {trip.participants.map((person) => (
+            <li key={person.id} className="flex items-center gap-3 border-b px-4 py-2 last:border-b-0" style={{ borderColor: 'var(--border)' }}>
+              <Avatar person={person} />
+              <div className="flex min-w-0 flex-1 flex-col">
+                <span className="truncate text-sm font-semibold">
+                  {person.full_name}
+                  {person.role === 'admin' && <span className="ml-2 text-xs font-normal text-accent">{t('trip.admin')}</span>}
+                </span>
+                {isProposal && person.interest && (
+                  <span className="text-xs" style={{ color: answerColor[person.interest] }}>{interestLabels[person.interest]}</span>
+                )}
+              </div>
+              {isAdmin && isProposal && person.id !== myId && (
+                <div className="flex gap-1">
+                  <button
+                    type="button"
+                    className="min-h-11 px-2 text-xs text-accent"
+                    disabled={busy}
+                    onClick={() => run(() => patch(`${base}/participants/${person.id}`, { role: person.role === 'admin' ? 'member' : 'admin' }))}
+                  >
+                    {person.role === 'admin' ? t('trip.makeMember') : t('trip.makeAdmin')}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`${t('trip.removeParticipant')}: ${person.full_name}`}
+                    className="flex h-11 w-11 items-center justify-center text-secondary"
+                    disabled={busy}
+                    onClick={() => run(() => del(`${base}/participants/${person.id}`))}
+                  >
+                    <X size={16} aria-hidden="true" />
+                  </button>
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+        {isProposal && (
+          <button
+            type="button"
+            className="self-start text-sm text-secondary underline"
+            disabled={busy}
+            onClick={() => {
+              if (window.confirm(t('trip.leaveConfirm'))) {
+                run(() => del(`${base}/participants/${myId}`), () => navigate('/', { replace: true }));
+              }
+            }}
+          >
+            {t('trip.leave')}
+          </button>
+        )}
+      </Section>
+
+      {isAdmin && isProposal && (
+        <>
+          <Section title={t('trip.inviteTitle')}>
+            <InviteCard
+              trip={trip}
+              busy={busy}
+              onCreate={() => run(() => post(`${base}/invite`), () => get(base).then(setTrip))}
+            />
+          </Section>
+          <Section title={t('trip.confirmTitle')}>
+            <ConfirmCard
+              key={`${trip.participants.length}-${trip.date_options.length}`}
+              trip={trip}
+              bestOptionId={bestOptionId}
+              busy={busy}
+              onConfirm={(body) => run(() => post(`${base}/confirm`, body))}
+            />
+          </Section>
+          <button
+            type="button"
+            className="btn-secondary flex items-center justify-center gap-2"
+            style={{ color: 'var(--no)' }}
+            disabled={busy}
+            onClick={() => {
+              if (window.confirm(t('trip.deleteConfirm'))) {
+                run(() => del(base), () => navigate('/', { replace: true }));
+              }
+            }}
+          >
+            <Trash2 size={16} aria-hidden="true" />{t('trip.delete')}
+          </button>
+        </>
+      )}
+    </div>
+  );
+}
