@@ -424,7 +424,7 @@ export default function Login() {
     const loginPath = extractQrLoginPath(value);
     if (loginPath) {
       setIsScannerOpen(false);
-      navigate(loginPath);
+      navigate(loginPath, { state: { returnTo: location.pathname + location.search + location.hash } });
       return;
     }
 

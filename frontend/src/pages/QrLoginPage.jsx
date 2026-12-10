@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { Link, useLocation, useParams } from 'react-router-dom';
 import { KeyRound } from 'lucide-react';
 import {
   checkPasskeyAvailability,
@@ -7,10 +7,12 @@ import {
   loginWithPasskey,
 } from '../auth/passkey.js';
 import { t } from '../lib/i18n.js';
+import { getQrLoginReturnPath } from '../lib/qrCode.js';
 import ErrorMessage from '../components/ErrorMessage.jsx';
 
 export default function QrLoginPage() {
   const { token } = useParams();
+  const location = useLocation();
   const [passkeySupported, setPasskeySupported] = useState(null);
   const [loading, setLoading] = useState(false);
   const [done, setDone] = useState(false);
@@ -63,17 +65,22 @@ export default function QrLoginPage() {
             </div>
             <div className="space-y-1">
               <h1 className="page-title">{t('qrLogin.pageTitle')}</h1>
-              <p className="m-0 text-sm text-[var(--text-secondary)]">{t('qrLogin.pageDescription')}</p>
+              {!done && <p className="m-0 text-sm text-[var(--text-secondary)]">{t('qrLogin.pageDescription')}</p>}
             </div>
           </div>
         </div>
 
         <div className="space-y-4">
           {done ? (
-            <div className="rounded-lg border border-[color:color-mix(in_srgb,var(--accent)_30%,transparent)] bg-[color:color-mix(in_srgb,var(--accent)_8%,transparent)] px-4 py-4 text-center">
-              <p className="m-0 font-semibold text-[var(--text-primary)]">{t('qrLogin.successTitle')}</p>
-              <p className="m-0 mt-1 text-sm text-[var(--text-secondary)]">{t('qrLogin.successDescription')}</p>
-            </div>
+            <>
+              <div className="rounded-lg border border-[color:color-mix(in_srgb,var(--accent)_30%,transparent)] bg-[color:color-mix(in_srgb,var(--accent)_8%,transparent)] px-4 py-4 text-center">
+                <p className="m-0 font-semibold text-[var(--text-primary)]">{t('qrLogin.successTitle')}</p>
+                <p className="m-0 mt-1 text-sm text-[var(--text-secondary)]">{t('qrLogin.successDescription')}</p>
+              </div>
+              <Link to={getQrLoginReturnPath(location.state?.returnTo)} replace className="btn-primary w-full justify-center">
+                {t('qrLogin.returnToApp')}
+              </Link>
+            </>
           ) : (
             <>
               {passkeySupported === false && (

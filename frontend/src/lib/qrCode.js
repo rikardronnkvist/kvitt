@@ -10,6 +10,19 @@ export function extractQrLoginPath(value) {
     return null;
   }
 }
+
+export function getQrLoginReturnPath(value) {
+  if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//') || /[\\\u0000-\u001f]/u.test(value)) {
+    return '/';
+  }
+
+  const url = new URL(value, 'https://kvitt.invalid');
+  if (url.origin !== 'https://kvitt.invalid' || /^\/qr-login(?:\/|$)/i.test(url.pathname)) {
+    return '/';
+  }
+  return `${url.pathname}${url.search}${url.hash}`;
+}
+
 export function createQrDataUrl(value) {
   const svg = renderSVG(String(value), {
     ecc: 'M',
