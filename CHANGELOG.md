@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.3.18 - 2026-12-10
+
+### Added
+- Passkey domain migration: `PASSKEY_RP_ID` can now be changed (for example to a parent domain shared with other services) while previous RP IDs listed in the new `PASSKEY_LEGACY_RP_IDS` keep working for login. Login tries the new RP ID first and falls back to the old one, with an extra "log in with passkey from previous address" button. Users who only have old passkeys are asked to create a new one, old passkeys are marked in "My Passkeys", and the admin user list shows who is still pending. See "Changing the passkey domain" in the README.
+
+### Changed
+- Replaced the `qrcode` dependency with the dependency-free `uqr`.
+- Omitted dev dependencies from the backend production image and added a backend `.dockerignore` so host `node_modules` stay out of the image.
+- Overrode outdated transitive `nanoid` and `which` versions.
+- Pinned third-party GitHub Actions to commit SHAs and added CodeQL scanning of the GitHub Actions workflows.
+
+### Fixed
+- Long numbers are no longer truncated when parsing mileage.
+- Addressed SonarCloud findings.
+
+### Updated
+- Updated dependencies, including Vite, the Vite React plugin, Lucide icons, concurrently, and the SonarQube scan action.
+
 ## 1.3.17 - 2026-12-07
 
 ### Changed
