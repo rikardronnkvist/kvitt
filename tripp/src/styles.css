@@ -7,6 +7,7 @@
   --accent: #0f6cbd;
   --accent-strong: #0c548f;
   --accent-soft: #ebf3fc;
+  --on-accent: #ffffff;
   --app-bg: #f7f7f5;
   --surface: #ffffff;
   --text: #1f2328;
@@ -26,6 +27,7 @@
     --accent: #479ef5;
     --accent-strong: #62abf5;
     --accent-soft: #0e2a44;
+    --on-accent: #0b1a2a;
     --app-bg: #121416;
     --surface: #1b1e21;
     --text: #eceff1;
@@ -69,7 +71,7 @@ html, body {
 
 .btn-primary {
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
   border-radius: 8px;
   font-weight: 600;
   padding: 0.75rem 1rem;

@@ -242,6 +242,8 @@
     "namePlaceholder": "T.ex. Claude Desktop på Mac",
     "writeExpenses": "Får skapa, ändra och ta bort utgifter",
     "writeGroups": "Får skapa grupper och lägga till medlemmar",
+    "readTripsOption": "Får läsa resor i Tripp",
+    "writeTripsOption": "Får skapa och ändra resor i Tripp",
     "expiry": "Utgångstid",
     "days30": "30 dagar",
     "days90": "90 dagar",

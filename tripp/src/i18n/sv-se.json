@@ -61,6 +61,7 @@
     "answers": { "yes": "Passar", "maybe": "Kanske", "no": "Passar inte" },
     "counts": "{yes} passar · {maybe} kanske · {no} passar inte",
     "best": "Bäst hittills",
+    "voterAnswer": "{name}: {answer}",
     "deadline": "Svara senast {date}",
     "participantsTitle": "Anmälda",
     "admin": "Admin",

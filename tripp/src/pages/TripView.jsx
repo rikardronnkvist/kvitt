@@ -53,7 +53,7 @@ function DateOptionCard({ option, best, people, isAdmin, onVote, onRemove, busy 
       {voters.length > 0 && (
         <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
           {voters.map((vote) => (
-            <span key={vote.user_id} style={{ color: answerColor[vote.answer] }}>{vote.name}</span>
+            <span key={vote.user_id} style={{ color: answerColor[vote.answer] }}>{t('trip.voterAnswer', { name: vote.name, answer: answerLabels[vote.answer] })}</span>
           ))}
         </div>
       )}

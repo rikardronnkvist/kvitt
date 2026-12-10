@@ -10,15 +10,23 @@ export function formatDate(iso) {
   return iso ? full.format(toDate(iso)) : '';
 }
 
-export function formatRange(start, end) {
+// The year is shown when the range is not entirely in the current year, so options in
+// different years are never displayed identically.
+export function formatRange(start, end, now = new Date()) {
   if (!start || !end) return '';
   const a = toDate(start);
   const b = toDate(end);
-  const sameMonth = a.getUTCFullYear() === b.getUTCFullYear() && a.getUTCMonth() === b.getUTCMonth();
-  if (start === end) return clean(dayMonth.format(a));
-  return sameMonth
+  const thisYear = now.getUTCFullYear();
+  const crossYear = a.getUTCFullYear() !== b.getUTCFullYear();
+  const showYear = crossYear || a.getUTCFullYear() !== thisYear;
+  const withYear = (date, text) => (showYear ? `${text} ${date.getUTCFullYear()}` : text);
+  if (start === end) return withYear(a, clean(dayMonth.format(a)));
+  if (crossYear) return `${withYear(a, clean(dayMonth.format(a)))} – ${withYear(b, clean(dayMonth.format(b)))}`;
+  const sameMonth = a.getUTCMonth() === b.getUTCMonth();
+  const range = sameMonth
     ? `${dayOnly.format(a)}–${clean(dayMonth.format(b))}`
     : `${clean(dayMonth.format(a))} – ${clean(dayMonth.format(b))}`;
+  return withYear(b, range);
 }
 
 export function formatRangeDetail(start, end) {

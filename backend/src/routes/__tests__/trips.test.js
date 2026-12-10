@@ -12,6 +12,7 @@ process.env.FRONTEND_PUBLIC_ORIGIN = 'https://kvitt.example';
 const { db, initializeDatabase } = await import('../../db/database.js');
 const { signToken, createApiToken } = await import('../../auth/token.js');
 const { mountTrippRoutes } = await import('../tripp.js');
+const { default: authRoutes } = await import('../auth.js');
 const { isValidInviteToken } = await import('../../utils/settings.js');
 
 const adminId = 96001;
@@ -68,6 +69,7 @@ beforeAll(async () => {
   initializeDatabase();
   const app = express();
   app.use(express.json());
+  app.use('/api/auth', authRoutes);
   expect(mountTrippRoutes(app)).toBe(true);
   server = app.listen(0);
   await new Promise((resolve) => server.once('listening', resolve));
@@ -258,6 +260,20 @@ describe('api token scopes', () => {
       .run(token.id, adminId, 'test', token.secretHash, JSON.stringify(scopes));
     return token.token;
   }
+
+  it('lets personal access tokens opt into trip scopes', async () => {
+    const plain = await request('POST', '/api/auth/api-tokens', adminId, { name: 'Utan resor' });
+    expect(plain.status).toBe(201);
+    expect(plain.body.api_token.scopes).not.toContain('trips:read');
+
+    const created = await request('POST', '/api/auth/api-tokens', adminId, { name: 'Resor', can_write_trips: true });
+    expect(created.status).toBe(201);
+    expect(created.body.api_token.scopes).toEqual(expect.arrayContaining(['trips:read', 'trips:write']));
+    const secret = created.body.token;
+    const trip = await createProposal();
+    expect((await request('GET', `/api/trips/${trip.id}`, null, undefined, secret)).status).toBe(200);
+    expect((await request('PUT', `/api/trips/${trip.id}/interest`, null, { interest: 'maybe' }, secret)).status).toBe(200);
+  });
 
   it('requires trips:read to read and trips:write to change', async () => {
     const trip = await createProposal();

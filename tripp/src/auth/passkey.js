@@ -24,10 +24,16 @@ export async function checkPasskeyAvailability() {
   return Boolean((await fetchAvailability()).available);
 }
 
+// A browser only accepts an RP ID equal to this host or a parent domain of it, so legacy
+// RP IDs tied to Kvitt's own host (e.g. kvitt.example) are skipped here.
+export function isUsableRpId(rpId, hostname = window.location.hostname) {
+  return typeof rpId === 'string' && (hostname === rpId || hostname.endsWith(`.${rpId}`));
+}
+
 export async function getLegacyRpIds() {
   try {
     const data = await fetchAvailability();
-    return Array.isArray(data.legacyRpIDs) ? data.legacyRpIDs : [];
+    return Array.isArray(data.legacyRpIDs) ? data.legacyRpIDs.filter((rpId) => isUsableRpId(rpId)) : [];
   } catch {
     return [];
   }

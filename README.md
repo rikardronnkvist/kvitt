@@ -149,7 +149,67 @@ All origins must be HTTPS, without paths, trailing slashes, query strings, fragm
 
 Tripp's nginx ([`tripp/nginx.conf`](tripp/nginx.conf)) proxies `/api/` and `/uploads/` to `backend:3000` with the same `Host`, `X-Real-IP`, `X-Forwarded-For` and `X-Forwarded-Proto` headers as [`frontend/nginx.conf`](frontend/nginx.conf), so the API is same-origin and needs no CORS. Configure `TRUST_PROXY` to cover the actual trusted proxy addresses in both frontend paths, including any TLS-terminating proxy; keep the backend private and do not trust arbitrary clients. Each PWA logs in separately and stores its Bearer token in its own origin's local storage; no shared cookies or SSO are used.
 
+Tripp only offers passkeys whose RP ID is valid for its own host: the current `PASSKEY_RP_ID` and any legacy RP ID that is a parent domain of the Tripp host. When moving an existing installation to a shared parent-domain RP ID, users with older host-specific passkeys must first log in through Kvitt's original host and create a new passkey there, as described in [Changing the passkey domain](#changing-the-passkey-domain-rp-id). Until then they can only log in to Kvitt.
+
 Push subscriptions belong to their PWA. Existing subscriptions and Kvitt expense and membership notifications remain Kvitt-only. Tripp does not send notifications yet.
+
+#### Changing the passkey domain (RP ID)
+A passkey is permanently bound to the RP ID it was created for and cannot be moved. To change it (for example from `kvitt.mydomain.se` to `mydomain.se`), users must create a new passkey, so the change is done in a migration period:
+
+1. Deploy this version first without changing any environment variable. Existing passkeys are recorded with the current RP ID.
+2. Set `PASSKEY_RP_ID=mydomain.se` and `PASSKEY_LEGACY_RP_IDS=kvitt.mydomain.se`. Keep `PASSKEY_ORIGIN` as it is (`https://kvitt.mydomain.se`); only the RP ID changes.
+3. Users log in as usual. The login first asks for a passkey on the new RP ID and then falls back to the old one (there is also a "log in with passkey from previous address" button). After login, users who have no passkey on the new RP ID must create one before they can continue. The old passkeys are marked in **My Passkeys** and can be removed afterwards.
+4. The admin user list marks users who are still waiting to create a new passkey. When nobody is pending, remove `PASSKEY_LEGACY_RP_IDS`.
+5. A user who is locked out after step 4 can be helped with a recovery link from the admin panel, which registers a passkey on the new RP ID.
+
+Moving to an unrelated domain (a different `PASSKEY_ORIGIN` host) additionally requires WebAuthn Related Origin Requests and is not covered by this migration.
+
+### Registration access control
+- New account registration requires an admin-managed invite URL (`/register?<token>`).
+- Admins can view, rotate, and copy the active registration link in the admin panel.
+
+### Phone numbers and Swish
+- Phone numbers are controlled by `KVITT_PHONE_ENABLED` and are enabled by default.
+- The display format is controlled by `KVITT_PHONE_FORMAT`.
+- Supported formats are `swedish`, `international`, `national`, and `norwegian`.
+- The same settings are used for profile phone input, registration phone input, and Swish suggestions.
+- Set the same values in the backend environment and the frontend runtime environment if you want the frontend config to match immediately on load.
+- Swish payment suggestions are hidden automatically when phone handling is disabled.
+
+### Payment deep-link provider configuration
+The settlement modal can generate payment links from a configurable provider mapping.
+
+Set `VITE_PAYMENT_LINK_CONFIG` to a JSON object:
+
+```bash
+VITE_PAYMENT_LINK_CONFIG={"base_link":"https://app.swish.nu/1/p/sw/","query_params":{"phone":"sw","amount":"amt","message":"msg"}}
+```
+
+Fields:
+
+- `base_link`: provider URL prefix
+- `query_params.phone`: query parameter name for recipient phone
+- `query_params.amount`: query parameter name for amount
+- `query_params.message`: query parameter name for message text
+
+If the variable is missing or invalid JSON, Kvitt falls back to the Swish default structure above.
+
+### Database backup
+The SQLite database is stored in the named Docker volume `kvitt_data`.
+
+Create a backup:
+```bash
+docker run --rm -v kvitt_kvitt_data:/data -v "$PWD":/backup alpine \
+  sh -c 'cp /data/kvitt.db /backup/kvitt-backup.db'
+```
+
+Restore a backup:
+```bash
+docker run --rm -v kvitt_kvitt_data:/data -v "$PWD":/backup alpine \
+  sh -c 'cp /backup/kvitt-backup.db /data/kvitt.db'
+```
+
+Adjust the volume name if your Compose project name differs.
 
 ### Development setup
 Run both backend and frontend together from the project root:
