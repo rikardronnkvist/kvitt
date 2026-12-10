@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 1.4.1 - 2026-12-10
+
+### Changed
+- Tripp uses its own brand icons and colours (aubergine, terracotta, gold and crème), with a matching dark mode.
+- Kvitt and Tripp icons are kept in separate folders; Tripp's icons now ship with the Tripp container.
+
 ## 1.4.0 - 2026-12-10
 
 ### Added
