@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { createHash, generateKeyPairSync, randomBytes, sign } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 const databasePath = `./data/passkey-rp-tests-${process.pid}.db`;
@@ -16,7 +17,11 @@ const {
   getPasskeyAvailability,
   isPasskeyMigrationRequired,
   listUserPasskeys,
+  verifyAuthentication,
+  verifyRegistration,
+  verifyUserPasskeyRegistration,
 } = await import('../passkey.service.js');
+const { challengeStore } = await import('../challenge-store.js');
 
 const userId = 97001;
 
@@ -53,6 +58,66 @@ describe('webauthn config', () => {
 
     expect(config.legacyRpIDs).toEqual(['kvitt.teambail.se']);
     expect(config.allowedRpIDs).toEqual(['teambail.se', 'kvitt.teambail.se']);
+  });
+});
+
+describe('WebAuthn origin verification', () => {
+  const hash = (value) => createHash('sha256').update(value).digest();
+
+  it('verifies a signed Tripp assertion and rejects an unlisted origin', async () => {
+    process.env.PASSKEY_ORIGIN = 'https://kvitt.teambail.se,https://tripp.teambail.se';
+    const { publicKey, privateKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+    const jwk = publicKey.export({ format: 'jwk' });
+    const cose = Buffer.concat([
+      Buffer.from('a5010203262001215820', 'hex'), Buffer.from(jwk.x, 'base64url'),
+      Buffer.from('225820', 'hex'), Buffer.from(jwk.y, 'base64url'),
+    ]);
+    const id = randomBytes(32).toString('base64url');
+    db.prepare(`
+      INSERT INTO passkeys (user_id, credential_id, public_key, device_type, rp_id)
+      VALUES (?, ?, ?, 'singleDevice', 'teambail.se')
+    `).run(userId, id, cose.toString('base64url'));
+
+    async function assertion(origin) {
+      const { requestId, options } = await createAuthenticationOptions();
+      const clientData = Buffer.from(JSON.stringify({ type: 'webauthn.get', challenge: options.challenge, origin }));
+      const authenticatorData = Buffer.concat([hash('teambail.se'), Buffer.from([0x05, 0, 0, 0, 0])]);
+      return {
+        requestId,
+        response: {
+          id, rawId: id, type: 'public-key',
+          response: {
+            clientDataJSON: clientData.toString('base64url'),
+            authenticatorData: authenticatorData.toString('base64url'),
+            signature: sign('sha256', Buffer.concat([authenticatorData, hash(clientData)]), privateKey).toString('base64url'),
+          },
+        },
+      };
+    }
+
+    expect(await verifyAuthentication(await assertion('https://tripp.teambail.se'))).toHaveProperty('token');
+    await expect(verifyAuthentication(await assertion('https://evil.teambail.se'))).rejects.toMatchObject({ status: 401 });
+  });
+
+  it.each(['register', 'register-existing'])('checks both origins in %s verification', async (purpose) => {
+    process.env.PASSKEY_ORIGIN = 'https://kvitt.teambail.se,https://tripp.teambail.se';
+    async function verify(origin) {
+      const requestId = randomBytes(16).toString('hex');
+      const challenge = randomBytes(32).toString('base64url');
+      challengeStore.set({ requestId, purpose, challenge, userId, expiresAt: Date.now() + 10000 });
+      const response = {
+        id: 'YQ', rawId: 'YQ', type: 'public-key',
+        response: {
+          clientDataJSON: Buffer.from(JSON.stringify({ type: 'webauthn.create', challenge, origin })).toString('base64url'),
+          attestationObject: '',
+        },
+      };
+      return purpose === 'register'
+        ? verifyRegistration({ requestId, response })
+        : verifyUserPasskeyRegistration({ requestId, response, userId });
+    }
+    await expect(verify('https://evil.teambail.se')).rejects.toThrow(/origin/i);
+    await expect(verify('https://tripp.teambail.se')).rejects.not.toThrow(/origin/i);
   });
 });
 

@@ -2,6 +2,7 @@ import express from 'express';
 import { z } from 'zod';
 import { randomUUID } from 'node:crypto';
 import authMiddleware from '../middleware/auth.js';
+import { getMembership, requireGroupMember } from '../middleware/group-membership.js';
 import { db } from '../db/database.js';
 import { calculateMemberBalances } from '../utils/balance.js';
 import { toAvatarUrl } from '../utils/avatar.js';
@@ -34,28 +35,6 @@ const searchMembersSchema = z.object({
   query: z.string().trim().min(1).max(100),
 });
 
-function getMembership(groupId, userId) {
-  return db.prepare('SELECT 1 FROM group_members WHERE group_id = ? AND user_id = ?').get(groupId, userId);
-}
-
-function resolveGroupId(identifier) {
-  if (!identifier) {
-    return null;
-  }
-
-  const bySlug = db.prepare('SELECT id FROM groups WHERE slug = ?').get(identifier);
-  if (bySlug) {
-    return Number(bySlug.id);
-  }
-
-  if (/^\d+$/.test(String(identifier))) {
-    const byId = db.prepare('SELECT id FROM groups WHERE id = ?').get(Number(identifier));
-    return byId ? Number(byId.id) : null;
-  }
-
-  return null;
-}
-
 function getGroupState(groupId) {
   return db.prepare('SELECT id, name, slug, theme_color, mileage_rate, created_by, archived_at FROM groups WHERE id = ?').get(groupId);
 }
@@ -71,21 +50,7 @@ function ensureGroupWritable(groupId) {
   return { ok: true, group };
 }
 
-function requireMembership(req, res, next) {
-  const { id } = req.params;
-  const groupId = resolveGroupId(id);
-  if (!groupId) {
-    return res.status(404).json({ error: 'Gruppen hittades inte.' });
-  }
-
-  const membership = getMembership(groupId, req.user.id);
-  if (!membership) {
-    return res.status(403).json({ error: 'Du har inte åtkomst till den här gruppen.' });
-  }
-
-  req.groupId = groupId;
-  return next();
-}
+const requireMembership = requireGroupMember('id');
 
 router.get('/', (req, res) => {
   const groups = db.prepare(`

@@ -1,12 +1,10 @@
+import { getPasskeyOrigins } from '../utils/public-origin.js';
+
 function parseList(value) {
   return value
     .split(',')
     .map((entry) => entry.trim())
     .filter(Boolean);
-}
-
-function parseOrigins() {
-  return parseList(process.env.PASSKEY_ORIGIN || 'http://localhost:5173');
 }
 
 // Previous RP IDs whose passkeys can still be used to log in while users migrate to PASSKEY_RP_ID.
@@ -17,7 +15,7 @@ function parseLegacyRpIDs(rpID) {
 export function getWebAuthnConfig() {
   const rpID = process.env.PASSKEY_RP_ID || 'localhost';
   const rpName = process.env.PASSKEY_RP_NAME || 'Kvitt';
-  const origins = parseOrigins();
+  const origins = getPasskeyOrigins();
   const legacyRpIDs = parseLegacyRpIDs(rpID);
 
   return {

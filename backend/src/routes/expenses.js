@@ -362,7 +362,7 @@ router.post('/:groupId', (req, res) => {
     const recipients = groupMembers
       .filter((m) => m.id !== req.user.id && !m.is_placeholder)
       .map((m) => m.id);
-    const subscriptions = getSubscriptionsForUsers(recipients);
+    const subscriptions = getSubscriptionsForUsers(recipients, 'kvitt');
     // fire-and-forget — don't block the response
     void Promise.allSettled(subscriptions.map((sub) =>
       sendPushNotification(sub, {

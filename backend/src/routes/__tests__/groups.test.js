@@ -9,6 +9,8 @@ process.env.JWT_SECRET = 'group-route-test-secret';
 const { db, initializeDatabase } = await import('../../db/database.js');
 const { signToken } = await import('../../auth/token.js');
 const { default: groupsRouter } = await import('../groups.js');
+const { default: authMiddleware } = await import('../../middleware/auth.js');
+const { requireGroupMember } = await import('../../middleware/group-membership.js');
 
 const userId = 93001;
 const otherUserId = 93002;
@@ -70,6 +72,7 @@ beforeAll(async () => {
   const app = express();
   app.use(express.json());
   app.use('/api/groups', groupsRouter);
+  app.get('/test/:groupKey', authMiddleware, requireGroupMember('groupKey'), (req, res) => res.json({ groupId: req.groupId }));
   server = app.listen(0);
   await new Promise((resolve) => server.once('listening', resolve));
   baseUrl = `http://127.0.0.1:${server.address().port}`;
@@ -104,6 +107,24 @@ afterAll(async () => {
   for (const suffix of ['', '-shm', '-wal']) {
     fs.rmSync(`${databasePath}${suffix}`, { force: true });
   }
+});
+
+describe('reusable group membership middleware', () => {
+  it('accepts member IDs and slugs and rejects unauthenticated, nonmember and unknown groups', async () => {
+    const get = (key, bearer = sessionToken) => fetch(`${baseUrl}/test/${key}`, {
+      headers: bearer ? { Authorization: `Bearer ${bearer}` } : {},
+    });
+    for (const key of [String(groupAId), 'grupp-a']) {
+      const response = await get(key);
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ groupId: groupAId });
+    }
+    expect((await get('grupp-a', null)).status).toBe(401);
+    db.prepare('DELETE FROM group_members WHERE group_id = ? AND user_id = ?').run(groupAId, otherUserId);
+    const outsider = signToken(db.prepare('SELECT * FROM users WHERE id = ?').get(otherUserId));
+    expect((await get('grupp-a', outsider)).status).toBe(403);
+    expect((await get('unknown')).status).toBe(404);
+  });
 });
 
 describe('POST /api/groups', () => {

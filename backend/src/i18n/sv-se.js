@@ -5,6 +5,11 @@ export const notifications = {
   groupMemberJoined: (memberName) => `${memberName} gick med i gruppen`,
 };
 
+export const pushMessages = {
+  invalidSubscription: 'Ogiltig prenumerationsdata.',
+  invalidApp: 'Ogiltig app för prenumerationen.',
+};
+
 export const oauthMessages = {
   accessDenied: 'Du nekade appen åtkomst.',
   authorizationRateLimited: 'För många auktoriseringsförsök. Försök igen senare.',
@@ -50,6 +55,9 @@ export const expenseMessages = {
 };
 
 export const groupMembershipMessages = {
+  groupNotFound: 'Gruppen hittades inte.',
+  noGroupAccess: 'Du har inte åtkomst till den här gruppen.',
+  authenticationRequired: 'Saknar giltig autentisering.',
   onlyOwnerCanRemoveMembers: 'Endast gruppens ägare kan ta bort medlemmar.',
   ownerCannotBeRemoved: 'Gruppens ägare kan inte tas bort.',
   ownerCannotLeave: 'Gruppens ägare kan inte lämna gruppen.',

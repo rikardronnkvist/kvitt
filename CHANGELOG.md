@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- Prepare app-specific push subscriptions, trip OAuth scopes and group membership checks without adding trip routes.
+
+### Changed
+- Separate public frontend, Tripp and CORS origins from WebAuthn origins, with strict startup validation.
+
 ## 1.3.18 - 2026-12-10
 
 ### Added

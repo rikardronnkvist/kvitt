@@ -102,6 +102,23 @@ afterAll(async () => {
 });
 
 describe('OAuth authorization server routes', () => {
+  it('advertises trip scopes and requires explicit trip write consent', async () => {
+    const metadata = await (await request('/.well-known/oauth-authorization-server')).json();
+    expect(metadata.scopes_supported).toEqual(expect.arrayContaining(['trips:read', 'trips:write']));
+
+    for (const allow of [false, true]) {
+      const response = await postJson('/api/oauth/authorize/decision', {
+        ...authorizationInput({ scope: 'trips:read trips:write' }),
+        approved: true, allow_write: false, allow_trip_write: allow,
+      });
+      expect(response.status).toBe(200);
+      const grant = db.prepare('SELECT scopes FROM oauth_grants WHERE user_id = ? AND client_id = ?').get(userId, registration.client_id);
+      const scopes = JSON.parse(grant.scopes);
+      expect(scopes).toContain('trips:read');
+      expect(scopes.includes('trips:write')).toBe(allow);
+    }
+  });
+
   it('stores a public authorization query behind an opaque authenticated handle', async () => {
     const query = new URLSearchParams(authorizationInput()).toString();
     const creationResponse = await request('/api/oauth/authorize/request', {

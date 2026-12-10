@@ -359,6 +359,7 @@ function approveAuthorizationRequest(req, res, validation) {
   const finalScopes = validation.requestedScopes.filter((scope) => {
     if (scope === 'expenses:write') return req.body.allow_write;
     if (scope === 'groups:write') return req.body.allow_group_write === true;
+    if (scope === 'trips:write') return req.body.allow_trip_write === true;
     return true;
   });
   const grantId = randomUUID();
@@ -542,6 +543,7 @@ oauthApiRouter.post(
       typeof req.body.approved !== 'boolean'
       || typeof req.body.allow_write !== 'boolean'
       || (req.body.allow_group_write !== undefined && typeof req.body.allow_group_write !== 'boolean')
+      || (req.body.allow_trip_write !== undefined && typeof req.body.allow_trip_write !== 'boolean')
     ) {
       return res.status(400).json(
         redirectableError(

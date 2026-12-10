@@ -15,6 +15,8 @@ export const API_TOKEN_SCOPES = Object.freeze({
   expensesWrite: 'expenses:write',
   groupsWrite: 'groups:write',
   settlementsRead: 'settlements:read',
+  tripsRead: 'trips:read',
+  tripsWrite: 'trips:write',
 });
 
 const API_TOKEN_PREFIX = 'kvitt_pat';

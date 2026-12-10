@@ -11,6 +11,8 @@ const scopeLabels = {
   'settlements:read': 'apiTokens.readSettlements',
   'expenses:write': 'apiTokens.writeExpensesScope',
   'groups:write': 'apiTokens.writeGroupsScope',
+  'trips:read': 'apiTokens.readTrips',
+  'trips:write': 'apiTokens.writeTripsScope',
 };
 
 function tokenStatus(token) {

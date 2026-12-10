@@ -326,6 +326,7 @@ function createCoreSchema() {
       endpoint TEXT NOT NULL UNIQUE,
       p256dh TEXT NOT NULL,
       auth TEXT NOT NULL,
+      app TEXT NOT NULL DEFAULT 'kvitt',
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
 
@@ -630,6 +631,9 @@ export function initializeDatabase() {
   ensureUsersSchemaForPasskeys();
 
   createCoreSchema();
+  if (!tableHasColumn(db.prepare('PRAGMA table_info(push_subscriptions)').all(), 'app')) {
+    db.exec("ALTER TABLE push_subscriptions ADD COLUMN app TEXT NOT NULL DEFAULT 'kvitt'");
+  }
   ensureUsersTableColumns();
   ensureGroupColumnsAndSlugs();
   ensureExpenseColumnsAndData();

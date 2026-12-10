@@ -61,6 +61,9 @@ Policy:
 | `PASSKEY_RP_NAME` | `backend` | `Kvitt` | Displayed relying party name for passkey prompts. |
 | `PASSKEY_LEGACY_RP_IDS` | `backend` | _(empty)_ | Previous RP ID(s), comma-separated, that are still accepted for login while users migrate to a new `PASSKEY_RP_ID`. See [Changing the passkey domain](#changing-the-passkey-domain-rp-id). |
 | `PASSKEY_ORIGIN` | `backend` | `http://localhost:5173` | Allowed WebAuthn origin(s), comma-separated if needed. |
+| `FRONTEND_PUBLIC_ORIGIN` | `backend` | First `PASSKEY_ORIGIN` | Kvitt public origin for account, invite, recovery and QR-login links, and the OAuth issuer fallback. |
+| `TRIPP_PUBLIC_ORIGIN` | `backend` | _(none)_ | Optional Tripp public origin for future app-specific notification links. Tripp delivery is disabled until configured. |
+| `CORS_ALLOWED_ORIGINS` | `backend` | `PASSKEY_ORIGIN` | Comma-separated CORS allowlist; no wildcard or cross-origin credentials. |
 | `KVITT_LANGUAGE` | `frontend` (runtime env) | `sv-se` | Active UI language served via runtime config. Current supported value is `sv-se`. |
 | `VITE_LANGUAGE` | `frontend` (build env / local dev) | `sv-se` | Build-time fallback language used in local Vite development. |
 | `VITE_TAGLINE` | `frontend` (build arg or runtime env) | `Dela kostnader, bli kvitt` | Tagline shown on the login page and in the app header. |
@@ -112,6 +115,25 @@ VAPID_CONTACT_EMAIL=you@mydomain.se
 - **Production**: set `PASSKEY_RP_ID` to your real domain and `PASSKEY_ORIGIN` to your HTTPS app origin (for example `https://kvitt.mydomain.se`).
 - WebAuthn verification will fail if RP ID or origin does not match the browser context.
 - The RP ID must be the origin's host or a parent domain of it. `PASSKEY_RP_ID=mydomain.se` works for the origin `https://kvitt.mydomain.se` and lets the same passkey be shared by other services under `mydomain.se`.
+
+### Preparing for Tripp
+
+Tripp is a separate PWA and is not included in this repository. For a shared backend and RP ID, an example production configuration is:
+
+```env
+PASSKEY_RP_ID=teambail.se
+PASSKEY_ORIGIN=https://kvitt.teambail.se,https://tripp.teambail.se
+FRONTEND_PUBLIC_ORIGIN=https://kvitt.teambail.se
+TRIPP_PUBLIC_ORIGIN=https://tripp.teambail.se
+CORS_ALLOWED_ORIGINS=https://kvitt.teambail.se,https://tripp.teambail.se
+OAUTH_ISSUER=https://kvitt.teambail.se
+```
+
+All origins must be HTTPS, without paths, trailing slashes, query strings, fragments or credentials. HTTP is allowed only for `localhost`, including local Docker development. Invalid origins stop the backend at startup. CORS defaults to the configured passkey origins rather than allowing all origins when `PASSKEY_ORIGIN` is absent; deployments relying on other cross-origin clients must configure `CORS_ALLOWED_ORIGINS`.
+
+Tripp's nginx must proxy `/api/` and `/uploads/` to `backend:3000`, with the same `Host`, `X-Real-IP`, `X-Forwarded-For` and `X-Forwarded-Proto` headers as [`frontend/nginx.conf`](frontend/nginx.conf). Configure `TRUST_PROXY` to cover the actual trusted proxy addresses in both frontend paths, including any TLS-terminating proxy; keep the backend private and do not trust arbitrary clients. Each PWA logs in separately and stores its Bearer token in its own origin's local storage; no shared cookies or SSO are used.
+
+Push subscriptions belong to their PWA. Existing subscriptions and Kvitt expense and membership notifications remain Kvitt-only. Tripp subscriptions may be stored before its origin is configured, but Tripp delivery is skipped until configured. No Tripp notifications are generated yet. The future `trips:read` and `trips:write` OAuth scopes do not enable any trip API routes.
 
 #### Changing the passkey domain (RP ID)
 A passkey is permanently bound to the RP ID it was created for and cannot be moved. To change it (for example from `kvitt.mydomain.se` to `mydomain.se`), users must create a new passkey, so the change is done in a migration period:

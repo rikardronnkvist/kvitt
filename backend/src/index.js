@@ -5,7 +5,7 @@ import cors from 'cors';
 import rateLimit from 'express-rate-limit';
 import { initializeDatabase } from './db/database.js';
 import { getPublicSettings, getRegistrationAccessToken } from './utils/settings.js';
-import { getFrontendPublicOrigin } from './utils/public-origin.js';
+import { getCorsAllowedOrigins, getFrontendPublicOrigin, validatePublicOrigins } from './utils/public-origin.js';
 import { isDevboxEnabled } from './utils/devbox-mode.js';
 import authRoutes from './routes/auth.js';
 import groupRoutes from './routes/groups.js';
@@ -21,6 +21,7 @@ import { configureTrustProxy } from './utils/trust-proxy.js';
 const require = createRequire(import.meta.url);
 const { version } = require('../package.json');
 
+validatePublicOrigins();
 initializeDatabase();
 ensureAvatarDirectory();
 
@@ -128,7 +129,7 @@ const adminRateLimit = rateLimit({
 });
 
 app.use(cors({
-  origin: process.env.PASSKEY_ORIGIN,
+  origin: getCorsAllowedOrigins(),
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization'],
 }));

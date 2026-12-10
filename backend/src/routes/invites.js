@@ -144,7 +144,7 @@ router.post('/:token/accept', authMiddleware, (req, res) => {
       JOIN users u ON u.id = gm.user_id
       WHERE gm.group_id = ? AND gm.user_id != ? AND u.is_placeholder = 0
     `).all(groupId, realUserId).map((member) => member.user_id);
-    const subscriptions = getSubscriptionsForUsers(recipients);
+    const subscriptions = getSubscriptionsForUsers(recipients, 'kvitt');
 
     void Promise.allSettled(subscriptions.map((subscription) => (
       sendPushNotification(subscription, {
