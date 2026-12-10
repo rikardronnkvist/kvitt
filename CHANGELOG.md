@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- Return to Kvitt after approving a QR login, including when scanning from the installed app.
+
 ## 1.3.19 - 2026-12-10
 
 ### Added

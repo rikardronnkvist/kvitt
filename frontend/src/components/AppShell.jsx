@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Outlet, useNavigate } from 'react-router-dom';
+import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Bell, BellOff, Cable, FolderPlus, Home, Info, KeyRound, LogOut, Menu, RefreshCw, ScanLine, Settings, UserCircle2, X } from 'lucide-react';
 import { parseUser } from '../lib/session.js';
 import { get, post, put } from '../api/client.js';
@@ -662,6 +662,7 @@ function PasskeyMigrationModal({ open, saving, error, onCreate, onLogout }) {
 
 export default function AppShell() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { settings: appSettings } = useAppSettings();
   const { themePreference, setThemePreference } = useThemePreference();
   const { pullDistance, refreshing, threshold } = usePullToRefresh();
@@ -734,7 +735,7 @@ export default function AppShell() {
     const loginPath = extractQrLoginPath(value);
     if (loginPath) {
       setScannerOpen(false);
-      navigate(loginPath);
+      navigate(loginPath, { state: { returnTo: location.pathname + location.search + location.hash } });
     }
   };
 

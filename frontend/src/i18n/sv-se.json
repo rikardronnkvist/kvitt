@@ -119,7 +119,8 @@
     "pageDescription": "Du öppnade den här länken från en annan enhet. Logga in med din Passkey för att slutföra inloggningen.",
     "loginButton": "Logga in med Passkey",
     "successTitle": "Inloggning klar!",
-    "successDescription": "Du är nu inloggad på den andra enheten. Du kan stänga den här fliken.",
+    "successDescription": "Inloggningen på den andra enheten kan nu slutföras. Du kan också stänga den här fliken.",
+    "returnToApp": "Tillbaka till Kvitt",
     "showLink": "Visa länk (om du inte kan skanna)",
     "startPasskey": "Startar Passkey..."
   },
