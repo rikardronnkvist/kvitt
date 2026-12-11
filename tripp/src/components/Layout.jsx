@@ -6,6 +6,7 @@ import ErrorText from './ErrorText.jsx';
 import { get } from '../api/client.js';
 import { clearToken } from '../lib/session.js';
 import { t } from '../lib/i18n.js';
+import { getTagline } from '../lib/tagline.js';
 
 function KvittIcon({ origin }) {
   return <img src={`${origin}/icon-192.png`} alt="" loading="lazy" className="ml-auto h-4 w-4 shrink-0" />;
@@ -73,7 +74,7 @@ export default function Layout() {
             </div>
             <div className="min-w-0">
               <p className="m-0 text-sm font-semibold">{t('app.name')}</p>
-              <p className="m-0 truncate text-xs text-secondary">{t('app.headerTagline')}</p>
+              <p className="m-0 truncate text-xs text-secondary">{getTagline()}</p>
             </div>
           </Link>
           <div className="relative shrink-0" ref={menuRef}>

@@ -70,7 +70,8 @@ Policy:
 | `CORS_ALLOWED_ORIGINS` | `backend` | `PASSKEY_ORIGIN` | Comma-separated CORS allowlist; no wildcard or cross-origin credentials. |
 | `KVITT_LANGUAGE` | `frontend` (runtime env) | `sv-se` | Active UI language served via runtime config. Current supported value is `sv-se`. |
 | `VITE_LANGUAGE` | `frontend` (build env / local dev) | `sv-se` | Build-time fallback language used in local Vite development. |
-| `VITE_TAGLINE` | `frontend` (build arg or runtime env) | `Dela kostnader, bli kvitt` | Tagline shown on the login page and in the app header. |
+| `VITE_TAGLINE` | `frontend` or `tripp` (build arg or runtime env) | Kvitt: `Dela kostnader, bli kvitt`; Tripp: `Dela resor, via tripp` | Tagline shown on the login page and in the app header. Runtime configuration takes precedence over the build value. |
+| `TRIPP_TAGLINE` | Compose (host) | _(empty)_ | Passed as `VITE_TAGLINE` to the Tripp container; leave empty to use its build value or default. |
 | `KVITT_PHONE_ENABLED` | `backend` and `frontend` runtime env | `true` | Enables or disables phone number collection and Swish suggestions. |
 | `KVITT_PHONE_FORMAT` | `backend` and `frontend` runtime env | `swedish` | Phone display format. Supported values: `swedish`, `international`, `national`, `norwegian`. |
 | `VITE_PAYMENT_LINK_CONFIG` | `frontend` (build env / local dev) | `{"base_link":"https://app.swish.nu/1/p/sw/","query_params":{"phone":"sw","amount":"amt","message":"msg"}}` | Payment deep-link config as JSON. Lets you change provider base URL and query parameter names while defaulting to Swish. |
@@ -333,6 +334,8 @@ services:
     networks:
       - backend
       - traefik
+    environment:
+      VITE_TAGLINE: "#teambail planning a tour"
 
 networks:
   traefik:

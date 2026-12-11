@@ -46,6 +46,8 @@ services:
   tripp:
     build: ./tripp
     profiles: ["tripp"]
+    environment:
+      - VITE_TAGLINE=${TRIPP_TAGLINE:-}
     ports:
       - "${TRIPP_PORT:-8081}:80"
     depends_on:

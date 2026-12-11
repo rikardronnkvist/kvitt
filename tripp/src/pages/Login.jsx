@@ -10,6 +10,7 @@ import QrScannerModal from '../components/QrScannerModal.jsx';
 import { parseScannedCode } from '../lib/qrCode.js';
 import { consumeAfterLogin } from '../lib/session.js';
 import { t } from '../lib/i18n.js';
+import { getTagline } from '../lib/tagline.js';
 
 export default function Login() {
   const navigate = useNavigate();
@@ -72,7 +73,7 @@ export default function Login() {
           </div>
           <div className="space-y-1">
             <h1 className="m-0 text-2xl font-semibold leading-tight">{t('auth.loginTitle')}</h1>
-            <p className="m-0 text-sm text-secondary">{t('app.headerTagline')}</p>
+            <p className="m-0 text-sm text-secondary">{getTagline()}</p>
           </div>
         </div>
         <div className="flex flex-col gap-4">
