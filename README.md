@@ -154,6 +154,8 @@ Tripp's nginx ([`tripp/nginx.conf`](tripp/nginx.conf)) proxies `/api/` and `/upl
 
 Tripp's menu links to profile, passkey and app management in Kvitt using `FRONTEND_PUBLIC_ORIGIN` (or its documented fallback). If necessary, users sign in to Kvitt before the selected view opens.
 
+Tripp also supports QR login and scanning trip invitations, Kvitt group invitations and QR login links. QR login uses the shared backend: the displayed code links to Kvitt's passkey page, while codes scanned within Tripp can be confirmed there. The resulting session is stored only in Tripp on the waiting device. Camera scanning requires a secure browser context.
+
 Tripp only offers passkeys whose RP ID is valid for its own host: the current `PASSKEY_RP_ID` and any legacy RP ID that is a parent domain of the Tripp host. When moving an existing installation to a shared parent-domain RP ID, users with older host-specific passkeys must first log in through Kvitt's original host and create a new passkey there, as described in [Changing the passkey domain](#changing-the-passkey-domain-rp-id). Until then they can only log in to Kvitt.
 
 Push subscriptions belong to their PWA. Existing subscriptions and Kvitt expense and membership notifications remain Kvitt-only. Tripp does not send notifications yet.

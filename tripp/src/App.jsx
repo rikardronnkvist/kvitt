@@ -5,6 +5,7 @@ import TripList from './pages/TripList.jsx';
 import NewTrip from './pages/NewTrip.jsx';
 import TripView from './pages/TripView.jsx';
 import JoinTrip from './pages/JoinTrip.jsx';
+import QrLoginPage from './pages/QrLoginPage.jsx';
 import { getToken, rememberAfterLogin } from './lib/session.js';
 
 function ProtectedRoute() {
@@ -20,6 +21,7 @@ export default function App() {
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
+      <Route path="/qr-login/:token" element={<QrLoginPage />} />
       <Route path="/join/:token" element={<JoinTrip />} />
       <Route element={<ProtectedRoute />}>
         <Route element={<Layout />}>

@@ -1,12 +1,68 @@
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { QrCode, ScanLine } from 'lucide-react';
+import { get } from '../api/client.js';
 import Logo from '../components/Logo.jsx';
 import PasskeyLogin from '../components/PasskeyLogin.jsx';
 import DevboxLogin from '../components/DevboxLogin.jsx';
+import QrLoginModal from '../components/QrLoginModal.jsx';
+import QrScannerModal from '../components/QrScannerModal.jsx';
+import { parseScannedCode } from '../lib/qrCode.js';
 import { consumeAfterLogin } from '../lib/session.js';
 import { t } from '../lib/i18n.js';
 
 export default function Login() {
   const navigate = useNavigate();
+  const [qrLoginOpen, setQrLoginOpen] = useState(false);
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const scannerActiveRef = useRef(false);
+
+  useEffect(() => () => { scannerActiveRef.current = false; }, []);
+
+  const closeScanner = () => {
+    scannerActiveRef.current = false;
+    setScannerOpen(false);
+  };
+
+  const onDetected = async (value) => {
+    const target = parseScannedCode(value);
+    if (!target) return t('scanner.invalidCode');
+    let type = target.type;
+    if (type === 'invite') {
+      try {
+        await get(`/api/trip-invites/${target.token}`);
+        type = 'trip';
+      } catch (error) {
+        if (error.status !== 410) return t('scanner.checkFailed');
+        try {
+          await get(`/api/invite/${target.token}`);
+          type = 'group';
+        } catch (groupError) {
+          return groupError.status === 410 ? t('scanner.invalidCode') : t('scanner.checkFailed');
+        }
+      }
+    }
+    if (!scannerActiveRef.current) return null;
+    if (type === 'group') {
+      try {
+        const settings = await get('/api/settings');
+        const origin = new URL(settings?.tripp?.kvitt_public_origin);
+        if (!(origin.protocol === 'https:' || (origin.protocol === 'http:' && origin.hostname === 'localhost'))
+          || origin.origin !== settings.tripp.kvitt_public_origin || origin.username || origin.password) {
+          return t('scanner.checkFailed');
+        }
+        if (!scannerActiveRef.current) return null;
+        window.location.assign(`${origin.origin}/invite/${target.token}`);
+      } catch {
+        return t('scanner.checkFailed');
+      }
+    } else {
+      closeScanner();
+      navigate(type === 'login' ? `/qr-login/${target.token}` : `/join/${target.token}`);
+    }
+    return null;
+  };
+
   return (
     <main className="flex min-h-dvh items-center justify-center px-4 py-12">
       <section className="card w-full max-w-[420px] space-y-8 p-7 shadow-[var(--shadow-soft)] sm:p-8">
@@ -25,10 +81,18 @@ export default function Login() {
             buttonClassName="btn-secondary login-passkey w-full"
             onLoggedIn={() => navigate(consumeAfterLogin(), { replace: true })}
           />
+          <button type="button" className="btn-secondary flex w-full items-center justify-start gap-2 text-sm" onClick={() => setQrLoginOpen(true)}>
+            <QrCode size={16} aria-hidden="true" />{t('auth.loginQr')}
+          </button>
+          <button type="button" className="btn-secondary flex w-full items-center justify-start gap-2 text-sm" onClick={() => { scannerActiveRef.current = true; setScannerOpen(true); }}>
+            <ScanLine size={16} aria-hidden="true" />{t('auth.scanQr')}
+          </button>
           <DevboxLogin onLoggedIn={() => navigate(consumeAfterLogin(), { replace: true })} />
           <p className="m-0 text-center text-sm text-secondary">{t('auth.noAccount')}</p>
         </div>
       </section>
+      {qrLoginOpen && <QrLoginModal onClose={() => setQrLoginOpen(false)} onLoggedIn={() => navigate(consumeAfterLogin(), { replace: true })} />}
+      {scannerOpen && <QrScannerModal onClose={closeScanner} onDetected={onDetected} />}
     </main>
   );
 }

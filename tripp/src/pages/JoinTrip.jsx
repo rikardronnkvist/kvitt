@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { CalendarDays, MapPin, UserPlus } from 'lucide-react';
+import { CalendarDays, MapPin, QrCode, UserPlus } from 'lucide-react';
 import Logo from '../components/Logo.jsx';
 import { get, post } from '../api/client.js';
 import { getPasskeyErrorMessage, registerWithPasskey } from '../auth/passkey.js';
@@ -8,6 +8,7 @@ import ErrorText from '../components/ErrorText.jsx';
 import AnswerButtons from '../components/AnswerButtons.jsx';
 import PasskeyLogin from '../components/PasskeyLogin.jsx';
 import DevboxLogin from '../components/DevboxLogin.jsx';
+import QrLoginModal from '../components/QrLoginModal.jsx';
 import { formatDate, formatRange } from '../lib/format.js';
 import { getToken, setToken } from '../lib/session.js';
 import { t } from '../lib/i18n.js';
@@ -22,6 +23,7 @@ export default function JoinTrip() {
   const [name, setName] = useState('');
   const [loggedIn, setLoggedIn] = useState(Boolean(getToken()));
   const [interest, setInterest] = useState(null);
+  const [qrLoginOpen, setQrLoginOpen] = useState(false);
   const interestRef = useRef(null);
 
   useEffect(() => {
@@ -120,6 +122,9 @@ export default function JoinTrip() {
               <div className="card flex flex-col gap-3 p-5">
                 <p className="m-0 text-sm font-semibold">{t('auth.alreadyHaveAccount')}</p>
                 <PasskeyLogin disabled={busy || !interest} onLoggedIn={() => { setLoggedIn(true); void accept(interestRef.current); }} />
+                <button type="button" className="btn-secondary flex w-full items-center justify-center gap-2" disabled={busy || !interest} onClick={() => setQrLoginOpen(true)}>
+                  <QrCode size={16} aria-hidden="true" />{t('auth.loginQr')}
+                </button>
                 <DevboxLogin disabled={busy || !interest} onLoggedIn={() => { setLoggedIn(true); void accept(interestRef.current); }} />
               </div>
               <form onSubmit={register} className="card flex flex-col gap-3 p-5">
@@ -136,6 +141,7 @@ export default function JoinTrip() {
           )}
         </>
       )}
+      {qrLoginOpen && <QrLoginModal onClose={() => setQrLoginOpen(false)} onLoggedIn={() => { setQrLoginOpen(false); setLoggedIn(true); void accept(interestRef.current); }} />}
     </main>
   );
 }
