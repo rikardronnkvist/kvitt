@@ -2,6 +2,7 @@ import { execFile, spawn } from 'node:child_process';
 import { createServer } from 'node:net';
 import { promisify } from 'node:util';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { configureLocalTripp } from '../devbox-mode.js';
 import {
   getCorsAllowedOrigins, getFrontendPublicOrigin, getPasskeyOrigins, getTrippPublicOrigin, validatePublicOrigins,
 } from '../public-origin.js';
@@ -10,6 +11,38 @@ const execFileAsync = promisify(execFile);
 const entrypoint = new URL('../../index.js', import.meta.url).pathname;
 
 afterEach(() => vi.unstubAllEnvs());
+
+describe('local Tripp development configuration', () => {
+  it('enables Tripp and configures both local passkey origins by default', () => {
+    const env = {};
+    configureLocalTripp(env);
+    expect(env).toEqual({
+      TRIPP_ENABLED: 'true',
+      TRIPP_PUBLIC_ORIGIN: 'http://localhost:5174',
+      PASSKEY_ORIGIN: 'http://localhost:5173,http://localhost:5174',
+    });
+  });
+
+  it('respects explicit Tripp settings and does not duplicate its passkey origin', () => {
+    const env = {
+      TRIPP_ENABLED: 'false',
+      TRIPP_PUBLIC_ORIGIN: 'https://tripp.example',
+      PASSKEY_ORIGIN: 'https://kvitt.example, http://localhost:5174',
+    };
+    configureLocalTripp(env);
+    expect(env).toEqual({
+      TRIPP_ENABLED: 'false',
+      TRIPP_PUBLIC_ORIGIN: 'https://tripp.example',
+      PASSKEY_ORIGIN: 'https://kvitt.example, http://localhost:5174',
+    });
+  });
+
+  it('adds the local Tripp origin to an existing passkey origin', () => {
+    const env = { PASSKEY_ORIGIN: 'http://localhost:5173' };
+    configureLocalTripp(env);
+    expect(env.PASSKEY_ORIGIN).toBe('http://localhost:5173,http://localhost:5174');
+  });
+});
 
 describe('public origin configuration', () => {
   it('uses explicit origins and falls back to the passkey list', () => {

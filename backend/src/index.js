@@ -6,7 +6,7 @@ import rateLimit from 'express-rate-limit';
 import { initializeDatabase } from './db/database.js';
 import { getPublicSettings, getRegistrationAccessToken } from './utils/settings.js';
 import { getCorsAllowedOrigins, getFrontendPublicOrigin, validatePublicOrigins } from './utils/public-origin.js';
-import { isDevboxEnabled } from './utils/devbox-mode.js';
+import { configureLocalTripp, isDevboxEnabled } from './utils/devbox-mode.js';
 import authRoutes from './routes/auth.js';
 import groupRoutes from './routes/groups.js';
 import expenseRoutes from './routes/expenses.js';
@@ -21,6 +21,10 @@ import { configureTrustProxy } from './utils/trust-proxy.js';
 
 const require = createRequire(import.meta.url);
 const { version } = require('../package.json');
+
+if (isDevboxEnabled() && process.argv.includes('--local-tripp')) {
+  configureLocalTripp(process.env);
+}
 
 validatePublicOrigins();
 initializeDatabase();

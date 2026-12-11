@@ -6,6 +6,7 @@ import { get, post } from '../api/client.js';
 import { getPasskeyErrorMessage, registerWithPasskey } from '../auth/passkey.js';
 import ErrorText from '../components/ErrorText.jsx';
 import PasskeyLogin from '../components/PasskeyLogin.jsx';
+import DevboxLogin from '../components/DevboxLogin.jsx';
 import { formatDate, formatRange } from '../lib/format.js';
 import { getToken, setToken } from '../lib/session.js';
 import { t } from '../lib/i18n.js';
@@ -93,6 +94,7 @@ export default function JoinTrip() {
               <div className="card flex flex-col gap-3 p-5">
                 <p className="m-0 text-sm font-semibold">{t('auth.alreadyHaveAccount')}</p>
                 <PasskeyLogin onLoggedIn={() => { setLoggedIn(true); accept(); }} />
+                <DevboxLogin onLoggedIn={() => { setLoggedIn(true); accept(); }} />
               </div>
               <form onSubmit={register} className="card flex flex-col gap-3 p-5">
                 <p className="m-0 text-sm font-semibold">{t('auth.newHere')}</p>

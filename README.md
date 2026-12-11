@@ -144,7 +144,7 @@ CORS_ALLOWED_ORIGINS=https://kvitt.teambail.se,https://tripp.teambail.se
 OAUTH_ISSUER=https://kvitt.teambail.se
 ```
 
-Local Compose: `docker compose --profile tripp up --build` starts Tripp on `http://localhost:8081`; add `http://localhost:8081` to `PASSKEY_ORIGIN` and set `TRIPP_ENABLED=true`. For development, run `npm run dev` in `tripp/` (Vite on port 5174, proxying `/api` to `localhost:3000`) and add `http://localhost:5174` to `PASSKEY_ORIGIN`.
+Local Compose: `docker compose --profile tripp up --build` starts Tripp on `http://localhost:8081`; add `http://localhost:8081` to `PASSKEY_ORIGIN` and set `TRIPP_ENABLED=true`. For local development, the root `npm run dev` command starts Tripp on `http://localhost:5174` alongside Kvitt.
 
 All origins must be HTTPS, without paths, trailing slashes, query strings, fragments or credentials. HTTP is allowed only for `localhost`, including local Docker development. Invalid origins stop the backend at startup. CORS defaults to the configured passkey origins rather than allowing all origins when `PASSKEY_ORIGIN` is absent; deployments relying on other cross-origin clients must configure `CORS_ALLOWED_ORIGINS`.
 
@@ -213,15 +213,18 @@ docker run --rm -v kvitt_kvitt_data:/data -v "$PWD":/backup alpine \
 Adjust the volume name if your Compose project name differs.
 
 ### Development setup
-Run both backend and frontend together from the project root:
+Run the backend, Kvitt frontend and Tripp together from the project root:
 ```bash
 npm install
 npm run install:all
 npm run dev
 ```
 
-The backend starts on `http://localhost:3000` and the frontend Vite dev server starts on `http://localhost:5173`, proxying `/api` requests to the backend.
-Devbox quick-login endpoints are enabled automatically when the backend is started with `npm run dev` (watch mode).
+The backend starts on `http://localhost:3000`, Kvitt on `http://localhost:5173`, and Tripp on `http://localhost:5174`. Both Vite servers proxy `/api` requests to the backend. The Vite servers require these ports to be available.
+
+The root development command enables the Tripp API by default, sets its public origin to `http://localhost:5174` when not configured, and adds that origin to `PASSKEY_ORIGIN` for local passkey login. Explicit `TRIPP_ENABLED` and `TRIPP_PUBLIC_ORIGIN` settings are respected; set `TRIPP_ENABLED=true` if it is explicitly disabled in `backend/.env`. These defaults do not apply to production or to the standalone backend command below.
+
+Devbox quick-login is available in both Kvitt and Tripp when the backend is started with `npm run dev` (watch mode).
 
 Alternatively, run each in a separate terminal:
 
