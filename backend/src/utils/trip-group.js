@@ -1,8 +1,19 @@
 import { db } from '../db/database.js';
+import { logActivity } from './activity-log.js';
 import { createUniqueSlug, isReservedTripSlug, slugifyGroupName } from './slug.js';
 
 export function hasLinkedTrip(groupId) {
   return Boolean(db.prepare('SELECT 1 FROM trips WHERE group_id = ?').get(groupId));
+}
+
+export function unarchiveLinkedTrip(groupId, actorUserId, ipAddress) {
+  const trip = db.prepare('SELECT id FROM trips WHERE group_id = ? AND archived_at IS NOT NULL').get(groupId);
+  if (!trip) return;
+  db.prepare('UPDATE trips SET archived_at = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(trip.id);
+  logActivity({
+    eventType: 'trip.unarchived', action: 'unarchive', actorUserId, groupId,
+    entityType: 'trip', entityId: trip.id, metadata: { source: 'kvitt' }, ipAddress,
+  });
 }
 
 export function uniqueTripSlug(name, tripId = null, groupId = null) {

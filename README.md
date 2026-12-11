@@ -128,13 +128,13 @@ Flow in the current MVP:
 
 1. Anyone logged in creates a **trip proposal** with optional date options and becomes its admin.
 2. The admin shares an invite link (`TRIPP_PUBLIC_ORIGIN/join/<token>`). Invitees select their interest, log in with their Kvitt passkey or create a Kvitt account, and then answer each date option (Passar / Kanske / Passar inte). The selected interest is saved when they join. The trip creator is always interested.
-3. An admin **confirms** the trip: picks the dates and who is going. This creates one Kvitt group with those participants, which is where expenses are shared. Deleting a proposal never touches Kvitt groups, and a confirmed trip cannot be deleted from Tripp.
+3. An admin **confirms** the trip: picks the dates and who is going. This creates one Kvitt group with those participants, which is where expenses are shared. Only archived trips can be deleted; deleting a trip leaves any linked Kvitt group and its expenses and settlements archived.
 
 Trip admins can choose a proposal's color theme. On confirmation, the theme carries over to the Kvitt group; subsequent changes in either app use the group's shared theme. Group members can change it unless the group is archived. Open views refresh on return to the tab and periodically while visible.
 
 Trip URLs use name-based slugs. When a proposal is confirmed, its name and slug follow the Kvitt group; renaming from either app updates both. A rename changes the URL, and old Tripp URLs may no longer work.
 
-Groups linked to trips cannot be archived from Kvitt, including its admin interface. Previously archived groups can still be reactivated.
+Trip admins can archive or reactivate trips in Tripp. For a linked group, the admin must also be the group creator, and archiving requires every group member's balance to be zero. Archiving or reactivating a trip also updates its linked group. Archived trips are read-only and appear in a separate list; proposal invitations are suspended until reactivation or expiry. Linked groups cannot be archived from Kvitt, including its admin interface; reactivating one there also reactivates its trip.
 
 Trip tables are always created by the migrations, so enabling Tripp later needs no extra step. Only real (non-placeholder) users can take part. API tokens and OAuth clients need `trips:read` for `GET /api/trips…` and `trips:write` for changes; accepting an invite requires an interactive session.
 

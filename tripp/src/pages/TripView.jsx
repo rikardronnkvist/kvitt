@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { CalendarDays, Check, Copy, ExternalLink, MapPin, Plus, Settings, Share2, Trash2, X } from 'lucide-react';
+import { Archive, CalendarDays, Check, Copy, ExternalLink, MapPin, Plus, RotateCcw, Settings, Share2, Trash2, X } from 'lucide-react';
 import { del, get, patch, post, put } from '../api/client.js';
 import AnswerButtons from '../components/AnswerButtons.jsx';
 import Avatar from '../components/Avatar.jsx';
@@ -191,7 +191,7 @@ export default function TripView() {
   }, [slug]);
 
   useEffect(() => {
-    if (trip?.status !== 'confirmed' || !trip.id || busy) return undefined;
+    if (!trip?.id || busy) return undefined;
     let active = true;
     const refresh = async () => {
       if (document.hidden) return;
@@ -214,6 +214,10 @@ export default function TripView() {
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };
   }, [trip?.id, trip?.status, slug, busy, navigate]);
+
+  useEffect(() => {
+    if (trip?.archived_at) setSettingsOpen(false);
+  }, [trip?.archived_at]);
 
   const run = async (action, after) => {
     setBusy(true);
@@ -245,6 +249,7 @@ export default function TripView() {
 
   const isAdmin = trip.my_role === 'admin';
   const isProposal = trip.status === 'proposal';
+  const isArchived = Boolean(trip.archived_at);
   const base = `/api/trips/${trip.id}`;
   const theme = getTripTheme(trip);
 
@@ -264,7 +269,7 @@ export default function TripView() {
               <div className="flex flex-wrap items-center gap-3">
                 <h1 className="m-0 min-w-0 break-words text-2xl font-bold">{trip.name}</h1>
                 <span className="rounded-full px-2 py-0.5 text-xs font-semibold" style={{ background: 'var(--highlight)', color: 'var(--on-highlight)' }}>
-                  {isProposal ? t('trips.statusProposal') : t('trips.statusConfirmed')}
+                  {isArchived ? t('trip.archivedStatus') : isProposal ? t('trips.statusProposal') : t('trips.statusConfirmed')}
                 </span>
               </div>
               {trip.area && <p className="m-0 flex items-center gap-1 text-sm text-secondary"><MapPin size={14} aria-hidden="true" />{trip.area}</p>}
@@ -279,10 +284,26 @@ export default function TripView() {
                   <ExternalLink size={16} aria-hidden="true" />{t('trip.openInKvitt')}
                 </a>
               )}
-              {(trip.can_rename || trip.can_update_theme) && (
+              {!isArchived && (trip.can_rename || trip.can_update_theme || trip.can_manage_archive) && (
                 <button type="button" className="btn-secondary flex items-center justify-center gap-2 text-sm" onClick={() => { setNameDraft(trip.name); setSettingsOpen(true); }}>
                   <Settings size={16} aria-hidden="true" />{t('trip.settings')}
                 </button>
+              )}
+              {isArchived && trip.can_manage_archive && (
+                <>
+                  <button type="button" className="btn-secondary flex items-center justify-center gap-2 text-sm" disabled={busy} onClick={() => {
+                    if (window.confirm(t('trip.unarchiveConfirm'))) run(() => post(`${base}/unarchive`));
+                  }}>
+                    <RotateCcw size={16} aria-hidden="true" />{t('trip.unarchive')}
+                  </button>
+                  <button type="button" className="btn-secondary flex items-center justify-center gap-2 text-sm" style={{ color: 'var(--no)' }} disabled={busy} onClick={() => {
+                    if (window.confirm(t(trip.group ? 'trip.deleteLinkedConfirm' : 'trip.deleteConfirm'))) {
+                      run(() => del(base), () => navigate('/', { replace: true }));
+                    }
+                  }}>
+                    <Trash2 size={16} aria-hidden="true" />{t('trip.delete')}
+                  </button>
+                </>
               )}
             </div>
           </div>
@@ -319,8 +340,9 @@ export default function TripView() {
       </section>
 
       <ErrorText message={error} />
+      {isArchived && <p className="m-0 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4 text-sm text-secondary">{t('trip.archivedNotice')}</p>}
 
-      {settingsOpen && (trip.can_rename || trip.can_update_theme) && (
+      {settingsOpen && !isArchived && (trip.can_rename || trip.can_update_theme || trip.can_manage_archive) && (
         <ModalShell title={t('trip.settingsTitle')} onClose={() => setSettingsOpen(false)}>
           <div className="flex flex-col gap-5">
             <ErrorText message={error} />
@@ -362,11 +384,29 @@ export default function TripView() {
                 </div>
               </Section>
             )}
+            {trip.can_manage_archive && (
+              <div className="flex flex-col items-start gap-3 border-t border-[var(--border)] pt-4">
+                <p className="m-0 text-sm text-secondary">{t('trip.archiveHint')}</p>
+                <button
+                  type="button"
+                  className="btn-secondary flex items-center gap-2"
+                  style={{ color: 'var(--no)' }}
+                  disabled={busy}
+                  onClick={() => {
+                    if (window.confirm(t('trip.archiveConfirm'))) {
+                      run(() => post(`${base}/archive`), () => setSettingsOpen(false));
+                    }
+                  }}
+                >
+                  <Archive size={16} aria-hidden="true" />{t('trip.archive')}
+                </button>
+              </div>
+            )}
           </div>
         </ModalShell>
       )}
 
-      {isProposal && !trip.is_creator && (
+      {isProposal && !isArchived && !trip.is_creator && (
         <Section title={t('trip.interestTitle')}>
           <AnswerButtons
             label={t('trip.interestTitle')}
@@ -387,13 +427,13 @@ export default function TripView() {
               option={option}
               best={option.id === bestOptionId}
               people={people}
-              isAdmin={isAdmin}
-              busy={busy}
+              isAdmin={isAdmin && !isArchived}
+              busy={busy || isArchived}
               onVote={(answer) => run(() => put(`${base}/date-options/${option.id}/vote`, { answer }))}
               onRemove={() => run(() => del(`${base}/date-options/${option.id}`))}
             />
           ))}
-          {isAdmin && (newOption ? (
+          {isAdmin && !isArchived && (newOption ? (
             <form
               className="card flex flex-col gap-3 p-3"
               onSubmit={(event) => {
@@ -415,7 +455,7 @@ export default function TripView() {
         </Section>
       )}
 
-      {isAdmin && isProposal && (
+      {isAdmin && isProposal && !isArchived && (
         <>
           <Section title={t('trip.inviteTitle')}>
             <InviteCard
@@ -433,19 +473,6 @@ export default function TripView() {
               onConfirm={(body) => run(() => post(`${base}/confirm`, body))}
             />
           </Section>
-          <button
-            type="button"
-            className="btn-secondary flex items-center justify-center gap-2"
-            style={{ color: 'var(--no)' }}
-            disabled={busy}
-            onClick={() => {
-              if (window.confirm(t('trip.deleteConfirm'))) {
-                run(() => del(base), () => navigate('/', { replace: true }));
-              }
-            }}
-          >
-            <Trash2 size={16} aria-hidden="true" />{t('trip.delete')}
-          </button>
         </>
       )}
     </div>

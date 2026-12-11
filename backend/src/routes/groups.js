@@ -11,7 +11,7 @@ import { createUniqueSlug, slugifyGroupName } from '../utils/slug.js';
 import { logActivity, resolveRequestIp } from '../utils/activity-log.js';
 import { groupMembershipMessages } from '../i18n/sv-se.js';
 import { DEFAULT_MILEAGE_RATE } from '../utils/mileage.js';
-import { hasLinkedTrip, renameGroupAndLinkedTrip } from '../utils/trip-group.js';
+import { hasLinkedTrip, renameGroupAndLinkedTrip, unarchiveLinkedTrip } from '../utils/trip-group.js';
 
 const router = express.Router();
 router.use(authMiddleware);
@@ -272,8 +272,9 @@ function groupActivity(req, res) {
     ) AS last_activity_at,
     (SELECT theme_color FROM groups WHERE id = ?) AS theme_color,
     (SELECT name FROM groups WHERE id = ?) AS name,
-    (SELECT slug FROM groups WHERE id = ?) AS slug
-  `).get(groupId, groupId, groupId, groupId, groupId, groupId);
+    (SELECT slug FROM groups WHERE id = ?) AS slug,
+    (SELECT archived_at FROM groups WHERE id = ?) AS archived_at
+  `).get(groupId, groupId, groupId, groupId, groupId, groupId, groupId);
   return res.json(row);
 }
 
@@ -561,16 +562,19 @@ router.post('/:id/unarchive', requireMembership, (req, res) => {
     return res.status(403).json({ error: 'Endast gruppens skapare kan återaktivera gruppen.' });
   }
   if (group.archived_at) {
-    db.prepare('UPDATE groups SET archived_at = NULL WHERE id = ?').run(groupId);
-    logActivity({
-      eventType: 'group.unarchived',
-      action: 'unarchive',
-      actorUserId: req.user.id,
-      groupId,
-      entityType: 'group',
-      entityId: groupId,
-      ipAddress,
-    });
+    db.transaction(() => {
+      db.prepare('UPDATE groups SET archived_at = NULL WHERE id = ?').run(groupId);
+      unarchiveLinkedTrip(groupId, req.user.id, ipAddress);
+      logActivity({
+        eventType: 'group.unarchived',
+        action: 'unarchive',
+        actorUserId: req.user.id,
+        groupId,
+        entityType: 'group',
+        entityId: groupId,
+        ipAddress,
+      });
+    })();
   }
 
   const unarchivedGroup = db.prepare('SELECT id, name, slug, theme_color, mileage_rate, created_by, created_at, archived_at FROM groups WHERE id = ?').get(groupId);

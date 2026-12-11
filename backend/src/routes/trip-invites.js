@@ -30,7 +30,7 @@ function getValidTripInvite(token) {
     FROM trip_invites ti
     JOIN trips t ON t.id = ti.trip_id
     LEFT JOIN users u ON u.id = t.created_by
-    WHERE ti.token = ? AND datetime(ti.expires_at) > datetime('now') AND t.status = 'proposal'
+    WHERE ti.token = ? AND datetime(ti.expires_at) > datetime('now') AND t.status = 'proposal' AND t.archived_at IS NULL
   `).get(token);
 }
 

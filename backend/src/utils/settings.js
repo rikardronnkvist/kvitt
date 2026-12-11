@@ -79,8 +79,9 @@ export function isTrippEnabled() {
 export function isValidTripInviteToken(token) {
   if (!token || !isTrippEnabled()) return false;
   const row = db.prepare(`
-    SELECT 1 FROM trip_invites
-    WHERE token = ? AND datetime(expires_at) > datetime('now')
+    SELECT 1 FROM trip_invites ti JOIN trips t ON t.id = ti.trip_id
+    WHERE ti.token = ? AND datetime(ti.expires_at) > datetime('now')
+      AND t.status = 'proposal' AND t.archived_at IS NULL
   `).get(token);
   return Boolean(row);
 }

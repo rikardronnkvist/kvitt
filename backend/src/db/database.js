@@ -649,7 +649,8 @@ function createTripSchema() {
       created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-      confirmed_at DATETIME
+      confirmed_at DATETIME,
+      archived_at DATETIME
     );
 
     CREATE TABLE IF NOT EXISTS trip_participants (
@@ -698,6 +699,9 @@ function createTripSchema() {
   }
   if (!tableHasColumn(db.prepare('PRAGMA table_info(trips)').all(), 'slug')) {
     db.exec('ALTER TABLE trips ADD COLUMN slug TEXT');
+  }
+  if (!tableHasColumn(db.prepare('PRAGMA table_info(trips)').all(), 'archived_at')) {
+    db.exec('ALTER TABLE trips ADD COLUMN archived_at DATETIME');
   }
   db.transaction(() => {
     const usedSlugs = new Set(db.prepare("SELECT slug FROM trips WHERE slug IS NOT NULL AND TRIM(slug) != ''").all().map((row) => row.slug));

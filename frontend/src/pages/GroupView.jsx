@@ -1042,10 +1042,10 @@ export default function GroupView() {
   const checkAndRefresh = useCallback(async () => {
     if (document.hidden || !group?.id) return;
     try {
-      const { last_activity_at, theme_color, name, slug: currentSlug } = await get(`/api/groups/by-id/${group.id}/activity`);
+      const { last_activity_at, theme_color, name, slug: currentSlug, archived_at } = await get(`/api/groups/by-id/${group.id}/activity`);
       if (window.location.pathname !== `/groups/${encodeURIComponent(slug)}`) return;
       setGroup((previous) => (
-        previous ? { ...previous, theme_color, name, slug: currentSlug } : previous
+        previous ? { ...previous, theme_color, name, slug: currentSlug, archived_at } : previous
       ));
       if (currentSlug && currentSlug !== slug) {
         navigate(`/groups/${encodeURIComponent(currentSlug)}`, { replace: true });

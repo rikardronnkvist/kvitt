@@ -67,8 +67,9 @@ export default function TripList() {
     };
   }, []);
 
-  const proposals = trips?.filter((trip) => trip.status === 'proposal') ?? [];
-  const confirmed = trips?.filter((trip) => trip.status === 'confirmed') ?? [];
+  const proposals = trips?.filter((trip) => !trip.archived_at && trip.status === 'proposal') ?? [];
+  const confirmed = trips?.filter((trip) => !trip.archived_at && trip.status === 'confirmed') ?? [];
+  const archived = trips?.filter((trip) => trip.archived_at) ?? [];
 
   return (
     <div className="flex flex-col gap-5">
@@ -94,6 +95,14 @@ export default function TripList() {
           <h2 className="m-0 text-sm font-semibold uppercase tracking-wide text-secondary">{t('trips.confirmed')}</h2>
           <div className="grid gap-4 md:grid-cols-2">
             {confirmed.map((trip) => <TripRow key={trip.id} trip={trip} />)}
+          </div>
+        </section>
+      )}
+      {archived.length > 0 && (
+        <section className="flex flex-col gap-2">
+          <h2 className="m-0 text-sm font-semibold uppercase tracking-wide text-secondary">{t('trips.archived')}</h2>
+          <div className="grid gap-4 md:grid-cols-2">
+            {archived.map((trip) => <TripRow key={trip.id} trip={trip} />)}
           </div>
         </section>
       )}

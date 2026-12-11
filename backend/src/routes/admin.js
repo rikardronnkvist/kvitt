@@ -12,7 +12,7 @@ import { resolveRequestIp, tryLogActivity } from '../utils/activity-log.js';
 import { toAvatarUrl } from '../utils/avatar.js';
 import { isConfigured as isPushConfigured } from '../utils/push.js';
 import { getWebAuthnConfig } from '../auth/webauthn.config.js';
-import { hasLinkedTrip, renameGroupAndLinkedTrip } from '../utils/trip-group.js';
+import { hasLinkedTrip, renameGroupAndLinkedTrip, unarchiveLinkedTrip } from '../utils/trip-group.js';
 import { groupMembershipMessages } from '../i18n/sv-se.js';
 
 const require = createRequire(import.meta.url);
@@ -618,19 +618,22 @@ router.post('/groups/:id/unarchive', (req, res) => {
   }
 
   if (group.archived_at) {
-    db.prepare('UPDATE groups SET archived_at = NULL WHERE id = ?').run(groupId);
-    tryLogActivity({
-      eventType: 'group.unarchived',
-      action: 'unarchive',
-      actorUserId: req.user.id,
-      groupId,
-      entityType: 'group',
-      entityId: groupId,
-      metadata: {
-        via_admin: true,
-      },
-      ipAddress: resolveRequestIp(req),
-    });
+    db.transaction(() => {
+      db.prepare('UPDATE groups SET archived_at = NULL WHERE id = ?').run(groupId);
+      unarchiveLinkedTrip(groupId, req.user.id, resolveRequestIp(req));
+      tryLogActivity({
+        eventType: 'group.unarchived',
+        action: 'unarchive',
+        actorUserId: req.user.id,
+        groupId,
+        entityType: 'group',
+        entityId: groupId,
+        metadata: {
+          via_admin: true,
+        },
+        ipAddress: resolveRequestIp(req),
+      });
+    })();
   }
 
   const updated = getAdminGroupById(groupId);

@@ -7,6 +7,7 @@ import { db } from '../db/database.js';
 import { toAvatarUrl } from '../utils/avatar.js';
 import { logActivity, resolveRequestIp } from '../utils/activity-log.js';
 import { DEFAULT_MILEAGE_RATE } from '../utils/mileage.js';
+import { calculateMemberBalances } from '../utils/balance.js';
 import { getFrontendPublicOrigin, getTrippPublicOrigin } from '../utils/public-origin.js';
 import { tripMessages } from '../i18n/sv-se.js';
 import { renameGroupAndLinkedTrip, uniqueTripSlug } from '../utils/trip-group.js';
@@ -98,7 +99,7 @@ function parseTripId(value) {
 function getTrip(tripId) {
   return db.prepare(`
     SELECT t.id, t.name, t.slug, t.area, t.description, t.theme_color, t.status, t.group_id, t.start_date, t.end_date,
-           t.response_deadline, t.created_by, t.created_at, t.confirmed_at,
+           t.response_deadline, t.created_by, t.created_at, t.confirmed_at, t.archived_at,
            g.slug AS group_slug, g.name AS group_name, g.theme_color AS group_theme_color,
            g.archived_at AS group_archived_at, g.created_by AS group_created_by
     FROM trips t
@@ -123,6 +124,11 @@ function requireParticipant(req, res, next) {
   }
   req.trip = trip;
   req.tripRole = participant.role;
+  const isArchiveAction = ['/:id/archive', '/:id/unarchive'].includes(req.route.path);
+  const isDeleteTrip = req.method === 'DELETE' && req.route.path === '/:id';
+  if (trip.archived_at && !['GET', 'HEAD'].includes(req.method) && !isArchiveAction && !isDeleteTrip) {
+    return res.status(409).json({ error: tripMessages.archived });
+  }
   return next();
 }
 
@@ -202,11 +208,12 @@ function serializeTrip(trip, userId, role) {
     };
   });
 
-  const invite = role === 'admin' && trip.status === 'proposal' ? getActiveInvite(trip.id) : null;
+  const invite = role === 'admin' && trip.status === 'proposal' && !trip.archived_at ? getActiveInvite(trip.id) : null;
   const me = participants.find((participant) => Number(participant.user_id) === Number(userId));
-  const canUpdateTheme = trip.group_id
+  const canUpdateTheme = !trip.archived_at && (trip.group_id
     ? !trip.group_archived_at && Boolean(db.prepare('SELECT 1 FROM group_members WHERE group_id = ? AND user_id = ?').get(trip.group_id, userId))
-    : trip.status === 'proposal' && role === 'admin';
+    : trip.status === 'proposal' && role === 'admin');
+  const canManageArchive = role === 'admin' && (!trip.group_id || Number(trip.group_created_by) === Number(userId));
 
   return {
     id: trip.id,
@@ -217,9 +224,11 @@ function serializeTrip(trip, userId, role) {
     theme_color: trip.group_id ? trip.group_theme_color : trip.theme_color,
     theme_reference_id: trip.group_id ?? trip.id,
     can_update_theme: canUpdateTheme,
-    can_rename: trip.group_id
+    can_rename: !trip.archived_at && (trip.group_id
       ? role === 'admin' && !trip.group_archived_at && Number(trip.group_created_by) === Number(userId)
-      : trip.status === 'proposal' && role === 'admin',
+      : trip.status === 'proposal' && role === 'admin'),
+    can_manage_archive: canManageArchive,
+    archived_at: trip.archived_at,
     status: trip.status,
     start_date: trip.start_date,
     end_date: trip.end_date,
@@ -263,7 +272,7 @@ router.get('/', (req, res) => {
     SELECT t.id, t.name, t.slug, t.area, t.status, t.start_date, t.end_date, t.response_deadline,
            CASE WHEN g.id IS NOT NULL THEN g.theme_color ELSE t.theme_color END AS theme_color,
            COALESCE(g.id, t.id) AS theme_reference_id,
-           t.created_at, tp.role AS my_role, tp.interest AS my_interest, g.slug AS group_slug,
+           t.created_at, t.archived_at, tp.role AS my_role, tp.interest AS my_interest, g.slug AS group_slug,
            (SELECT COUNT(*) FROM trip_participants p WHERE p.trip_id = t.id) AS participant_count,
            (SELECT COUNT(*) FROM trip_date_options o WHERE o.trip_id = t.id) AS date_option_count,
            (
@@ -328,6 +337,42 @@ router.get('/:id', requireParticipant, (req, res) => {
   return res.json(serializeTrip(req.trip, req.user.id, req.tripRole));
 });
 
+function changeTripArchive(req, res, archive) {
+  if (req.trip.group_id && Number(req.trip.group_created_by) !== Number(req.user.id)) {
+    return res.status(403).json({ error: tripMessages.archiveGroupOwnerRequired });
+  }
+  const ipAddress = resolveRequestIp(req);
+  const result = db.transaction(() => {
+    const trip = getTrip(req.trip.id);
+    if (archive && trip.group_id && calculateMemberBalances(trip.group_id).some((member) => Number(member.balance) !== 0)) {
+      return false;
+    }
+    if (Boolean(trip.archived_at) !== archive) {
+      db.prepare(`UPDATE trips SET archived_at = ${archive ? "datetime('now', 'localtime')" : 'NULL'}, updated_at = CURRENT_TIMESTAMP WHERE id = ?`).run(trip.id);
+      logActivity({
+        eventType: archive ? 'trip.archived' : 'trip.unarchived',
+        action: archive ? 'archive' : 'unarchive',
+        actorUserId: req.user.id, groupId: trip.group_id, entityType: 'trip', entityId: trip.id, ipAddress,
+      });
+    }
+    if (trip.group_id && Boolean(trip.group_archived_at) !== archive) {
+      db.prepare(`UPDATE groups SET archived_at = ${archive ? "datetime('now', 'localtime')" : 'NULL'} WHERE id = ?`).run(trip.group_id);
+      logActivity({
+        eventType: archive ? 'group.archived' : 'group.unarchived',
+        action: archive ? 'archive' : 'unarchive',
+        actorUserId: req.user.id, groupId: trip.group_id, entityType: 'group', entityId: trip.group_id,
+        metadata: { source: 'tripp' }, ipAddress,
+      });
+    }
+    return true;
+  })();
+  if (!result) return res.status(409).json({ error: tripMessages.openBalances });
+  return res.json(serializeTrip(getTrip(req.trip.id), req.user.id, req.tripRole));
+}
+
+router.post('/:id/archive', requireParticipant, requireTripAdmin, (req, res) => changeTripArchive(req, res, true));
+router.post('/:id/unarchive', requireParticipant, requireTripAdmin, (req, res) => changeTripArchive(req, res, false));
+
 router.patch('/:id', requireParticipant, requireTripAdmin, (req, res) => {
   const parsed = updateTripSchema.safeParse(req.body);
   if (!parsed.success) {
@@ -375,19 +420,25 @@ router.patch('/:id', requireParticipant, requireTripAdmin, (req, res) => {
 });
 
 router.delete('/:id', requireParticipant, requireTripAdmin, (req, res) => {
-  if (req.trip.status !== 'proposal') {
-    return res.status(409).json({ error: tripMessages.cannotDeleteConfirmed });
+  if (!req.trip.archived_at) {
+    return res.status(409).json({ error: tripMessages.deleteRequiresArchive });
   }
-  db.prepare('DELETE FROM trips WHERE id = ?').run(req.trip.id);
-  logActivity({
-    eventType: 'trip.deleted',
-    action: 'delete',
-    actorUserId: req.user.id,
-    entityType: 'trip',
-    entityId: req.trip.id,
-    metadata: { name: req.trip.name },
-    ipAddress: resolveRequestIp(req),
-  });
+  if (req.trip.group_id && Number(req.trip.group_created_by) !== Number(req.user.id)) {
+    return res.status(403).json({ error: tripMessages.deleteGroupOwnerRequired });
+  }
+  db.transaction(() => {
+    logActivity({
+      eventType: 'trip.deleted',
+      action: 'delete',
+      actorUserId: req.user.id,
+      groupId: req.trip.group_id,
+      entityType: 'trip',
+      entityId: req.trip.id,
+      metadata: { name: req.trip.name },
+      ipAddress: resolveRequestIp(req),
+    });
+    db.prepare('DELETE FROM trips WHERE id = ?').run(req.trip.id);
+  })();
   return res.status(204).end();
 });
 
