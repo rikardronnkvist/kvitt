@@ -7,6 +7,10 @@ import { get } from '../api/client.js';
 import { clearToken } from '../lib/session.js';
 import { t } from '../lib/i18n.js';
 
+function KvittIcon({ origin }) {
+  return <img src={`${origin}/icon-192.png`} alt="" loading="lazy" className="ml-auto h-4 w-4 shrink-0" />;
+}
+
 export default function Layout() {
   const navigate = useNavigate();
   const { pathname } = useLocation();
@@ -95,12 +99,15 @@ export default function Layout() {
                 <>
                   <a href={`${kvittOrigin}/?account=profile`} className="flex min-h-11 items-center gap-3 px-3 text-sm hover:bg-[var(--accent-soft)]">
                     <UserCircle2 size={16} aria-hidden="true" />{t('account.editProfile')}
+                    <KvittIcon origin={kvittOrigin} />
                   </a>
                   <a href={`${kvittOrigin}/?account=passkeys`} className="flex min-h-11 items-center gap-3 px-3 text-sm hover:bg-[var(--accent-soft)]">
                     <KeyRound size={16} aria-hidden="true" />{t('account.myPasskeys')}
+                    <KvittIcon origin={kvittOrigin} />
                   </a>
                   <a href={`${kvittOrigin}/?account=apps`} className="flex min-h-11 items-center gap-3 px-3 text-sm hover:bg-[var(--accent-soft)]">
                     <Cable size={16} aria-hidden="true" />{t('account.myApplications')}
+                    <KvittIcon origin={kvittOrigin} />
                   </a>
                 </>
               ) : (
