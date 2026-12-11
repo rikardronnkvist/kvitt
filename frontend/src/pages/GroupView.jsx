@@ -1149,12 +1149,12 @@ export default function GroupView() {
     () => computeMemberBalances(members, expenses, settlements),
     [members, expenses, settlements],
   );
-  const memberBalancesAscending = useMemo(
-    () => [...memberBalances].sort((a, b) => Number(a.balance) - Number(b.balance)),
+  const memberBalancesByName = useMemo(
+    () => [...memberBalances].sort((a, b) => getUserDisplayName(a).localeCompare(getUserDisplayName(b), 'sv-SE')),
     [memberBalances],
   );
   const canQuickAddExpenseFromBalance = !isArchived && members.length >= 2;
-  const showBalanceBars = memberBalancesAscending.length >= 3;
+  const showBalanceBars = memberBalancesByName.length >= 3;
   const openExpenseModal = useCallback((paidByUserId = '') => {
     setDefaultExpensePayerId(String(paidByUserId || ''));
     setIsAddingExpense(true);
@@ -1398,9 +1398,9 @@ export default function GroupView() {
                     />
                   ) : null}
                   <div className="space-y-px">
-                  {memberBalancesAscending.map((member) => {
+                  {memberBalancesByName.map((member) => {
                     const isCurrentUser = Number(member.id) === Number(currentUserId);
-                    const shouldEmphasizeCurrentUser = memberBalancesAscending.length > 3 && isCurrentUser;
+                    const shouldEmphasizeCurrentUser = memberBalancesByName.length > 3 && isCurrentUser;
                     const numericBalance = Number(member.balance) || 0;
                     const absoluteBalance = Math.abs(numericBalance);
                     const balanceWidth = getBalanceWidth(member.balance, maxAbsoluteBalance);

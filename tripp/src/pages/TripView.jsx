@@ -290,7 +290,7 @@ export default function TripView() {
             <section className="trip-summary-panel rounded-[1.75rem] border p-4">
               <h2 className="m-0 text-sm font-semibold uppercase tracking-wide text-secondary">{t('trip.participantsTitle')}</h2>
               <ul className="m-0 mt-2 flex list-none flex-col gap-2 p-0">
-                {trip.participants.map((person) => (
+                {[...trip.participants].sort((a, b) => a.full_name.localeCompare(b.full_name, 'sv-SE')).map((person) => (
                   <li key={person.id} className="flex min-w-0 items-center gap-2">
                     <Avatar person={person} size={24} />
                     <span className="min-w-0 flex-1 break-words text-sm font-semibold">
