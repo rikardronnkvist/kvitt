@@ -10,7 +10,7 @@ const emptyRange = () => ({ key: crypto.randomUUID(), start_date: '', end_date: 
 
 export default function NewTrip() {
   const navigate = useNavigate();
-  const [form, setForm] = useState({ name: '', area: '', description: '', response_deadline: '' });
+  const [form, setForm] = useState({ name: '', description: '', response_deadline: '' });
   const [options, setOptions] = useState([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -24,7 +24,6 @@ export default function NewTrip() {
     try {
       const trip = await post('/api/trips', {
         name: form.name,
-        area: form.area || null,
         description: form.description || null,
         response_deadline: form.response_deadline || null,
         date_options: options.map(({ start_date, end_date, note }) => ({ start_date, end_date, note: note || null })),
@@ -46,10 +45,6 @@ export default function NewTrip() {
       <label className="flex flex-col gap-1 text-sm font-semibold" htmlFor="trip-name">
         {t('newTrip.name')}
         <input id="trip-name" className="field font-normal" required maxLength={80} placeholder={t('newTrip.namePlaceholder')} value={form.name} onChange={update('name')} />
-      </label>
-      <label className="flex flex-col gap-1 text-sm font-semibold" htmlFor="trip-area">
-        {t('newTrip.area')}
-        <input id="trip-area" className="field font-normal" maxLength={120} placeholder={t('newTrip.areaPlaceholder')} value={form.area} onChange={update('area')} />
       </label>
       <label className="flex flex-col gap-1 text-sm font-semibold" htmlFor="trip-description">
         {t('newTrip.description')}

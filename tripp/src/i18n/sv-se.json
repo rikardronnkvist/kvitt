@@ -1,5 +1,5 @@
 {
-  "app": { "name": "Tripp", "tagline": "Planera klätterresor tillsammans" },
+  "app": { "name": "Tripp", "tagline": "Planera klätterresor tillsammans", "headerTagline": "Dela resor, via tripp" },
   "common": {
     "genericError": "Något gick fel. Försök igen.",
     "loading": "Laddar…",
@@ -44,8 +44,6 @@
     "title": "Nytt reseförslag",
     "name": "Namn",
     "namePlaceholder": "t.ex. Nissedal vår 2027",
-    "area": "Område",
-    "areaPlaceholder": "t.ex. Hægefjell",
     "description": "Beskrivning",
     "descriptionPlaceholder": "Vad, hur länge, vilken nivå…",
     "dates": "Datumförslag",
