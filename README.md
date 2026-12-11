@@ -21,10 +21,10 @@ docker compose up --build
 The frontend is available on `http://localhost:8080` by default and proxies API calls to the backend.
 
 ### Container image tags
-The GitHub Actions workflow publishes backend and frontend images to GHCR with predictable tags:
+The **Publish Container** GitHub Actions workflow publishes images to GHCR:
 
-- On `main` pushes: `main`, `main-<run_number>`, `sha-<commit>` (Docker metadata sha tag), and `latest`.
-- On `v*` tag pushes: the release tag (for example `v1.4.2`) plus metadata tags.
+- A published release produces its release tag (for example `v1.4.2`) and `sha-<commit>`. Non-prereleases also update `latest`.
+- To build without a release, run **Actions → Publish Container → Run workflow** and select a branch or tag. Each image receives a `manual-<run_id>-<run_attempt>` tag; `latest` and release tags are not changed. Rerun all jobs to produce a complete set under a new attempt tag. The `production` environment's approval and deployment branch/tag restrictions still apply.
 
 Image names:
 
@@ -33,7 +33,7 @@ Image names:
 - `ghcr.io/<owner>/<repo>-mcp`
 - `ghcr.io/<owner>/<repo>-tripp`
 
-Use `main-<run_number>` for immutable CI deployments and `v*` tags for release deployments.
+Use a `manual-<run_id>-<run_attempt>` tag for a manually built set of images and a release tag for release deployments.
 
 ### Version policy
 Kvitt uses two related version identifiers:
