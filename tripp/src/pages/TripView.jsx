@@ -26,8 +26,8 @@ function Section({ title, children }) {
 
 function DateOptionCard({ option, best, people, isAdmin, onVote, onRemove, busy }) {
   const voters = option.votes
-    .map((vote) => ({ ...vote, name: people.get(vote.user_id) }))
-    .filter((vote) => vote.name);
+    .map((vote) => ({ ...vote, person: people.get(vote.user_id) }))
+    .filter((vote) => vote.person);
   return (
     <div className="card flex flex-col gap-3 p-4" style={best ? { borderColor: 'var(--highlight)', borderWidth: 2 } : undefined}>
       <div className="flex items-start justify-between gap-2">
@@ -51,13 +51,6 @@ function DateOptionCard({ option, best, people, isAdmin, onVote, onRemove, busy 
         </div>
       </div>
       <div className="text-xs text-secondary">{t('trip.counts', option.counts)}</div>
-      {voters.length > 0 && (
-        <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
-          {voters.map((vote) => (
-            <span key={vote.user_id} style={{ color: answerColor[vote.answer] }}>{t('trip.voterAnswer', { name: vote.name, answer: answerLabels[vote.answer] })}</span>
-          ))}
-        </div>
-      )}
       {onVote && (
         <AnswerButtons
           label={formatRange(option.start_date, option.end_date)}
@@ -65,6 +58,19 @@ function DateOptionCard({ option, best, people, isAdmin, onVote, onRemove, busy 
           labels={answerLabels}
           disabled={busy}
           onChange={onVote}
+          renderAnswerDetails={(answer) => {
+            const matchingVoters = voters.filter((vote) => vote.answer === answer);
+            return matchingVoters.length > 0 && (
+              <ul aria-label={answerLabels[answer]} className="m-0 flex list-none flex-col gap-1 p-0">
+                {matchingVoters.map((vote) => (
+                  <li key={vote.user_id} className="flex min-w-0 items-start gap-1 text-xs" style={{ color: answerColor[answer] }}>
+                    <span className="shrink-0"><Avatar person={vote.person} size={20} /></span>
+                    <span className="min-w-0 break-words">{vote.person.full_name}</span>
+                  </li>
+                ))}
+              </ul>
+            );
+          }}
         />
       )}
     </div>
@@ -213,7 +219,7 @@ export default function TripView() {
     }
   };
 
-  const people = useMemo(() => new Map((trip?.participants ?? []).map((person) => [person.id, person.full_name])), [trip]);
+  const people = useMemo(() => new Map((trip?.participants ?? []).map((person) => [person.id, person])), [trip]);
   const bestOptionId = useMemo(() => {
     const scored = (trip?.date_options ?? []).filter((option) => option.score > 0);
     if (scored.length === 0) return null;
@@ -236,8 +242,8 @@ export default function TripView() {
   });
 
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-1 border-l-4 pl-3" style={{ borderColor: theme.base }}>
+    <div className="trip-view flex flex-col gap-6" style={{ '--trip-color': theme.base }}>
+      <div className="trip-hero flex flex-col gap-1 rounded-xl border-l-4 p-4">
         <Link to="/" className="text-sm text-accent">‹ {t('trips.title')}</Link>
         <div className="flex items-start justify-between gap-2">
           <h1 className="m-0 text-2xl font-bold text-brand">{trip.name}</h1>

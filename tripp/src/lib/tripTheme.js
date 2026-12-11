@@ -16,11 +16,9 @@ export function getTripTheme(trip) {
   const theme = trip.theme_color
     ? TRIP_THEMES.find((entry) => entry.id === trip.theme_color) ?? TRIP_THEMES[0]
     : TRIP_THEMES[(trip.theme_reference_id ?? trip.id) % TRIP_THEMES.length];
-  const hex = theme.base.slice(1);
-  const rgb = [0, 2, 4].map((offset) => Number.parseInt(hex.slice(offset, offset + 2), 16)).join(', ');
   return {
     ...theme,
-    bgSoft: `rgba(${rgb}, 0.09)`,
-    borderSoft: `rgba(${rgb}, 0.22)`,
+    bgSoft: `color-mix(in srgb, ${theme.base} 18%, var(--surface))`,
+    borderSoft: `color-mix(in srgb, ${theme.base} 45%, var(--border))`,
   };
 }

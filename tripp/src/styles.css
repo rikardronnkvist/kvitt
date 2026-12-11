@@ -66,6 +66,16 @@ html, body {
   border-radius: 10px;
 }
 
+.trip-hero {
+  background: color-mix(in srgb, var(--trip-color) 18%, var(--surface));
+  border-color: var(--trip-color);
+}
+
+.trip-view .card {
+  border-color: color-mix(in srgb, var(--trip-color) 45%, var(--border));
+  border-left: 4px solid var(--trip-color);
+}
+
 .field {
   width: 100%;
   border: 1px solid var(--border);

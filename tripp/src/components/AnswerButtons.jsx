@@ -5,9 +5,9 @@ const STYLES = {
 };
 
 // By default, pressing the selected answer again clears it.
-export default function AnswerButtons({ value, labels, onChange, disabled, label, allowClear = true }) {
+export default function AnswerButtons({ value, labels, onChange, disabled, label, allowClear = true, renderAnswerDetails }) {
   return (
-    <div role="group" aria-label={label} className="flex gap-2">
+    <div role="group" aria-label={label} className="grid grid-cols-3 gap-2">
       {['yes', 'maybe', 'no'].map((answer) => {
         const selected = value === answer;
         return (
@@ -17,7 +17,7 @@ export default function AnswerButtons({ value, labels, onChange, disabled, label
             aria-pressed={selected}
             disabled={disabled}
             onClick={() => onChange(selected && allowClear ? null : answer)}
-            className="min-h-11 flex-1 rounded-lg border px-2 text-sm font-semibold"
+            className="min-h-11 rounded-lg border px-2 text-sm font-semibold"
             style={selected
               ? { ...STYLES[answer], borderColor: STYLES[answer].color }
               : { borderColor: 'var(--border)', background: 'var(--surface)', color: 'var(--text)' }}
@@ -26,6 +26,9 @@ export default function AnswerButtons({ value, labels, onChange, disabled, label
           </button>
         );
       })}
+      {renderAnswerDetails && ['yes', 'maybe', 'no'].map((answer) => (
+        <div key={answer} className="min-w-0">{renderAnswerDetails(answer)}</div>
+      ))}
     </div>
   );
 }
