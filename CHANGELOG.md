@@ -2,10 +2,20 @@
 
 ## Unreleased
 
+## 1.4.3 - 2026-12-11
+
 ### Added
 - 25 avatar icons (climbing and outdoors). Users without an uploaded profile picture get a random icon, shown in both Kvitt and Tripp. Existing users get one on startup, new users and placeholders when created.
 - Random picks only use icons nobody else shows, until 90% of the icons are in use; then any icon can be picked.
 - The profile has an icon picker and a "Slumpa ny" button; icons used by others are dimmed but can still be chosen.
+- QR login and scanning in Tripp, including Kvitt invitations and QR login codes.
+- Archive and restore trips from Tripp. Linked Kvitt groups follow the trip and can only be archived when all balances are zero. Archived trips can be deleted without deleting their linked groups or expense history.
+- Runtime and build-time `VITE_TAGLINE` configuration for Tripp.
+
+### Changed
+- Trip names and URLs use slugs synchronized with linked Kvitt groups. Renaming a trip or group changes its URL and old Tripp links may stop working.
+- Refreshed the Tripp trip overview, color themes, participant interest and date-voter display. Linked groups display the Tripp icon in Kvitt.
+- Trip participants and group balance lists are sorted by name.
 
 ## 1.4.1 - 2026-12-10
 
