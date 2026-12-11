@@ -66,9 +66,14 @@ html, body {
   border-radius: 10px;
 }
 
-.trip-hero {
-  background: color-mix(in srgb, var(--trip-color) 18%, var(--surface));
-  border-color: var(--trip-color);
+.trip-summary {
+  background: var(--surface);
+  box-shadow: var(--shadow-soft);
+}
+
+.trip-summary-panel {
+  background: color-mix(in srgb, var(--trip-color) 10%, var(--surface));
+  border-color: color-mix(in srgb, var(--trip-color) 35%, var(--border));
 }
 
 .trip-view .card {

@@ -11,6 +11,7 @@ import ErrorMessage from '../components/ErrorMessage.jsx';
 import ModalShell from '../components/ModalShell.jsx';
 import InviteQrCodeModal from '../components/InviteQrCodeModal.jsx';
 import UserAvatar from '../components/UserAvatar.jsx';
+import TrippIcon from '../components/TrippIcon.jsx';
 import { del, get, patch, post } from '../api/client.js';
 import { computeMemberBalances } from '../lib/balances.js';
 import { withFormerExpenseParticipants, withFormerSettlementParticipants } from '../lib/formerMembers.js';
@@ -1355,7 +1356,10 @@ export default function GroupView() {
           <div className="space-y-6 px-6 pb-6 sm:px-7 sm:pb-7">
             <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
               <div className="space-y-2">
-                <h1 className="page-title">{group?.name}</h1>
+                <h1 className="page-title flex items-center gap-2">
+                  {group?.has_linked_trip && <TrippIcon size={24} />}
+                  <span className="min-w-0 break-words">{group?.name}</span>
+                </h1>
               </div>
               <GroupActionButtons
                 isArchived={isArchived}

@@ -57,6 +57,7 @@ const requireMembership = requireGroupMember('id');
 router.get('/', (req, res) => {
   const groups = db.prepare(`
     SELECT g.id, g.name, g.slug, g.theme_color, g.mileage_rate, g.created_at, g.archived_at,
+           EXISTS(SELECT 1 FROM trips WHERE group_id = g.id) AS has_linked_trip,
            COUNT(gm2.user_id) AS member_count,
            COALESCE(
              (
@@ -108,6 +109,7 @@ router.get('/', (req, res) => {
 
     return {
       ...group,
+      has_linked_trip: Boolean(group.has_linked_trip),
       member_count: Number(group.member_count),
       current_user_balance: Number(currentMember?.balance || 0),
       is_default: group.id === defaultGroupId,

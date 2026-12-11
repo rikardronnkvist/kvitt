@@ -121,6 +121,13 @@ afterAll(async () => {
 });
 
 describe('archiving trip-linked groups', () => {
+  it('marks linked and ordinary groups in the group list', async () => {
+    db.prepare("INSERT INTO trips (name, status, group_id, created_by) VALUES ('Resa', 'confirmed', ?, ?)").run(groupAId, userId);
+    const groups = await listGroups();
+    expect(groups.find((group) => group.id === groupAId).has_linked_trip).toBe(true);
+    expect(groups.find((group) => group.id === groupBId).has_linked_trip).toBe(false);
+  });
+
   it('blocks owner and admin archive requests while leaving ordinary groups archivable', async () => {
     db.prepare("INSERT INTO trips (name, status, group_id, created_by) VALUES ('Resa', 'confirmed', ?, ?)").run(groupAId, userId);
     const call = (path, method = 'GET', body) => fetch(`${baseUrl}${path}`, {

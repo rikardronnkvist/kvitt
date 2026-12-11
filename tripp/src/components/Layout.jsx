@@ -19,6 +19,7 @@ export default function Layout() {
   const [settingsError, setSettingsError] = useState('');
   const menuRef = useRef(null);
   const menuButtonRef = useRef(null);
+  const isTripView = /^\/trips\/[^/]+\/?$/.test(pathname) && !/^\/trips\/new\/?$/.test(pathname);
 
   useEffect(() => {
     let active = true;
@@ -121,7 +122,7 @@ export default function Layout() {
           </div>
         </div>
       </header>
-      <main className={`mx-auto px-4 pb-16 pt-4 ${pathname === '/' ? 'max-w-[960px]' : 'max-w-xl'}`}>
+      <main className={`mx-auto px-4 pb-16 pt-4 ${pathname === '/' || isTripView ? 'max-w-[960px]' : 'max-w-xl'}`}>
         <Outlet />
       </main>
     </div>

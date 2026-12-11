@@ -111,6 +111,8 @@
   "trip": {
     "name": "Resans namn",
     "rename": "Byt namn",
+    "settings": "Inställningar",
+    "settingsTitle": "Reseinställningar",
     "theme": "Färgtema",
     "themeNames": {
       "fjord-teal": "Fjord Teal",
@@ -133,7 +135,6 @@
     "best": "Bäst hittills",
     "deadline": "Svara senast {date}",
     "participantsTitle": "Anmälda",
-    "admin": "Admin",
     "noInterestAnswer": "Inget svar",
     "inviteTitle": "Bjud in",
     "inviteHint": "Alla med länken kan anmäla sig med sitt Kvitt-konto, eller skapa ett.",

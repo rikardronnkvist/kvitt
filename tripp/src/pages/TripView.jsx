@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
-import { CalendarDays, Check, Copy, ExternalLink, MapPin, Pencil, Plus, Share2, Trash2, X } from 'lucide-react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { CalendarDays, Check, Copy, ExternalLink, MapPin, Plus, Settings, Share2, Trash2, X } from 'lucide-react';
 import { del, get, patch, post, put } from '../api/client.js';
 import AnswerButtons from '../components/AnswerButtons.jsx';
 import Avatar from '../components/Avatar.jsx';
 import DateRangeFields from '../components/DateRangeFields.jsx';
 import ErrorText from '../components/ErrorText.jsx';
+import ModalShell from '../components/ModalShell.jsx';
 import { formatDate, formatRange, formatRangeDetail } from '../lib/format.js';
 import { getCurrentUserId } from '../lib/session.js';
 import { t } from '../lib/i18n.js';
@@ -178,7 +179,7 @@ export default function TripView() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [newOption, setNewOption] = useState(null);
-  const [editingName, setEditingName] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [nameDraft, setNameDraft] = useState('');
 
   useEffect(() => {
@@ -255,80 +256,114 @@ export default function TripView() {
 
   return (
     <div className="trip-view flex flex-col gap-6" style={{ '--trip-color': theme.base }}>
-      <div className="trip-hero flex flex-col gap-1 rounded-xl border-l-4 p-4">
-        <Link to="/" className="text-sm text-accent">‹ {t('trips.title')}</Link>
-        <div className="flex items-start justify-between gap-2">
-          <h1 className="m-0 text-2xl font-bold text-brand">{trip.name}</h1>
-          <span className="mt-1 rounded-full px-2 py-0.5 text-xs font-semibold" style={{ background: 'var(--highlight)', color: 'var(--on-highlight)' }}>
-            {isProposal ? t('trips.statusProposal') : t('trips.statusConfirmed')}
-          </span>
+      <section className="trip-summary overflow-hidden rounded-xl border border-[var(--border)]">
+        <div className="h-1.5 w-full" style={{ background: theme.base }} />
+        <div className="flex flex-col gap-6 p-5 sm:p-7">
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+            <div className="min-w-0 space-y-2">
+              <div className="flex flex-wrap items-center gap-3">
+                <h1 className="m-0 min-w-0 break-words text-2xl font-bold">{trip.name}</h1>
+                <span className="rounded-full px-2 py-0.5 text-xs font-semibold" style={{ background: 'var(--highlight)', color: 'var(--on-highlight)' }}>
+                  {isProposal ? t('trips.statusProposal') : t('trips.statusConfirmed')}
+                </span>
+              </div>
+              {trip.area && <p className="m-0 flex items-center gap-1 text-sm text-secondary"><MapPin size={14} aria-hidden="true" />{trip.area}</p>}
+              {trip.description && <p className="m-0 whitespace-pre-line text-sm">{trip.description}</p>}
+              {isProposal && trip.response_deadline && (
+                <p className="m-0 text-sm font-semibold text-accent">{t('trip.deadline', { date: formatDate(trip.response_deadline) })}</p>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {!isProposal && trip.group?.url && (
+                <a href={trip.group.url} className="btn-primary flex items-center justify-center gap-2 text-sm">
+                  <ExternalLink size={16} aria-hidden="true" />{t('trip.openInKvitt')}
+                </a>
+              )}
+              {(trip.can_rename || trip.can_update_theme) && (
+                <button type="button" className="btn-secondary flex items-center justify-center gap-2 text-sm" onClick={() => { setNameDraft(trip.name); setSettingsOpen(true); }}>
+                  <Settings size={16} aria-hidden="true" />{t('trip.settings')}
+                </button>
+              )}
+            </div>
+          </div>
+          <div className="grid gap-4 md:grid-cols-[minmax(0,1.2fr)_minmax(18rem,0.8fr)]">
+            <section className="trip-summary-panel rounded-[1.75rem] border p-4">
+              <h2 className="m-0 text-sm font-semibold uppercase tracking-wide text-secondary">{t('trip.participantsTitle')}</h2>
+              <ul className="m-0 mt-2 flex list-none flex-col gap-2 p-0">
+                {trip.participants.map((person) => (
+                  <li key={person.id} className="flex min-w-0 items-center gap-2">
+                    <Avatar person={person} size={24} />
+                    <span className="min-w-0 flex-1 break-words text-sm font-semibold">
+                      {person.full_name}
+                    </span>
+                    {isProposal && (
+                      <span className="shrink-0 text-xs" style={{ color: answerColor[person.interest] || 'var(--text-secondary)' }}>
+                        {person.interest ? interestLabels[person.interest] : t('trip.noInterestAnswer')}
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </section>
+            <section className="trip-summary-panel rounded-lg border p-4">
+              <h2 className="m-0 text-sm font-semibold uppercase tracking-wide text-secondary">
+                {isProposal ? t('trips.dateLabel') : t('trip.confirmedTitle')}
+              </h2>
+              <p className="m-0 mt-3 flex items-start gap-2 text-sm font-semibold">
+                <CalendarDays size={18} className="shrink-0" aria-hidden="true" />
+                {isProposal ? t('trips.datesOpen') : `${formatRange(trip.start_date, trip.end_date)} · ${formatRangeDetail(trip.start_date, trip.end_date)}`}
+              </p>
+            </section>
+          </div>
         </div>
-        {trip.can_rename && (editingName ? (
-          <form
-            className="mt-2 flex flex-wrap gap-2"
-            onSubmit={(event) => {
-              event.preventDefault();
-              run(() => patch(base, { name: nameDraft.trim() }), () => setEditingName(false));
-            }}
-          >
-            <label htmlFor="trip-rename" className="sr-only">{t('trip.name')}</label>
-            <input id="trip-rename" className="field min-w-0 flex-1" required maxLength={100} value={nameDraft} onChange={(event) => setNameDraft(event.target.value)} />
-            <button type="submit" className="btn-primary" disabled={busy || !nameDraft.trim()}>{t('common.save')}</button>
-            <button type="button" className="btn-secondary" onClick={() => setEditingName(false)} disabled={busy}>{t('common.cancel')}</button>
-          </form>
-        ) : (
-          <button type="button" className="mt-1 flex min-h-11 items-center gap-1 self-start text-sm text-accent" onClick={() => { setNameDraft(trip.name); setEditingName(true); }}>
-            <Pencil size={14} aria-hidden="true" />{t('trip.rename')}
-          </button>
-        ))}
-        {trip.area && <p className="m-0 flex items-center gap-1 text-sm text-secondary"><MapPin size={14} aria-hidden="true" />{trip.area}</p>}
-        {trip.description && <p className="m-0 whitespace-pre-line text-sm">{trip.description}</p>}
-        {isProposal && trip.response_deadline && (
-          <p className="m-0 text-sm font-semibold text-accent">{t('trip.deadline', { date: formatDate(trip.response_deadline) })}</p>
-        )}
-      </div>
+      </section>
 
       <ErrorText message={error} />
 
-      {trip.can_update_theme && (
-        <Section title={t('trip.theme')}>
-          <div className="flex flex-wrap gap-1" role="group" aria-label={t('trip.theme')}>
-            {TRIP_THEMES.map((option) => (
-              <button
-                key={option.id}
-                type="button"
-                title={t(`trip.themeNames.${option.id}`)}
-                aria-label={t(`trip.themeNames.${option.id}`)}
-                aria-pressed={theme.id === option.id}
-                disabled={busy}
-                className="flex h-11 w-11 items-center justify-center"
-                onClick={() => updateTheme(option.id)}
-              >
-                <span
-                  className="h-7 w-7 rounded-full"
-                  style={{
-                    background: option.base,
-                    outline: theme.id === option.id ? `2px solid ${option.base}` : undefined,
-                    outlineOffset: theme.id === option.id ? '2px' : undefined,
-                    boxShadow: theme.id === option.id ? `0 0 0 3px rgba(255,255,255,0.9), 0 0 0 5px ${option.base}` : undefined,
-                  }}
-                />
-              </button>
-            ))}
+      {settingsOpen && (trip.can_rename || trip.can_update_theme) && (
+        <ModalShell title={t('trip.settingsTitle')} onClose={() => setSettingsOpen(false)}>
+          <div className="flex flex-col gap-5">
+            <ErrorText message={error} />
+            {trip.can_rename && (
+              <form className="flex flex-col items-start gap-3" onSubmit={(event) => {
+                event.preventDefault();
+                run(() => patch(base, { name: nameDraft.trim() }), (result) => setNameDraft(result.name));
+              }}>
+                <label htmlFor="trip-rename" className="text-sm font-semibold">{t('trip.name')}</label>
+                <input id="trip-rename" className="field" required maxLength={100} value={nameDraft} onChange={(event) => setNameDraft(event.target.value)} disabled={busy} />
+                <button type="submit" className="btn-secondary" disabled={busy || !nameDraft.trim() || nameDraft.trim() === trip.name.trim()}>{t('trip.rename')}</button>
+              </form>
+            )}
+            {trip.can_update_theme && (
+              <Section title={t('trip.theme')}>
+                <div className="flex flex-wrap gap-1" role="group" aria-label={t('trip.theme')}>
+                  {TRIP_THEMES.map((option) => (
+                    <button
+                      key={option.id}
+                      type="button"
+                      title={t(`trip.themeNames.${option.id}`)}
+                      aria-label={t(`trip.themeNames.${option.id}`)}
+                      aria-pressed={theme.id === option.id}
+                      disabled={busy}
+                      className="flex h-11 w-11 items-center justify-center"
+                      onClick={() => updateTheme(option.id)}
+                    >
+                      <span
+                        className="h-7 w-7 rounded-full"
+                        style={{
+                          background: option.base,
+                          outline: theme.id === option.id ? `2px solid ${option.base}` : undefined,
+                          outlineOffset: theme.id === option.id ? '2px' : undefined,
+                          boxShadow: theme.id === option.id ? `0 0 0 3px rgba(255,255,255,0.9), 0 0 0 5px ${option.base}` : undefined,
+                        }}
+                      />
+                    </button>
+                  ))}
+                </div>
+              </Section>
+            )}
           </div>
-        </Section>
-      )}
-
-      {!isProposal && (
-        <div className="card flex flex-col gap-3 p-4">
-          <h2 className="m-0 text-lg font-semibold">{t('trip.confirmedTitle')}</h2>
-          <p className="m-0 flex items-center gap-2"><CalendarDays size={18} aria-hidden="true" />{formatRange(trip.start_date, trip.end_date)} · {formatRangeDetail(trip.start_date, trip.end_date)}</p>
-          {trip.group?.url && (
-            <a href={trip.group.url} className="btn-primary flex items-center justify-center gap-2">
-              <ExternalLink size={16} aria-hidden="true" />{t('trip.openInKvitt')}
-            </a>
-          )}
-        </div>
+        </ModalShell>
       )}
 
       {isProposal && !trip.is_creator && (
@@ -379,27 +414,6 @@ export default function TripView() {
           ))}
         </Section>
       )}
-
-      <Section title={t('trip.participantsTitle')}>
-        <ul className="card m-0 flex list-none flex-col p-0">
-          {trip.participants.map((person) => (
-            <li key={person.id} className="flex items-center gap-3 border-b px-4 py-2 last:border-b-0" style={{ borderColor: 'var(--border)' }}>
-              <Avatar person={person} />
-              <div className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-semibold">
-                  {person.full_name}
-                  {person.role === 'admin' && <span className="ml-2 text-xs font-normal text-accent">{t('trip.admin')}</span>}
-                </span>
-              </div>
-              {isProposal && (
-                <span className="shrink-0 text-xs" style={{ color: answerColor[person.interest] || 'var(--text-secondary)' }}>
-                  {person.interest ? interestLabels[person.interest] : t('trip.noInterestAnswer')}
-                </span>
-              )}
-            </li>
-          ))}
-        </ul>
-      </Section>
 
       {isAdmin && isProposal && (
         <>
