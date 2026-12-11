@@ -11,6 +11,7 @@ import { createUniqueSlug, slugifyGroupName } from '../utils/slug.js';
 import { logActivity, resolveRequestIp } from '../utils/activity-log.js';
 import { groupMembershipMessages } from '../i18n/sv-se.js';
 import { DEFAULT_MILEAGE_RATE } from '../utils/mileage.js';
+import { hasLinkedTrip, renameGroupAndLinkedTrip } from '../utils/trip-group.js';
 
 const router = express.Router();
 router.use(authMiddleware);
@@ -217,6 +218,7 @@ router.get('/:id', requireMembership, (req, res) => {
   const groupId = req.groupId;
   const group = db.prepare(`
     SELECT g.id, g.name, g.slug, g.theme_color, g.mileage_rate, g.created_by, g.created_at, g.archived_at,
+           EXISTS(SELECT 1 FROM trips WHERE group_id = g.id) AS has_linked_trip,
            u.full_name AS created_by_full_name,
            COALESCE(
              (SELECT MAX(COALESCE(e.occurred_at, e.created_at)) FROM expenses e WHERE e.group_id = g.id),
@@ -242,6 +244,7 @@ router.get('/:id', requireMembership, (req, res) => {
 
   return res.json({
     ...group,
+    has_linked_trip: Boolean(group.has_linked_trip),
     members: members.map((member) => {
       const {
         avatar_path: avatarPath,
@@ -257,7 +260,7 @@ router.get('/:id', requireMembership, (req, res) => {
   });
 });
 
-router.get('/:id/activity', requireMembership, (req, res) => {
+function groupActivity(req, res) {
   const { groupId } = req;
   const row = db.prepare(`
     SELECT COALESCE(
@@ -265,10 +268,15 @@ router.get('/:id/activity', requireMembership, (req, res) => {
       (SELECT MAX(s.settled_at) FROM settlements s WHERE s.group_id = ?),
       (SELECT created_at FROM groups WHERE id = ?)
     ) AS last_activity_at,
-    (SELECT theme_color FROM groups WHERE id = ?) AS theme_color
-  `).get(groupId, groupId, groupId, groupId);
+    (SELECT theme_color FROM groups WHERE id = ?) AS theme_color,
+    (SELECT name FROM groups WHERE id = ?) AS name,
+    (SELECT slug FROM groups WHERE id = ?) AS slug
+  `).get(groupId, groupId, groupId, groupId, groupId, groupId);
   return res.json(row);
-});
+}
+
+router.get('/by-id/:id/activity', requireGroupMember('id', { idOnly: true }), groupActivity);
+router.get('/:id/activity', requireMembership, groupActivity);
 
 router.get('/:id/member-search', requireMembership, (req, res) => {
   const parsed = searchMembersSchema.safeParse(req.query);
@@ -469,12 +477,7 @@ router.patch('/:id', requireMembership, (req, res) => {
       return res.status(403).json({ error: 'Endast gruppens skapare kan byta gruppnamn.' });
     }
     if (name !== writable.group.name) {
-      const baseSlug = slugifyGroupName(name);
-      const slug = createUniqueSlug(
-        baseSlug,
-        (candidate) => Boolean(db.prepare('SELECT 1 FROM groups WHERE slug = ? AND id != ?').get(candidate, groupId)),
-      );
-      db.prepare('UPDATE groups SET name = ?, slug = ? WHERE id = ?').run(name, slug, groupId);
+      renameGroupAndLinkedTrip(groupId, name);
     } else {
       db.prepare('UPDATE groups SET name = ? WHERE id = ?').run(name, groupId);
     }
@@ -519,6 +522,9 @@ router.post('/:id/archive', requireMembership, (req, res) => {
   }
   if (Number(group.created_by) !== Number(req.user.id)) {
     return res.status(403).json({ error: 'Endast gruppens skapare kan arkivera gruppen.' });
+  }
+  if (hasLinkedTrip(groupId)) {
+    return res.status(409).json({ error: groupMembershipMessages.tripGroupCannotBeArchived });
   }
   const memberBalances = calculateMemberBalances(groupId);
   const hasOpenBalances = memberBalances.some((member) => Number(member.balance) !== 0);

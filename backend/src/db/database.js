@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { ensureRegistrationAccessToken } from '../utils/settings.js';
-import { createUniqueSlug, slugifyGroupName } from '../utils/slug.js';
+import { createUniqueSlug, isReservedTripSlug, slugifyGroupName } from '../utils/slug.js';
 import { DEFAULT_MILEAGE_RATE } from '../utils/mileage.js';
 import { defaultCategoryDescriptions } from '../i18n/sv-se.js';
 import { getWebAuthnConfig } from '../auth/webauthn.config.js';
@@ -637,6 +637,7 @@ function createTripSchema() {
     CREATE TABLE IF NOT EXISTS trips (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       name TEXT NOT NULL,
+      slug TEXT,
       area TEXT,
       description TEXT,
       theme_color TEXT,
@@ -695,6 +696,26 @@ function createTripSchema() {
   if (!tableHasColumn(db.prepare('PRAGMA table_info(trips)').all(), 'theme_color')) {
     db.exec('ALTER TABLE trips ADD COLUMN theme_color TEXT');
   }
+  if (!tableHasColumn(db.prepare('PRAGMA table_info(trips)').all(), 'slug')) {
+    db.exec('ALTER TABLE trips ADD COLUMN slug TEXT');
+  }
+  db.transaction(() => {
+    const usedSlugs = new Set(db.prepare("SELECT slug FROM trips WHERE slug IS NOT NULL AND TRIM(slug) != ''").all().map((row) => row.slug));
+    const missing = db.prepare(`
+      SELECT t.id, t.name, g.name AS group_name, g.slug AS group_slug
+      FROM trips t LEFT JOIN groups g ON g.id = t.group_id
+      WHERE t.slug IS NULL OR TRIM(t.slug) = ''
+      ORDER BY CASE WHEN g.id IS NOT NULL THEN 0 ELSE 1 END, t.id
+    `).all();
+    const update = db.prepare('UPDATE trips SET name = ?, slug = ? WHERE id = ?');
+    for (const trip of missing) {
+      const name = trip.group_name ?? trip.name;
+      const slug = createUniqueSlug(trip.group_slug || slugifyGroupName(name), (candidate) => isReservedTripSlug(candidate) || usedSlugs.has(candidate));
+      update.run(name, slug, trip.id);
+      usedSlugs.add(slug);
+    }
+    db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_trips_slug ON trips(slug)');
+  })();
   db.exec(`
     UPDATE trip_participants
     SET interest = 'yes'

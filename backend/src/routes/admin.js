@@ -7,12 +7,13 @@ import authMiddleware from '../middleware/auth.js';
 import { db } from '../db/database.js';
 import { getPhoneAndSwishEnabled, getRegistrationAccessToken, resetRegistrationAccessToken, setRegistrationAccessToken } from '../utils/settings.js';
 import { getFrontendPublicOrigin } from '../utils/public-origin.js';
-import { createUniqueSlug, slugifyGroupName } from '../utils/slug.js';
 import { calculateMemberBalances } from '../utils/balance.js';
 import { resolveRequestIp, tryLogActivity } from '../utils/activity-log.js';
 import { toAvatarUrl } from '../utils/avatar.js';
 import { isConfigured as isPushConfigured } from '../utils/push.js';
 import { getWebAuthnConfig } from '../auth/webauthn.config.js';
+import { hasLinkedTrip, renameGroupAndLinkedTrip } from '../utils/trip-group.js';
+import { groupMembershipMessages } from '../i18n/sv-se.js';
 
 const require = createRequire(import.meta.url);
 const { version: backendVersion } = require('../../package.json');
@@ -89,6 +90,7 @@ function groupHasOpenBalances(groupId) {
 function getAdminGroupById(groupId) {
   const group = db.prepare(`
     SELECT g.id, g.name, g.slug, g.theme_color, g.mileage_rate, g.created_at, g.created_by, g.archived_at,
+           EXISTS(SELECT 1 FROM trips WHERE group_id = g.id) AS has_linked_trip,
            u.full_name AS created_by_full_name,
            COUNT(gm.user_id) AS member_count
     FROM groups g
@@ -104,6 +106,7 @@ function getAdminGroupById(groupId) {
 
   return {
     ...group,
+    has_linked_trip: Boolean(group.has_linked_trip),
     member_count: Number(group.member_count),
     has_open_balances: group.archived_at ? false : groupHasOpenBalances(groupId),
   };
@@ -500,6 +503,7 @@ router.put('/users/:id', (req, res) => {
 router.get('/groups', (_req, res) => {
   const groups = db.prepare(`
     SELECT g.id, g.name, g.slug, g.theme_color, g.mileage_rate, g.created_at, g.created_by, g.archived_at,
+           EXISTS(SELECT 1 FROM trips WHERE group_id = g.id) AS has_linked_trip,
            u.full_name AS created_by_full_name,
            COUNT(gm.user_id) AS member_count
     FROM groups g
@@ -511,6 +515,7 @@ router.get('/groups', (_req, res) => {
 
   return res.json(groups.map((group) => ({
     ...group,
+    has_linked_trip: Boolean(group.has_linked_trip),
     member_count: Number(group.member_count),
     has_open_balances: group.archived_at ? false : groupHasOpenBalances(group.id),
   })));
@@ -532,24 +537,13 @@ router.put('/groups/:id', (req, res) => {
   }
 
   if (parsed.data.name !== group.name) {
-    const baseSlug = slugifyGroupName(parsed.data.name);
-    const slug = createUniqueSlug(
-      baseSlug,
-      (candidate) => Boolean(db.prepare('SELECT 1 FROM groups WHERE slug = ? AND id != ?').get(candidate, groupId)),
-    );
-    db.prepare('UPDATE groups SET name = ?, slug = ?, theme_color = ? WHERE id = ?').run(
-      parsed.data.name,
-      slug,
-      parsed.data.theme_color ?? null,
-      groupId
-    );
-  } else {
-    db.prepare('UPDATE groups SET name = ?, theme_color = ? WHERE id = ?').run(
-      parsed.data.name,
-      parsed.data.theme_color ?? null,
-      groupId
-    );
+    renameGroupAndLinkedTrip(groupId, parsed.data.name);
   }
+  db.prepare('UPDATE groups SET name = ?, theme_color = ? WHERE id = ?').run(
+    parsed.data.name,
+    parsed.data.theme_color ?? null,
+    groupId,
+  );
   if (parsed.data.mileage_rate !== undefined) {
     db.prepare('UPDATE groups SET mileage_rate = ? WHERE id = ?').run(parsed.data.mileage_rate, groupId);
   }
@@ -585,6 +579,9 @@ router.post('/groups/:id/archive', (req, res) => {
   const group = db.prepare('SELECT id, name, slug, archived_at FROM groups WHERE id = ?').get(groupId);
   if (!group) {
     return res.status(404).json({ error: 'Gruppen hittades inte.' });
+  }
+  if (hasLinkedTrip(groupId)) {
+    return res.status(409).json({ error: groupMembershipMessages.tripGroupCannotBeArchived });
   }
 
   const memberBalances = calculateMemberBalances(groupId);

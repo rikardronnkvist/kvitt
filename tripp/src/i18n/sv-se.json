@@ -109,6 +109,8 @@
     "create": "Skapa reseförslag"
   },
   "trip": {
+    "name": "Resans namn",
+    "rename": "Byt namn",
     "theme": "Färgtema",
     "themeNames": {
       "fjord-teal": "Fjord Teal",

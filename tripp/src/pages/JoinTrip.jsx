@@ -41,7 +41,7 @@ export default function JoinTrip() {
     setError('');
     try {
       const result = await post(`/api/trip-invites/${encodeURIComponent(token)}/accept`, { interest: answer });
-      navigate(`/trips/${result.trip_id}`, { replace: true });
+      navigate(`/trips/${encodeURIComponent(result.trip_slug)}`, { replace: true });
     } catch (err) {
       setError(err.message);
       setBusy(false);

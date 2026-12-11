@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { CalendarDays, Check, Copy, ExternalLink, MapPin, Plus, Share2, Trash2, X } from 'lucide-react';
+import { CalendarDays, Check, Copy, ExternalLink, MapPin, Pencil, Plus, Share2, Trash2, X } from 'lucide-react';
 import { del, get, patch, post, put } from '../api/client.js';
 import AnswerButtons from '../components/AnswerButtons.jsx';
 import Avatar from '../components/Avatar.jsx';
@@ -172,25 +172,34 @@ function ConfirmCard({ trip, bestOptionId, onConfirm, busy }) {
 }
 
 export default function TripView() {
-  const { id } = useParams();
+  const { slug } = useParams();
   const navigate = useNavigate();
   const [trip, setTrip] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [newOption, setNewOption] = useState(null);
+  const [editingName, setEditingName] = useState(false);
+  const [nameDraft, setNameDraft] = useState('');
 
   useEffect(() => {
-    get(`/api/trips/${id}`).then(setTrip).catch((err) => setError(err.message));
-  }, [id]);
+    let active = true;
+    get(`/api/trips/by-slug/${encodeURIComponent(slug)}`)
+      .then((result) => { if (active) { setTrip(result); setError(''); } })
+      .catch((err) => { if (active) { setTrip(null); setError(err.message); } });
+    return () => { active = false; };
+  }, [slug]);
 
   useEffect(() => {
-    if (trip?.status !== 'confirmed' || busy) return undefined;
+    if (trip?.status !== 'confirmed' || !trip.id || busy) return undefined;
     let active = true;
     const refresh = async () => {
       if (document.hidden) return;
       try {
-        const result = await get(`/api/trips/${id}`);
-        if (active) setTrip(result);
+        const result = await get(`/api/trips/${trip.id}`);
+        if (active) {
+          setTrip(result);
+          if (result.slug !== slug) navigate(`/trips/${encodeURIComponent(result.slug)}`, { replace: true });
+        }
       } catch (err) {
         if (active) setError(err.message);
       }
@@ -203,14 +212,17 @@ export default function TripView() {
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };
-  }, [id, trip?.status, busy]);
+  }, [trip?.id, trip?.status, slug, busy, navigate]);
 
   const run = async (action, after) => {
     setBusy(true);
     setError('');
     try {
       const result = await action();
-      if (result && result.id) setTrip(result);
+      if (result && result.id) {
+        setTrip(result);
+        if (result.slug && result.slug !== slug) navigate(`/trips/${encodeURIComponent(result.slug)}`, { replace: true });
+      }
       after?.(result);
     } catch (err) {
       setError(err.message);
@@ -251,6 +263,24 @@ export default function TripView() {
             {isProposal ? t('trips.statusProposal') : t('trips.statusConfirmed')}
           </span>
         </div>
+        {trip.can_rename && (editingName ? (
+          <form
+            className="mt-2 flex flex-wrap gap-2"
+            onSubmit={(event) => {
+              event.preventDefault();
+              run(() => patch(base, { name: nameDraft.trim() }), () => setEditingName(false));
+            }}
+          >
+            <label htmlFor="trip-rename" className="sr-only">{t('trip.name')}</label>
+            <input id="trip-rename" className="field min-w-0 flex-1" required maxLength={100} value={nameDraft} onChange={(event) => setNameDraft(event.target.value)} />
+            <button type="submit" className="btn-primary" disabled={busy || !nameDraft.trim()}>{t('common.save')}</button>
+            <button type="button" className="btn-secondary" onClick={() => setEditingName(false)} disabled={busy}>{t('common.cancel')}</button>
+          </form>
+        ) : (
+          <button type="button" className="mt-1 flex min-h-11 items-center gap-1 self-start text-sm text-accent" onClick={() => { setNameDraft(trip.name); setEditingName(true); }}>
+            <Pencil size={14} aria-hidden="true" />{t('trip.rename')}
+          </button>
+        ))}
         {trip.area && <p className="m-0 flex items-center gap-1 text-sm text-secondary"><MapPin size={14} aria-hidden="true" />{trip.area}</p>}
         {trip.description && <p className="m-0 whitespace-pre-line text-sm">{trip.description}</p>}
         {isProposal && trip.response_deadline && (

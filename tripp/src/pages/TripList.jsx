@@ -11,7 +11,7 @@ function TripRow({ trip }) {
   const dates = trip.start_date ? formatRange(trip.start_date, trip.end_date) : t('trips.datesOpen');
   const theme = getTripTheme(trip);
   return (
-    <Link to={`/trips/${trip.id}`} className="card flex h-full flex-col gap-5 overflow-hidden text-left shadow-[var(--shadow-soft)] transition hover:-translate-y-0.5" style={{ color: 'var(--text)', background: theme.bgSoft, borderColor: theme.borderSoft }}>
+    <Link to={`/trips/${encodeURIComponent(trip.slug)}`} className="card flex h-full flex-col gap-5 overflow-hidden text-left shadow-[var(--shadow-soft)] transition hover:-translate-y-0.5" style={{ color: 'var(--text)', background: theme.bgSoft, borderColor: theme.borderSoft }}>
       <div className="h-1.5 w-full" style={{ background: theme.base }} />
       <div className="flex flex-1 flex-col gap-5 px-5 pb-5">
         <div className="flex items-start justify-between gap-4">

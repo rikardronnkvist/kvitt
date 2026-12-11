@@ -27,7 +27,7 @@ export default function App() {
         <Route element={<Layout />}>
           <Route path="/" element={<TripList />} />
           <Route path="/trips/new" element={<NewTrip />} />
-          <Route path="/trips/:id" element={<TripView />} />
+          <Route path="/trips/:slug" element={<TripView />} />
         </Route>
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

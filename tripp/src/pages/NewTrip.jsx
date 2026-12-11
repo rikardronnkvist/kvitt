@@ -28,7 +28,7 @@ export default function NewTrip() {
         response_deadline: form.response_deadline || null,
         date_options: options.map(({ start_date, end_date, note }) => ({ start_date, end_date, note: note || null })),
       });
-      navigate(`/trips/${trip.id}`, { replace: true });
+      navigate(`/trips/${encodeURIComponent(trip.slug)}`, { replace: true });
     } catch (err) {
       setError(err.message);
       setSaving(false);

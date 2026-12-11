@@ -132,6 +132,10 @@ Flow in the current MVP:
 
 Trip admins can choose a proposal's color theme. On confirmation, the theme carries over to the Kvitt group; subsequent changes in either app use the group's shared theme. Group members can change it unless the group is archived. Open views refresh on return to the tab and periodically while visible.
 
+Trip URLs use name-based slugs. When a proposal is confirmed, its name and slug follow the Kvitt group; renaming from either app updates both. A rename changes the URL, and old Tripp URLs may no longer work.
+
+Groups linked to trips cannot be archived from Kvitt, including its admin interface. Previously archived groups can still be reactivated.
+
 Trip tables are always created by the migrations, so enabling Tripp later needs no extra step. Only real (non-placeholder) users can take part. API tokens and OAuth clients need `trips:read` for `GET /api/trips…` and `trips:write` for changes; accepting an invite requires an interactive session.
 
 For a shared backend and RP ID, an example production configuration is:

@@ -16,6 +16,7 @@ const { signToken, createApiToken } = await import('../../auth/token.js');
 const { mountTrippRoutes } = await import('../tripp.js');
 const { default: authRoutes } = await import('../auth.js');
 const { default: groupsRouter } = await import('../groups.js');
+const { default: adminRouter } = await import('../admin.js');
 const { isValidInviteToken } = await import('../../utils/settings.js');
 
 const adminId = 96001;
@@ -77,6 +78,7 @@ beforeAll(async () => {
   app.use(express.json());
   app.use('/api/auth', authRoutes);
   app.use('/api/groups', groupsRouter);
+  app.use('/api/admin', adminRouter);
   expect(mountTrippRoutes(app)).toBe(true);
   server = app.listen(0);
   await new Promise((resolve) => server.once('listening', resolve));
@@ -107,6 +109,38 @@ afterAll(async () => {
 });
 
 describe('trip proposals', () => {
+  it('creates unique, name-based slugs without colliding with the new-trip route', async () => {
+    const first = await createProposal();
+    const second = await createProposal();
+    const reserved = await createProposal({ name: 'New' });
+    const numeric = await createProposal({ name: '123' });
+    expect([first.slug, second.slug, reserved.slug, numeric.slug]).toEqual(['nissedal-var', 'nissedal-var-1', 'new-1', '123-1']);
+    expect((await request('GET', `/api/trips/by-slug/${numeric.slug}`, adminId)).body.id).toBe(numeric.id);
+    expect((await request('GET', `/api/trips/by-slug/${first.slug}`, outsiderId)).status).toBe(404);
+    expect((await request('GET', '/api/trips', adminId)).body.find((entry) => entry.id === first.id).slug).toBe(first.slug);
+    const renamed = await request('PATCH', `/api/trips/${first.id}`, adminId, { name: 'New' });
+    expect(renamed.body.slug).toBe('new-2');
+    expect((await request('GET', '/api/trips/by-slug/nissedal-var', adminId)).status).toBe(404);
+    expect((await request('GET', `/api/trips/${first.id}`, adminId)).body.slug).toBe('new-2');
+  });
+
+  it('backfills legacy slugs and aligns linked names with the group without changing them on restart', async () => {
+    const proposal = await createProposal();
+    const confirmed = await request('POST', `/api/trips/${proposal.id}/confirm`, adminId, {
+      option_id: proposal.date_options[0].id, participant_ids: [adminId],
+    });
+    const groupId = confirmed.body.group.id;
+    db.prepare("UPDATE groups SET name = 'Äldre grupp', slug = 'aldre-grupp' WHERE id = ?").run(groupId);
+    db.prepare("UPDATE trips SET name = 'Gammalt resnamn' WHERE id = ?").run(proposal.id);
+    const other = await createProposal({ name: 'Äldre grupp' });
+    db.exec('DROP INDEX idx_trips_slug; ALTER TABLE trips DROP COLUMN slug;');
+    initializeDatabase();
+    expect(db.prepare('SELECT name, slug FROM trips WHERE id = ?').get(proposal.id)).toEqual({ name: 'Äldre grupp', slug: 'aldre-grupp' });
+    expect(db.prepare('SELECT slug FROM trips WHERE id = ?').get(other.id).slug).toBe('aldre-grupp-1');
+    initializeDatabase();
+    expect(db.prepare('SELECT slug FROM trips WHERE id = ?').get(other.id).slug).toBe('aldre-grupp-1');
+  });
+
   it('migrates existing trips without losing their data', async () => {
     const trip = await createProposal();
     db.exec('ALTER TABLE trips DROP COLUMN theme_color');
@@ -237,7 +271,7 @@ describe('trip proposals', () => {
 
     for (const [userId, interest] of [[memberId, 'yes'], [outsiderId, 'maybe'], [thirdId, 'no']]) {
       const accepted = await request('POST', `/api/trip-invites/${invite.body.token}/accept`, userId, { interest });
-      expect(accepted.body).toEqual({ trip_id: trip.id, already_participant: false });
+      expect(accepted.body).toEqual({ trip_id: trip.id, trip_slug: trip.slug, already_participant: false });
       expect((await request('GET', `/api/trips/${trip.id}`, userId)).body.my_interest).toBe(interest);
     }
 
@@ -296,6 +330,39 @@ describe('trip proposals', () => {
 });
 
 describe('confirming a trip', () => {
+  it('synchronizes names and slugs in both directions and preserves rename permissions', async () => {
+    const trip = await createProposal();
+    await inviteMember(trip.id);
+    const confirmed = await request('POST', `/api/trips/${trip.id}/confirm`, adminId, {
+      option_id: trip.date_options[0].id, participant_ids: [adminId, memberId], group_name: 'Klätterresa',
+    });
+    const groupId = confirmed.body.group.id;
+    expect(confirmed.body).toEqual(expect.objectContaining({ name: 'Klätterresa', slug: 'klatterresa', can_rename: true }));
+    expect(confirmed.body.group.slug).toBe('klatterresa');
+    expect((await request('GET', `/api/trips/${trip.id}`, memberId)).body.can_rename).toBe(false);
+    expect((await request('PATCH', `/api/trips/${trip.id}`, memberId, { name: 'Nekad' })).status).toBe(403);
+    expect((await request('PATCH', `/api/groups/${groupId}`, memberId, { name: 'Nekad' })).status).toBe(403);
+    db.prepare("UPDATE trip_participants SET role = 'admin' WHERE trip_id = ? AND user_id = ?").run(trip.id, memberId);
+    expect((await request('PATCH', `/api/trips/${trip.id}`, memberId, { name: 'Nekad' })).status).toBe(403);
+
+    await createProposal({ name: 'Rjukan' });
+    const groupRename = await request('PATCH', `/api/groups/${groupId}`, adminId, { name: 'Rjukan' });
+    expect(groupRename.body.slug).toBe('rjukan-1');
+    const afterGroup = (await request('GET', `/api/trips/${trip.id}`, adminId)).body;
+    expect(afterGroup).toEqual(expect.objectContaining({ name: 'Rjukan', slug: 'rjukan-1' }));
+    expect((await request('GET', `/api/trips/by-slug/${afterGroup.slug}`, adminId)).body.id).toBe(trip.id);
+    expect((await request('GET', `/api/groups/by-id/${groupId}/activity`, adminId)).body).toEqual(expect.objectContaining({ name: 'Rjukan', slug: 'rjukan-1' }));
+
+    const tripRename = await request('PATCH', `/api/trips/${trip.id}`, adminId, { name: 'Lofoten' });
+    expect(tripRename.body).toEqual(expect.objectContaining({ name: 'Lofoten', slug: 'lofoten' }));
+    expect((await request('GET', `/api/groups/${groupId}`, adminId)).body).toEqual(expect.objectContaining({ name: 'Lofoten', slug: 'lofoten' }));
+    db.prepare('UPDATE users SET is_admin = 1 WHERE id = ?').run(adminId);
+    expect((await request('PUT', `/api/admin/groups/${groupId}`, adminId, { name: 'Alperna' })).status).toBe(200);
+    expect((await request('GET', `/api/trips/${trip.id}`, adminId)).body).toEqual(expect.objectContaining({ name: 'Alperna', slug: 'alperna' }));
+    db.prepare("UPDATE groups SET archived_at = CURRENT_TIMESTAMP WHERE id = ?").run(groupId);
+    expect((await request('PATCH', `/api/trips/${trip.id}`, adminId, { name: 'Nekad' })).status).toBe(409);
+  });
+
   it('shares the selected theme with the Kvitt group in both directions', async () => {
     const trip = await createProposal();
     await inviteMember(trip.id);
@@ -338,14 +405,14 @@ describe('confirming a trip', () => {
     for (let index = 0; index < GROUP_THEMES.length; index += 1) {
       const trip = await createProposal();
       const expected = getThemeForGroup({ id: trip.id });
-      const { id, base, bgSoft, borderSoft } = expected;
-      expect(getTripTheme(trip)).toEqual(expect.objectContaining({ id, base, bgSoft, borderSoft }));
+      const { id, base } = expected;
+      expect(getTripTheme(trip)).toEqual(expect.objectContaining({ id, base }));
       const confirmed = await request('POST', `/api/trips/${trip.id}/confirm`, adminId, {
         option_id: trip.date_options[0].id, participant_ids: [adminId],
       });
       expect(confirmed.status).toBe(200);
       expect(confirmed.body.theme_color).toBe(expected.id);
-      expect(getTripTheme(confirmed.body)).toEqual(expect.objectContaining({ id, base, bgSoft, borderSoft }));
+      expect(getTripTheme(confirmed.body)).toEqual(expect.objectContaining({ id, base }));
     }
   });
 

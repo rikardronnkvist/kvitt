@@ -476,8 +476,8 @@ function GroupArchiveAction({ selectedGroup, groupAction, handleArchiveGroup, ha
       type="button"
       className="btn-secondary"
       onClick={() => handleArchiveGroup(selectedGroup.id)}
-      disabled={isBusy || Boolean(selectedGroup.has_open_balances)}
-      title={selectedGroup.has_open_balances ? t('admin.cannotArchiveUntilZeroBalances') : undefined}
+      disabled={isBusy || Boolean(selectedGroup.has_linked_trip) || Boolean(selectedGroup.has_open_balances)}
+      title={selectedGroup.has_linked_trip ? t('groupView.tripGroupCannotBeArchived') : selectedGroup.has_open_balances ? t('admin.cannotArchiveUntilZeroBalances') : undefined}
     >
       <Archive className="h-4 w-4" />
       {isBusy && groupAction.type === 'archive' ? t('admin.archiving') : t('groupView.archiveGroup')}
@@ -488,6 +488,9 @@ function GroupArchiveAction({ selectedGroup, groupAction, handleArchiveGroup, ha
 function getGroupStatusMessage(selectedGroup) {
   if (selectedGroup.archived_at) {
     return t('admin.groupArchivedCannotEdit');
+  }
+  if (selectedGroup.has_linked_trip) {
+    return t('groupView.tripGroupCannotBeArchived');
   }
   if (selectedGroup.has_open_balances) {
     return t('admin.groupCannotArchiveUntilZero');

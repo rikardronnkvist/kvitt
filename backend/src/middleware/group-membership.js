@@ -16,12 +16,15 @@ function resolveGroupId(identifier) {
   return null;
 }
 
-export function requireGroupMember(groupIdParam) {
+export function requireGroupMember(groupIdParam, { idOnly = false } = {}) {
   return (req, res, next) => {
     if (!req.user) {
       return res.status(401).json({ error: groupMembershipMessages.authenticationRequired });
     }
-    const groupId = resolveGroupId(req.params[groupIdParam]);
+    const identifier = req.params[groupIdParam];
+    const groupId = idOnly
+      ? (/^\d+$/u.test(String(identifier)) ? db.prepare('SELECT id FROM groups WHERE id = ?').get(Number(identifier))?.id : null)
+      : resolveGroupId(identifier);
     if (!groupId) {
       return res.status(404).json({ error: groupMembershipMessages.groupNotFound });
     }

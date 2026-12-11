@@ -67,6 +67,7 @@ export const groupMembershipMessages = {
   memberBalanceNotZero: 'Medlemmen måste ha balans 0 för att kunna tas bort.',
   ownBalanceNotZero: 'Du måste ha balans 0 för att kunna lämna gruppen.',
   formerMemberBalanceChanged: 'Ändringen skulle påverka balansen för en person som inte längre är medlem i gruppen.',
+  tripGroupCannotBeArchived: 'En grupp som är kopplad till en resa kan inte arkiveras i Kvitt.',
 };
 
 export const inviteMessages = {
@@ -88,6 +89,8 @@ export const tripMessages = {
   participantNotFound: 'Deltagaren hittades inte.',
   lastAdmin: 'Resan måste ha minst en administratör.',
   creatorMustBeInterested: 'Resans skapare måste vara intresserad.',
+  groupArchived: 'Gruppen är arkiverad och skrivskyddad.',
+  groupOwnerRequired: 'Endast gruppens skapare kan byta namn på resan.',
   confirmNeedsSelf: 'Du måste själv vara med på resan för att kunna bekräfta den.',
   confirmUnknownParticipant: 'Alla valda deltagare måste vara anmälda till resan.',
   confirmNeedsDates: 'Välj ett datumförslag eller ange start- och slutdatum.',

@@ -884,12 +884,13 @@ function GroupSettingsModal({
           {!isArchived ? (
             <div className="space-y-3 border-t border-[var(--border-subtle)] pt-4">
               <p className="m-0 text-sm text-[var(--text-secondary)]">
-                Arkivera gruppen för att göra den skrivskyddad.
-                {!canArchiveGroup && ' Alla medlemmar måste ha balans 0 innan du kan arkivera.'}
+                {group?.has_linked_trip ? t('groupView.tripGroupCannotBeArchived') : (
+                  <>{t('groupView.archiveGroupDescription')}{!canArchiveGroup && ` ${t('groupView.archiveGroupWarning')}`}</>
+                )}
               </p>
               <button type="button" className="btn-danger" onClick={handleArchiveGroup} disabled={!canArchiveGroup}>
                 <Archive className="h-4 w-4" />
-                Arkivera grupp
+                {t('groupView.archiveGroup')}
               </button>
             </div>
           ) : null}
@@ -1038,18 +1039,23 @@ export default function GroupView() {
   }, [loadData]);
 
   const checkAndRefresh = useCallback(async () => {
-    if (document.hidden) return;
+    if (document.hidden || !group?.id) return;
     try {
-      const { last_activity_at, theme_color } = await get(`/api/groups/${encodeURIComponent(slug)}/activity`);
+      const { last_activity_at, theme_color, name, slug: currentSlug } = await get(`/api/groups/by-id/${group.id}/activity`);
+      if (window.location.pathname !== `/groups/${encodeURIComponent(slug)}`) return;
       setGroup((previous) => (
-        previous && previous.theme_color !== theme_color ? { ...previous, theme_color } : previous
+        previous ? { ...previous, theme_color, name, slug: currentSlug } : previous
       ));
+      if (currentSlug && currentSlug !== slug) {
+        navigate(`/groups/${encodeURIComponent(currentSlug)}`, { replace: true });
+        return;
+      }
       const hasNewActivity = lastActivityRef.current !== null && last_activity_at !== lastActivityRef.current;
       if (hasNewActivity) await loadData({ silent: true });
     } catch {
       // ignore poll errors
     }
-  }, [slug, loadData]);
+  }, [group?.id, slug, loadData, navigate]);
 
   // Poll for new activity while the tab is visible — avoids requiring a manual reload
   useEffect(() => {
@@ -1156,7 +1162,7 @@ export default function GroupView() {
     () => memberBalances.reduce((maxValue, member) => Math.max(maxValue, Math.abs(Number(member.balance) || 0)), 0),
     [memberBalances],
   );
-  const canArchiveGroup = isGroupOwner && !isArchived && memberBalances.every((member) => Number(member.balance) === 0);
+  const canArchiveGroup = isGroupOwner && !isArchived && !group?.has_linked_trip && memberBalances.every((member) => Number(member.balance) === 0);
   const memberBalanceById = useMemo(
     () => new Map(memberBalances.map((member) => [Number(member.id), Number(member.balance) || 0])),
     [memberBalances],

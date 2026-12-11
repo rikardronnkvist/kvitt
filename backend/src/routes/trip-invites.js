@@ -25,7 +25,7 @@ function getValidTripInvite(token) {
     return null;
   }
   return db.prepare(`
-    SELECT ti.trip_id, t.name, t.area, t.description, t.status, t.response_deadline, t.created_by,
+    SELECT ti.trip_id, t.slug, t.name, t.area, t.description, t.status, t.response_deadline, t.created_by,
            u.full_name AS created_by_name
     FROM trip_invites ti
     JOIN trips t ON t.id = ti.trip_id
@@ -100,7 +100,7 @@ router.post('/:token/accept', authMiddleware, requireInteractiveSession, (req, r
     return inserted;
   })();
 
-  return res.json({ trip_id: invite.trip_id, already_participant: result.changes === 0 });
+  return res.json({ trip_id: invite.trip_id, trip_slug: invite.slug, already_participant: result.changes === 0 });
 });
 
 export default router;

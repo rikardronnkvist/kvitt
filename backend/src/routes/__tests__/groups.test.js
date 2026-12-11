@@ -10,6 +10,8 @@ process.env.JWT_SECRET = 'group-route-test-secret';
 const { db, initializeDatabase } = await import('../../db/database.js');
 const { signToken } = await import('../../auth/token.js');
 const { default: groupsRouter } = await import('../groups.js');
+const { default: adminRouter } = await import('../admin.js');
+const { groupMembershipMessages } = await import('../../i18n/sv-se.js');
 const { default: authMiddleware } = await import('../../middleware/auth.js');
 const { requireGroupMember } = await import('../../middleware/group-membership.js');
 
@@ -78,6 +80,7 @@ beforeAll(async () => {
   app.use(limiter);
   app.use(express.json());
   app.use('/api/groups', groupsRouter);
+  app.use('/api/admin', adminRouter);
   app.get('/test/:groupKey', authMiddleware, requireGroupMember('groupKey'), (req, res) => res.json({ groupId: req.groupId }));
   server = app.listen(0);
   await new Promise((resolve) => server.once('listening', resolve));
@@ -86,6 +89,7 @@ beforeAll(async () => {
 
 beforeEach(() => {
   db.exec(`
+    DELETE FROM trips;
     DELETE FROM activity_logs;
     DELETE FROM expense_splits;
     DELETE FROM settlements;
@@ -102,6 +106,7 @@ beforeEach(() => {
     INSERT INTO users (id, full_name, user_handle, is_placeholder)
     VALUES (?, 'Other User', 'other-user', 0)
   `).run(otherUserId);
+  db.prepare('UPDATE users SET is_admin = 1 WHERE id = ?').run(userId);
   groupAId = insertGroup('Grupp A', '2026-01-01 10:00:00');
   groupBId = insertGroup('Grupp B', '2026-01-02 10:00:00');
   sessionToken = signToken(db.prepare('SELECT * FROM users WHERE id = ?').get(userId));
@@ -115,7 +120,60 @@ afterAll(async () => {
   }
 });
 
+describe('archiving trip-linked groups', () => {
+  it('blocks owner and admin archive requests while leaving ordinary groups archivable', async () => {
+    db.prepare("INSERT INTO trips (name, status, group_id, created_by) VALUES ('Resa', 'confirmed', ?, ?)").run(groupAId, userId);
+    const call = (path, method = 'GET', body) => fetch(`${baseUrl}${path}`, {
+      method,
+      headers: { Authorization: `Bearer ${sessionToken}`, 'Content-Type': 'application/json' },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+
+    expect(await (await call(`/api/groups/${groupAId}`)).json()).toEqual(expect.objectContaining({ has_linked_trip: true }));
+    expect(await (await call(`/api/groups/${groupBId}`)).json()).toEqual(expect.objectContaining({ has_linked_trip: false }));
+    const adminGroups = await (await call('/api/admin/groups')).json();
+    expect(adminGroups.find((group) => group.id === groupAId).has_linked_trip).toBe(true);
+    expect(adminGroups.find((group) => group.id === groupBId).has_linked_trip).toBe(false);
+    const updated = await (await call(`/api/admin/groups/${groupAId}`, 'PUT', { name: 'Grupp A' })).json();
+    expect(updated.has_linked_trip).toBe(true);
+
+    for (const path of [`/api/groups/${groupAId}/archive`, `/api/admin/groups/${groupAId}/archive`]) {
+      const response = await call(path, 'POST');
+      expect(response.status).toBe(409);
+      expect(await response.json()).toEqual({ error: groupMembershipMessages.tripGroupCannotBeArchived });
+    }
+    expect(db.prepare('SELECT archived_at FROM groups WHERE id = ?').get(groupAId).archived_at).toBeNull();
+    expect(db.prepare("SELECT COUNT(*) AS count FROM activity_logs WHERE group_id = ? AND event_type = 'group.archived'").get(groupAId).count).toBe(0);
+
+    expect((await call(`/api/groups/${groupBId}/archive`, 'POST')).status).toBe(200);
+    expect((await call(`/api/admin/groups/${groupBId}/unarchive`, 'POST')).status).toBe(200);
+    expect((await call(`/api/admin/groups/${groupBId}/archive`, 'POST')).status).toBe(200);
+  });
+
+  it('allows previously archived trip-linked groups to be reactivated', async () => {
+    db.prepare("INSERT INTO trips (name, status, group_id, created_by) VALUES ('Resa', 'confirmed', ?, ?)").run(groupAId, userId);
+    for (const path of [`/api/groups/${groupAId}/unarchive`, `/api/admin/groups/${groupAId}/unarchive`]) {
+      db.prepare("UPDATE groups SET archived_at = '2026-01-01' WHERE id = ?").run(groupAId);
+      const response = await fetch(`${baseUrl}${path}`, { method: 'POST', headers: { Authorization: `Bearer ${sessionToken}` } });
+      expect(response.status).toBe(200);
+      expect((await response.json()).archived_at).toBeNull();
+    }
+  });
+});
+
 describe('reusable group membership middleware', () => {
+  it('resolves activity by numeric ID even if another group has the same numeric slug', async () => {
+    db.prepare('UPDATE groups SET slug = ? WHERE id = ?').run(String(groupAId), groupBId);
+    const response = await fetch(`${baseUrl}/api/groups/by-id/${groupAId}/activity`, {
+      headers: { Authorization: `Bearer ${sessionToken}` },
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(expect.objectContaining({ name: 'Grupp A', slug: 'grupp-a' }));
+    expect((await fetch(`${baseUrl}/api/groups/by-id/999999/activity`, {
+      headers: { Authorization: `Bearer ${sessionToken}` },
+    })).status).toBe(404);
+  });
+
   it('accepts member IDs and slugs and rejects unauthenticated, nonmember and unknown groups', async () => {
     const get = (key, bearer = sessionToken) => fetch(`${baseUrl}/test/${key}`, {
       headers: bearer ? { Authorization: `Bearer ${bearer}` } : {},

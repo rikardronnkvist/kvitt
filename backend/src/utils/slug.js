@@ -42,3 +42,7 @@ export function createUniqueSlug(baseSlug, slugExists) {
 
   return attempt;
 }
+
+export function isReservedTripSlug(slug) {
+  return slug === 'new' || /^\d+$/u.test(slug);
+}

@@ -5,11 +5,11 @@ import { randomBytes } from 'node:crypto';
 import authMiddleware from '../middleware/auth.js';
 import { db } from '../db/database.js';
 import { toAvatarUrl } from '../utils/avatar.js';
-import { createUniqueSlug, slugifyGroupName } from '../utils/slug.js';
 import { logActivity, resolveRequestIp } from '../utils/activity-log.js';
 import { DEFAULT_MILEAGE_RATE } from '../utils/mileage.js';
 import { getFrontendPublicOrigin, getTrippPublicOrigin } from '../utils/public-origin.js';
 import { tripMessages } from '../i18n/sv-se.js';
+import { renameGroupAndLinkedTrip, uniqueTripSlug } from '../utils/trip-group.js';
 
 const router = express.Router();
 const tripRateLimit = rateLimit({
@@ -64,7 +64,7 @@ const createTripSchema = z.object({
 });
 
 const updateTripSchema = z.object({
-  name: z.string().trim().min(1).max(80).optional(),
+  name: z.string().trim().min(1).max(100).optional(),
   area: optionalText(120),
   description: optionalText(1000),
   response_deadline: isoDate.optional().nullable(),
@@ -97,10 +97,10 @@ function parseTripId(value) {
 
 function getTrip(tripId) {
   return db.prepare(`
-    SELECT t.id, t.name, t.area, t.description, t.theme_color, t.status, t.group_id, t.start_date, t.end_date,
+    SELECT t.id, t.name, t.slug, t.area, t.description, t.theme_color, t.status, t.group_id, t.start_date, t.end_date,
            t.response_deadline, t.created_by, t.created_at, t.confirmed_at,
            g.slug AS group_slug, g.name AS group_name, g.theme_color AS group_theme_color,
-           g.archived_at AS group_archived_at
+           g.archived_at AS group_archived_at, g.created_by AS group_created_by
     FROM trips t
     LEFT JOIN groups g ON g.id = t.group_id
     WHERE t.id = ?
@@ -113,7 +113,9 @@ function getParticipant(tripId, userId) {
 
 // Non-participants get 404 so trip ids cannot be probed.
 function requireParticipant(req, res, next) {
-  const tripId = parseTripId(req.params.id);
+  const tripId = req.params.slug !== undefined
+    ? db.prepare('SELECT id FROM trips WHERE slug = ?').get(req.params.slug)?.id
+    : parseTripId(req.params.id);
   const trip = tripId ? getTrip(tripId) : null;
   const participant = trip ? getParticipant(trip.id, req.user.id) : null;
   if (!trip || !participant) {
@@ -209,11 +211,15 @@ function serializeTrip(trip, userId, role) {
   return {
     id: trip.id,
     name: trip.name,
+    slug: trip.slug,
     area: trip.area,
     description: trip.description,
     theme_color: trip.group_id ? trip.group_theme_color : trip.theme_color,
     theme_reference_id: trip.group_id ?? trip.id,
     can_update_theme: canUpdateTheme,
+    can_rename: trip.group_id
+      ? role === 'admin' && !trip.group_archived_at && Number(trip.group_created_by) === Number(userId)
+      : trip.status === 'proposal' && role === 'admin',
     status: trip.status,
     start_date: trip.start_date,
     end_date: trip.end_date,
@@ -254,7 +260,7 @@ function insertDateOption(tripId, option, userId) {
 
 router.get('/', (req, res) => {
   const trips = db.prepare(`
-    SELECT t.id, t.name, t.area, t.status, t.start_date, t.end_date, t.response_deadline,
+    SELECT t.id, t.name, t.slug, t.area, t.status, t.start_date, t.end_date, t.response_deadline,
            CASE WHEN g.id IS NOT NULL THEN g.theme_color ELSE t.theme_color END AS theme_color,
            COALESCE(g.id, t.id) AS theme_reference_id,
            t.created_at, tp.role AS my_role, tp.interest AS my_interest, g.slug AS group_slug,
@@ -290,9 +296,9 @@ router.post('/', (req, res) => {
   const data = parsed.data;
   const tx = db.transaction(() => {
     const result = db.prepare(`
-      INSERT INTO trips (name, area, description, response_deadline, created_by)
-      VALUES (?, ?, ?, ?, ?)
-    `).run(data.name, data.area, data.description, data.response_deadline ?? null, req.user.id);
+      INSERT INTO trips (name, slug, area, description, response_deadline, created_by)
+      VALUES (?, ?, ?, ?, ?, ?)
+    `).run(data.name, uniqueTripSlug(data.name), data.area, data.description, data.response_deadline ?? null, req.user.id);
     const tripId = Number(result.lastInsertRowid);
     db.prepare("INSERT INTO trip_participants (trip_id, user_id, role, interest) VALUES (?, ?, 'admin', 'yes')").run(tripId, req.user.id);
     for (const option of data.date_options ?? []) {
@@ -314,14 +320,40 @@ router.post('/', (req, res) => {
   return res.status(201).json(serializeTrip(getTrip(tripId), req.user.id, 'admin'));
 });
 
+router.get('/by-slug/:slug', requireParticipant, (req, res) => {
+  return res.json(serializeTrip(req.trip, req.user.id, req.tripRole));
+});
+
 router.get('/:id', requireParticipant, (req, res) => {
   return res.json(serializeTrip(req.trip, req.user.id, req.tripRole));
 });
 
-router.patch('/:id', requireParticipant, requireTripAdmin, requireProposal, (req, res) => {
+router.patch('/:id', requireParticipant, requireTripAdmin, (req, res) => {
   const parsed = updateTripSchema.safeParse(req.body);
   if (!parsed.success) {
     return badRequest(res, parsed);
+  }
+
+  if (req.trip.status !== 'proposal') {
+    if (Object.keys(req.body ?? {}).some((key) => key !== 'name') || !parsed.data.name) {
+      return res.status(409).json({ error: tripMessages.notProposal });
+    }
+    if (req.trip.group_archived_at) {
+      return res.status(409).json({ error: tripMessages.groupArchived });
+    }
+    if (Number(req.trip.group_created_by) !== Number(req.user.id)) {
+      return res.status(403).json({ error: tripMessages.groupOwnerRequired });
+    }
+    if (parsed.data.name !== req.trip.name) {
+      renameGroupAndLinkedTrip(req.trip.group_id, parsed.data.name);
+      logActivity({
+        eventType: 'group.updated', action: 'update', actorUserId: req.user.id,
+        groupId: req.trip.group_id, entityType: 'group', entityId: req.trip.group_id,
+        metadata: { before: { name: req.trip.name }, after: { name: parsed.data.name }, source: 'tripp' },
+        ipAddress: resolveRequestIp(req),
+      });
+    }
+    return res.json(serializeTrip(getTrip(req.trip.id), req.user.id, req.tripRole));
   }
 
   const fields = [];
@@ -331,6 +363,10 @@ router.patch('/:id', requireParticipant, requireTripAdmin, requireProposal, (req
       fields.push(`${key} = ?`);
       values.push(parsed.data[key] ?? null);
     }
+  }
+  if (parsed.data.name !== undefined && parsed.data.name !== req.trip.name) {
+    fields.push('slug = ?');
+    values.push(uniqueTripSlug(parsed.data.name, req.trip.id));
   }
   if (fields.length > 0) {
     db.prepare(`UPDATE trips SET ${fields.join(', ')}, updated_at = CURRENT_TIMESTAMP WHERE id = ?`).run(...values, req.trip.id);
@@ -486,11 +522,8 @@ router.delete('/:id/participants/:userId', requireParticipant, requireProposal, 
   return res.json(serializeTrip(getTrip(req.trip.id), req.user.id, req.tripRole));
 });
 
-function createGroupForTrip({ name, themeColor, creatorId, memberIds, ipAddress }) {
-  const slug = createUniqueSlug(
-    slugifyGroupName(name),
-    (candidate) => Boolean(db.prepare('SELECT 1 FROM groups WHERE slug = ?').get(candidate)),
-  );
+function createGroupForTrip({ name, themeColor, creatorId, memberIds, ipAddress, tripId }) {
+  const slug = uniqueTripSlug(name, tripId, -1);
   const result = db.prepare('INSERT INTO groups (name, slug, theme_color, mileage_rate, created_by) VALUES (?, ?, ?, ?, ?)')
     .run(name, slug, themeColor, DEFAULT_MILEAGE_RATE, creatorId);
   const groupId = Number(result.lastInsertRowid);
@@ -523,7 +556,7 @@ function createGroupForTrip({ name, themeColor, creatorId, memberIds, ipAddress 
       });
     }
   }
-  return groupId;
+  return { groupId, slug };
 }
 
 router.post('/:id/confirm', requireParticipant, requireTripAdmin, (req, res) => {
@@ -570,12 +603,14 @@ router.post('/:id/confirm', requireParticipant, requireTripAdmin, (req, res) => 
     if (current?.status !== 'proposal') {
       throw Object.assign(new Error(tripMessages.alreadyConfirmed), { status: 409 });
     }
-    const groupId = createGroupForTrip({
-      name: data.group_name ?? req.trip.name,
+    const name = data.group_name ?? req.trip.name;
+    const { groupId, slug } = createGroupForTrip({
+      name,
       themeColor: current.theme_color || GROUP_THEME_IDS[req.trip.id % GROUP_THEME_IDS.length],
       creatorId: req.user.id,
       memberIds: participantIds,
       ipAddress,
+      tripId: req.trip.id,
     });
     const placeholders = participantIds.map(() => '?').join(', ');
     db.prepare(`DELETE FROM trip_participants WHERE trip_id = ? AND user_id NOT IN (${placeholders})`)
@@ -583,10 +618,10 @@ router.post('/:id/confirm', requireParticipant, requireTripAdmin, (req, res) => 
     db.prepare('DELETE FROM trip_invites WHERE trip_id = ?').run(req.trip.id);
     db.prepare(`
       UPDATE trips
-      SET status = 'confirmed', group_id = ?, start_date = ?, end_date = ?,
+      SET status = 'confirmed', group_id = ?, name = ?, slug = ?, start_date = ?, end_date = ?,
           confirmed_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
       WHERE id = ?
-    `).run(groupId, dates.start_date, dates.end_date, req.trip.id);
+    `).run(groupId, name, slug, dates.start_date, dates.end_date, req.trip.id);
     logActivity({
       eventType: 'trip.confirmed',
       action: 'update',

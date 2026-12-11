@@ -618,6 +618,7 @@
     "addMember": "Lägg till deltagare",
     "addMemberPlaceholder": "Namn på deltagare",
     "archiveGroup": "Arkivera grupp",
+    "tripGroupCannotBeArchived": "En grupp som är kopplad till en resa kan inte arkiveras i Kvitt.",
     "archiveGroupDescription": "Arkivera gruppen för att göra den skrivskyddad.",
     "archiveGroupWarning": "Alla medlemmar måste ha balans 0 innan du kan arkivera."
   }
