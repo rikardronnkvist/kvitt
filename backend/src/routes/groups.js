@@ -261,8 +261,9 @@ router.get('/:id/activity', requireMembership, (req, res) => {
       (SELECT MAX(COALESCE(e.occurred_at, e.created_at)) FROM expenses e WHERE e.group_id = ?),
       (SELECT MAX(s.settled_at) FROM settlements s WHERE s.group_id = ?),
       (SELECT created_at FROM groups WHERE id = ?)
-    ) AS last_activity_at
-  `).get(groupId, groupId, groupId);
+    ) AS last_activity_at,
+    (SELECT theme_color FROM groups WHERE id = ?) AS theme_color
+  `).get(groupId, groupId, groupId, groupId);
   return res.json(row);
 });
 

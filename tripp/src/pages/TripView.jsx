@@ -9,6 +9,7 @@ import ErrorText from '../components/ErrorText.jsx';
 import { formatDate, formatRange, formatRangeDetail } from '../lib/format.js';
 import { getCurrentUserId } from '../lib/session.js';
 import { t } from '../lib/i18n.js';
+import { getTripTheme, TRIP_THEMES } from '../lib/tripTheme.js';
 
 const answerLabels = { yes: t('trip.answers.yes'), maybe: t('trip.answers.maybe'), no: t('trip.answers.no') };
 const interestLabels = { yes: t('trip.interest.yes'), maybe: t('trip.interest.maybe'), no: t('trip.interest.no') };
@@ -177,6 +178,28 @@ export default function TripView() {
     get(`/api/trips/${id}`).then(setTrip).catch((err) => setError(err.message));
   }, [id]);
 
+  useEffect(() => {
+    if (trip?.status !== 'confirmed' || busy) return undefined;
+    let active = true;
+    const refresh = async () => {
+      if (document.hidden) return;
+      try {
+        const result = await get(`/api/trips/${id}`);
+        if (active) setTrip(result);
+      } catch (err) {
+        if (active) setError(err.message);
+      }
+    };
+    const onVisibilityChange = () => { void refresh(); };
+    const timer = window.setInterval(refresh, 20_000);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, [id, trip?.status, busy]);
+
   const run = async (action, after) => {
     setBusy(true);
     setError('');
@@ -205,10 +228,17 @@ export default function TripView() {
   const isAdmin = trip.my_role === 'admin';
   const isProposal = trip.status === 'proposal';
   const base = `/api/trips/${trip.id}`;
+  const theme = getTripTheme(trip);
+
+  const updateTheme = (themeColor) => run(async () => {
+    if (isProposal) return patch(base, { theme_color: themeColor });
+    await patch(`/api/groups/${trip.group.id}`, { theme_color: themeColor });
+    return get(base);
+  });
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-1">
+      <div className="flex flex-col gap-1 border-l-4 pl-3" style={{ borderColor: theme.base }}>
         <Link to="/" className="text-sm text-accent">‹ {t('trips.title')}</Link>
         <div className="flex items-start justify-between gap-2">
           <h1 className="m-0 text-2xl font-bold text-brand">{trip.name}</h1>
@@ -225,6 +255,35 @@ export default function TripView() {
 
       <ErrorText message={error} />
 
+      {trip.can_update_theme && (
+        <Section title={t('trip.theme')}>
+          <div className="flex flex-wrap gap-1" role="group" aria-label={t('trip.theme')}>
+            {TRIP_THEMES.map((option) => (
+              <button
+                key={option.id}
+                type="button"
+                title={t(`trip.themeNames.${option.id}`)}
+                aria-label={t(`trip.themeNames.${option.id}`)}
+                aria-pressed={theme.id === option.id}
+                disabled={busy}
+                className="flex h-11 w-11 items-center justify-center"
+                onClick={() => updateTheme(option.id)}
+              >
+                <span
+                  className="h-7 w-7 rounded-full"
+                  style={{
+                    background: option.base,
+                    outline: theme.id === option.id ? `2px solid ${option.base}` : undefined,
+                    outlineOffset: theme.id === option.id ? '2px' : undefined,
+                    boxShadow: theme.id === option.id ? `0 0 0 3px rgba(255,255,255,0.9), 0 0 0 5px ${option.base}` : undefined,
+                  }}
+                />
+              </button>
+            ))}
+          </div>
+        </Section>
+      )}
+
       {!isProposal && (
         <div className="card flex flex-col gap-3 p-4">
           <h2 className="m-0 text-lg font-semibold">{t('trip.confirmedTitle')}</h2>
@@ -237,7 +296,7 @@ export default function TripView() {
         </div>
       )}
 
-      {isProposal && (
+      {isProposal && !trip.is_creator && (
         <Section title={t('trip.interestTitle')}>
           <AnswerButtons
             label={t('trip.interestTitle')}
@@ -324,20 +383,6 @@ export default function TripView() {
             </li>
           ))}
         </ul>
-        {isProposal && (
-          <button
-            type="button"
-            className="self-start text-sm text-secondary underline"
-            disabled={busy}
-            onClick={() => {
-              if (window.confirm(t('trip.leaveConfirm'))) {
-                run(() => del(`${base}/participants/${myId}`), () => navigate('/', { replace: true }));
-              }
-            }}
-          >
-            {t('trip.leave')}
-          </button>
-        )}
       </Section>
 
       {isAdmin && isProposal && (

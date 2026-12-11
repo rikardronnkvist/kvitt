@@ -7,10 +7,14 @@
     "cancel": "Avbryt",
     "remove": "Ta bort",
     "back": "Tillbaka",
+    "menu": "Meny",
+    "openMenu": "Öppna meny",
+    "closeMenu": "Stäng meny",
     "logout": "Logga ut"
   },
   "auth": {
     "sessionExpired": "Du har loggats ut. Logga in igen.",
+    "loginTitle": "Logga in på Tripp",
     "login": "Logga in med passkey",
     "loginLegacy": "Logga in med passkey från tidigare adress",
     "devbox": "Devbox",
@@ -28,6 +32,11 @@
     "newHere": "Ny här?",
     "alreadyHaveAccount": "Har du redan ett Kvitt-konto?"
   },
+  "account": {
+    "editProfile": "Redigera profil",
+    "myPasskeys": "Mina Passkeys",
+    "myApplications": "Mina appar"
+  },
   "trips": {
     "title": "Resor",
     "empty": "Inga resor än. Lägg upp ett reseförslag och bjud in gänget.",
@@ -36,6 +45,7 @@
     "confirmed": "Bekräftade resor",
     "participants": "{count} anmälda",
     "unanswered": "{count} datum att svara på",
+    "dateLabel": "Datum",
     "datesOpen": "Datum ej bestämda",
     "statusProposal": "Förslag",
     "statusConfirmed": "Bekräftad"
@@ -57,6 +67,19 @@
     "create": "Skapa reseförslag"
   },
   "trip": {
+    "theme": "Färgtema",
+    "themeNames": {
+      "fjord-teal": "Fjord Teal",
+      "slate-blue": "Slate Blue",
+      "moss-green": "Moss Green",
+      "clay-rust": "Clay Rust",
+      "dusty-rose": "Dusty Rose",
+      "aubergine": "Aubergine",
+      "mustard-gold": "Mustard Gold",
+      "storm-gray": "Storm Gray",
+      "petrol-blue": "Petrol Blue",
+      "terracotta": "Terracotta"
+    },
     "interestTitle": "Är du intresserad?",
     "interest": { "yes": "Intresserad", "maybe": "Kanske", "no": "Inte intresserad" },
     "datesTitle": "När åker vi?",
@@ -71,8 +94,6 @@
     "makeAdmin": "Gör till admin",
     "makeMember": "Ta bort admin",
     "removeParticipant": "Ta bort från resan",
-    "leave": "Lämna reseförslaget",
-    "leaveConfirm": "Vill du lämna reseförslaget?",
     "inviteTitle": "Bjud in",
     "inviteHint": "Alla med länken kan anmäla sig med sitt Kvitt-konto, eller skapa ett.",
     "createInvite": "Skapa inbjudningslänk",
@@ -99,7 +120,7 @@
     "title": "Inbjudan till resa",
     "invitedBy": "{name} har bjudit in dig",
     "participants": "{count} anmälda hittills",
-    "accept": "Anmäl intresse",
+    "chooseFirst": "Välj ditt svar innan du loggar in eller skapar konto.",
     "invalid": "Inbjudningslänken har gått ut eller är ogiltig.",
     "loginFirst": "Logga in för att anmäla dig."
   }

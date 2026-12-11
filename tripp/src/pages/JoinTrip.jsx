@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { CalendarDays, MapPin, UserPlus } from 'lucide-react';
 import Logo from '../components/Logo.jsx';
 import { get, post } from '../api/client.js';
 import { getPasskeyErrorMessage, registerWithPasskey } from '../auth/passkey.js';
 import ErrorText from '../components/ErrorText.jsx';
+import AnswerButtons from '../components/AnswerButtons.jsx';
 import PasskeyLogin from '../components/PasskeyLogin.jsx';
 import DevboxLogin from '../components/DevboxLogin.jsx';
 import { formatDate, formatRange } from '../lib/format.js';
@@ -20,6 +21,8 @@ export default function JoinTrip() {
   const [busy, setBusy] = useState(false);
   const [name, setName] = useState('');
   const [loggedIn, setLoggedIn] = useState(Boolean(getToken()));
+  const [interest, setInterest] = useState(null);
+  const interestRef = useRef(null);
 
   useEffect(() => {
     get(`/api/trip-invites/${encodeURIComponent(token)}`)
@@ -27,11 +30,15 @@ export default function JoinTrip() {
       .catch(() => setInvalid(true));
   }, [token]);
 
-  const accept = async () => {
+  const accept = async (answer) => {
+    if (!answer) {
+      setError(t('join.chooseFirst'));
+      return;
+    }
     setBusy(true);
     setError('');
     try {
-      const result = await post(`/api/trip-invites/${encodeURIComponent(token)}/accept`);
+      const result = await post(`/api/trip-invites/${encodeURIComponent(token)}/accept`, { interest: answer });
       navigate(`/trips/${result.trip_id}`, { replace: true });
     } catch (err) {
       setError(err.message);
@@ -41,13 +48,17 @@ export default function JoinTrip() {
 
   const register = async (event) => {
     event.preventDefault();
+    if (!interestRef.current) {
+      setError(t('join.chooseFirst'));
+      return;
+    }
     setBusy(true);
     setError('');
     try {
       const data = await registerWithPasskey(name.trim(), token);
       setToken(data.token);
       setLoggedIn(true);
-      await accept();
+      await accept(interestRef.current);
     } catch (err) {
       setError(getPasskeyErrorMessage(err, 'register'));
       setBusy(false);
@@ -87,14 +98,29 @@ export default function JoinTrip() {
 
           <ErrorText message={error} />
 
-          {loggedIn ? (
-            <button type="button" className="btn-primary" disabled={busy} onClick={accept}>{t('join.accept')}</button>
-          ) : (
+          <div className="flex flex-col gap-2">
+            <p className="m-0 text-sm font-semibold">{t('trip.interestTitle')}</p>
+            <AnswerButtons
+              label={t('trip.interestTitle')}
+              labels={{ yes: t('trip.interest.yes'), maybe: t('trip.interest.maybe'), no: t('trip.interest.no') }}
+              value={interest}
+              allowClear={false}
+              disabled={busy}
+              onChange={(answer) => {
+                interestRef.current = answer;
+                setInterest(answer);
+                if (loggedIn) void accept(answer);
+              }}
+            />
+            {!loggedIn && !interest && <p className="m-0 text-sm text-secondary">{t('join.chooseFirst')}</p>}
+          </div>
+
+          {!loggedIn && (
             <>
               <div className="card flex flex-col gap-3 p-5">
                 <p className="m-0 text-sm font-semibold">{t('auth.alreadyHaveAccount')}</p>
-                <PasskeyLogin onLoggedIn={() => { setLoggedIn(true); accept(); }} />
-                <DevboxLogin onLoggedIn={() => { setLoggedIn(true); accept(); }} />
+                <PasskeyLogin disabled={busy || !interest} onLoggedIn={() => { setLoggedIn(true); void accept(interestRef.current); }} />
+                <DevboxLogin disabled={busy || !interest} onLoggedIn={() => { setLoggedIn(true); void accept(interestRef.current); }} />
               </div>
               <form onSubmit={register} className="card flex flex-col gap-3 p-5">
                 <p className="m-0 text-sm font-semibold">{t('auth.newHere')}</p>
@@ -102,7 +128,7 @@ export default function JoinTrip() {
                   {t('auth.yourName')}
                   <input id="register-name" className="field" required maxLength={100} autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} />
                 </label>
-                <button type="submit" className="btn-secondary flex items-center justify-center gap-2" disabled={busy || !name.trim()}>
+                <button type="submit" className="btn-secondary flex items-center justify-center gap-2" disabled={busy || !interest || !name.trim()}>
                   <UserPlus size={16} aria-hidden="true" />{t('auth.createAccount')}
                 </button>
               </form>

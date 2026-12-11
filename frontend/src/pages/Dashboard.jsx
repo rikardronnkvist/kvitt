@@ -30,7 +30,7 @@ export default function Dashboard() {
 
   const createGroupsSnapshot = useCallback((groupList) => (
     groupList
-      .map((group) => `${group.id}:${group.last_activity_at ?? ''}:${group.current_user_balance ?? 0}:${group.archived_at ?? ''}`)
+      .map((group) => `${group.id}:${group.last_activity_at ?? ''}:${group.current_user_balance ?? 0}:${group.archived_at ?? ''}:${group.theme_color ?? ''}`)
       .join('|')
   ), []);
 

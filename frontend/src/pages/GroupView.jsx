@@ -1040,7 +1040,10 @@ export default function GroupView() {
   const checkAndRefresh = useCallback(async () => {
     if (document.hidden) return;
     try {
-      const { last_activity_at } = await get(`/api/groups/${encodeURIComponent(slug)}/activity`);
+      const { last_activity_at, theme_color } = await get(`/api/groups/${encodeURIComponent(slug)}/activity`);
+      setGroup((previous) => (
+        previous && previous.theme_color !== theme_color ? { ...previous, theme_color } : previous
+      ));
       const hasNewActivity = lastActivityRef.current !== null && last_activity_at !== lastActivityRef.current;
       if (hasNewActivity) await loadData({ silent: true });
     } catch {
@@ -1061,10 +1064,10 @@ export default function GroupView() {
   }, [checkAndRefresh]);
 
   useEffect(() => {
-    if (!group) return;
-    setGroupNameDraft(group.name || '');
+    if (group?.name == null) return;
+    setGroupNameDraft(group.name);
     setMileageRateDraft(String(resolveMileageRate(group.mileage_rate)));
-  }, [group]);
+  }, [group?.name, group?.mileage_rate]);
 
   useEffect(() => {
     if (!group?.name) return undefined;

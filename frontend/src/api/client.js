@@ -1,6 +1,7 @@
 import { t } from '../lib/i18n.js';
 import { registerErrorDetails } from '../lib/errorDetails.js';
 import { buildSafeApiUrl } from './safeUrl.js';
+import { getAccountDestination } from '../lib/postLoginNavigation.js';
 
 const getToken = () => localStorage.getItem('token');
 
@@ -13,7 +14,8 @@ function buildSafeUrl(url) {
 function redirectToLogin() {
   localStorage.removeItem('token');
   if (window.location.pathname !== '/login') {
-    window.location.href = '/login';
+    const account = window.location.pathname === '/' ? getAccountDestination(window.location.search) : null;
+    window.location.href = account ? `/login?account=${account}` : '/login';
   }
 }
 

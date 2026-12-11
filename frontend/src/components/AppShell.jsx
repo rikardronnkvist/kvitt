@@ -25,6 +25,7 @@ import ErrorMessage from './ErrorMessage.jsx';
 import { useAppSettings } from '../hooks/useAppSettings.js';
 import { useThemePreference } from '../hooks/useThemePreference.js';
 import { usePullToRefresh } from '../hooks/usePullToRefresh.js';
+import { getAccountDestination } from '../lib/postLoginNavigation.js';
 
 function getSecureRandomIndex(length) {
   if (!Number.isInteger(length) || length <= 0) {
@@ -663,7 +664,7 @@ function PasskeyMigrationModal({ open, saving, error, onCreate, onLogout }) {
 export default function AppShell() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { settings: appSettings } = useAppSettings();
+  const { settings: appSettings, loading: settingsLoading } = useAppSettings();
   const { themePreference, setThemePreference } = useThemePreference();
   const { pullDistance, refreshing, threshold } = usePullToRefresh();
   const [dropdownOpen, setDropdownOpen] = useState(false);
@@ -697,6 +698,7 @@ export default function AppShell() {
   // Browsers without WebAuthn cannot create a passkey, so the forced migration must not lock them out.
   const [passkeyBrowserSupported] = useState(() => browserSupportsWebAuthn());
   const [user, setUser] = useState(() => parseUser());
+  const [profileLoadState, setProfileLoadState] = useState('loading');
   const dropdownRef = useRef(null);
   const [notifState, setNotifState] = useState('loading'); // loading | unsupported | default | subscribed | denied | dismissed
 
@@ -705,7 +707,8 @@ export default function AppShell() {
     get('/api/auth/me').then(({ user: profile }) => {
       setUser((prev) => ({ ...prev, ...profile }));
       setThemePreference(profile?.theme_preference || 'system');
-    }).catch(() => {});
+      setProfileLoadState('loaded');
+    }).catch(() => setProfileLoadState('error'));
   }, [setThemePreference]);
 
   useEffect(() => {
@@ -869,6 +872,21 @@ export default function AppShell() {
       setPasskeysLoading(false);
     }
   };
+
+  useEffect(() => {
+    if (location.pathname !== '/') return;
+    const account = getAccountDestination(location.search);
+    if (!account || profileLoadState !== 'loaded' || (account === 'profile' && settingsLoading)) return;
+    const params = new URLSearchParams(location.search);
+    params.delete('account');
+    if (account === 'apps') {
+      navigate('/my-apps', { replace: true });
+      return;
+    }
+    navigate({ pathname: location.pathname, search: params.toString() }, { replace: true });
+    if (account === 'profile') openEditProfile();
+    else void openPasskeys();
+  }, [location.pathname, location.search, profileLoadState, settingsLoading]);
 
   const handleAddPasskey = async () => {
     setPasskeysError('');
@@ -1041,6 +1059,9 @@ export default function AppShell() {
       <div className="mx-auto max-w-[1280px] px-4 pb-24 pt-6 sm:px-6 lg:pb-10">
         <div className="min-w-0 flex-1">
           <div className="mx-auto max-w-[960px]">
+            {location.pathname === '/' && getAccountDestination(location.search) && profileLoadState === 'error' && (
+              <ErrorMessage message={t('shell.accountLoadFailed')} />
+            )}
             <NotificationsBanner
               notifState={notifState}
               onEnableNotifications={handleEnableNotifications}

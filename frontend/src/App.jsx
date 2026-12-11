@@ -1,4 +1,4 @@
-import { Navigate, Outlet, Route, Routes } from 'react-router-dom';
+import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
 import Login from './pages/Login.jsx';
 import Recover from './pages/Recover.jsx';
 import QrLoginPage from './pages/QrLoginPage.jsx';
@@ -13,11 +13,14 @@ import ApiTokens from './pages/ApiTokens.jsx';
 import OAuthAuthorize from './pages/OAuthAuthorize.jsx';
 import AppShell from './components/AppShell.jsx';
 import { parseUser } from './lib/session.js';
+import { getAccountDestination } from './lib/postLoginNavigation.js';
 
 function ProtectedRoute() {
+  const location = useLocation();
   const token = localStorage.getItem('token');
   if (!token) {
-    return <Navigate to="/login" replace />;
+    const account = location.pathname === '/' ? getAccountDestination(location.search) : null;
+    return <Navigate to={account ? `/login?account=${account}` : '/login'} replace />;
   }
   return <Outlet />;
 }

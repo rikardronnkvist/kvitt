@@ -4,8 +4,8 @@ const STYLES = {
   no: { color: 'var(--no)', background: 'var(--no-soft)' },
 };
 
-// Three-way answer as toggle buttons; pressing the selected answer again clears it.
-export default function AnswerButtons({ value, labels, onChange, disabled, label }) {
+// By default, pressing the selected answer again clears it.
+export default function AnswerButtons({ value, labels, onChange, disabled, label, allowClear = true }) {
   return (
     <div role="group" aria-label={label} className="flex gap-2">
       {['yes', 'maybe', 'no'].map((answer) => {
@@ -16,7 +16,7 @@ export default function AnswerButtons({ value, labels, onChange, disabled, label
             type="button"
             aria-pressed={selected}
             disabled={disabled}
-            onClick={() => onChange(selected ? null : answer)}
+            onClick={() => onChange(selected && allowClear ? null : answer)}
             className="min-h-11 flex-1 rounded-lg border px-2 text-sm font-semibold"
             style={selected
               ? { ...STYLES[answer], borderColor: STYLES[answer].color }

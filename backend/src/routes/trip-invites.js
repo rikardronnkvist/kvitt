@@ -1,5 +1,6 @@
 import express from 'express';
 import rateLimit from 'express-rate-limit';
+import { z } from 'zod';
 import authMiddleware, { requireInteractiveSession } from '../middleware/auth.js';
 import { db } from '../db/database.js';
 import { logActivity, resolveRequestIp } from '../utils/activity-log.js';
@@ -15,12 +16,16 @@ const tripInviteRateLimit = rateLimit({
 });
 router.use(tripInviteRateLimit);
 
+const acceptInviteSchema = z.object({
+  interest: z.enum(['yes', 'maybe', 'no']).optional(),
+});
+
 function getValidTripInvite(token) {
   if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{16,64}$/u.test(token)) {
     return null;
   }
   return db.prepare(`
-    SELECT ti.trip_id, t.name, t.area, t.description, t.status, t.response_deadline,
+    SELECT ti.trip_id, t.name, t.area, t.description, t.status, t.response_deadline, t.created_by,
            u.full_name AS created_by_name
     FROM trip_invites ti
     JOIN trips t ON t.id = ti.trip_id
@@ -59,21 +64,41 @@ router.post('/:token/accept', authMiddleware, requireInteractiveSession, (req, r
     return res.status(410).json({ error: tripMessages.invalidInvite });
   }
 
-  const result = db.prepare(`
-    INSERT OR IGNORE INTO trip_participants (trip_id, user_id, role) VALUES (?, ?, 'member')
-  `).run(invite.trip_id, req.user.id);
-
-  if (result.changes > 0) {
-    logActivity({
-      eventType: 'trip.participant.joined',
-      action: 'add',
-      actorUserId: req.user.id,
-      targetUserId: req.user.id,
-      entityType: 'trip',
-      entityId: invite.trip_id,
-      ipAddress: resolveRequestIp(req),
-    });
+  const parsed = acceptInviteSchema.safeParse(req.body ?? {});
+  if (!parsed.success) {
+    return res.status(400).json({ error: tripMessages.invalidData, details: parsed.error.flatten() });
   }
+  const interest = parsed.data.interest;
+  const isCreator = invite.created_by !== null && Number(invite.created_by) === Number(req.user.id);
+  if (isCreator && interest !== undefined && interest !== 'yes') {
+    return res.status(403).json({ error: tripMessages.creatorMustBeInterested });
+  }
+
+  const result = db.transaction(() => {
+    const inserted = db.prepare(`
+      INSERT OR IGNORE INTO trip_participants (trip_id, user_id, role, interest) VALUES (?, ?, 'member', ?)
+    `).run(invite.trip_id, req.user.id, isCreator ? 'yes' : interest ?? null);
+
+    if (inserted.changes > 0) {
+      logActivity({
+        eventType: 'trip.participant.joined',
+        action: 'add',
+        actorUserId: req.user.id,
+        targetUserId: req.user.id,
+        entityType: 'trip',
+        entityId: invite.trip_id,
+        ipAddress: resolveRequestIp(req),
+      });
+    } else if (interest !== undefined) {
+      db.prepare('UPDATE trip_participants SET interest = ? WHERE trip_id = ? AND user_id = ?')
+        .run(interest, invite.trip_id, req.user.id);
+    }
+
+    if (interest !== undefined) {
+      db.prepare('UPDATE trips SET updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(invite.trip_id);
+    }
+    return inserted;
+  })();
 
   return res.json({ trip_id: invite.trip_id, already_participant: result.changes === 0 });
 });

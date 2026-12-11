@@ -635,6 +635,7 @@ function createTripSchema() {
       name TEXT NOT NULL,
       area TEXT,
       description TEXT,
+      theme_color TEXT,
       status TEXT NOT NULL DEFAULT 'proposal' CHECK (status IN ('proposal', 'confirmed')),
       group_id INTEGER UNIQUE REFERENCES groups(id) ON DELETE SET NULL,
       start_date TEXT,
@@ -686,6 +687,20 @@ function createTripSchema() {
     CREATE INDEX IF NOT EXISTS idx_trip_date_options_trip_id ON trip_date_options(trip_id);
     CREATE INDEX IF NOT EXISTS idx_trip_date_votes_user_id ON trip_date_votes(user_id);
     CREATE INDEX IF NOT EXISTS idx_trip_invites_trip_id ON trip_invites(trip_id);
+  `);
+  if (!tableHasColumn(db.prepare('PRAGMA table_info(trips)').all(), 'theme_color')) {
+    db.exec('ALTER TABLE trips ADD COLUMN theme_color TEXT');
+  }
+  db.exec(`
+    UPDATE trip_participants
+    SET interest = 'yes'
+    WHERE interest IS NOT 'yes'
+      AND EXISTS (
+        SELECT 1 FROM trips
+        WHERE trips.id = trip_participants.trip_id
+          AND trips.created_by = trip_participants.user_id
+          AND trips.status = 'proposal'
+      )
   `);
 }
 

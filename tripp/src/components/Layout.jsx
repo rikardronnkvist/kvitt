@@ -1,11 +1,58 @@
-import { Link, Outlet, useNavigate } from 'react-router-dom';
-import { LogOut } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Cable, Home, KeyRound, LogOut, Menu, Plus, UserCircle2 } from 'lucide-react';
 import Logo from './Logo.jsx';
+import ErrorText from './ErrorText.jsx';
+import { get } from '../api/client.js';
 import { clearToken } from '../lib/session.js';
 import { t } from '../lib/i18n.js';
 
 export default function Layout() {
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [kvittOrigin, setKvittOrigin] = useState('');
+  const [settingsError, setSettingsError] = useState('');
+  const menuRef = useRef(null);
+  const menuButtonRef = useRef(null);
+
+  useEffect(() => {
+    let active = true;
+    get('/api/settings')
+      .then((settings) => {
+        const origin = settings?.tripp?.kvitt_public_origin;
+        if (typeof origin !== 'string' || !origin) throw new Error(t('common.genericError'));
+        if (active) setKvittOrigin(origin);
+      })
+      .catch((error) => {
+        if (active) setSettingsError(error.message);
+      });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    setMenuOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    const closeOnOutsideClick = (event) => {
+      if (!menuRef.current?.contains(event.target)) setMenuOpen(false);
+    };
+    const closeOnEscape = (event) => {
+      if (event.key === 'Escape') {
+        setMenuOpen(false);
+        menuButtonRef.current?.focus();
+      }
+    };
+    document.addEventListener('pointerdown', closeOnOutsideClick);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', closeOnOutsideClick);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [menuOpen]);
+
   const logout = () => {
     clearToken();
     navigate('/login', { replace: true });
@@ -14,7 +61,7 @@ export default function Layout() {
   return (
     <div className="min-h-dvh">
       <header className="sticky top-0 z-10 border-b" style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}>
-        <div className="mx-auto flex min-h-16 max-w-xl items-center justify-between gap-2 px-4">
+        <div className="mx-auto flex min-h-16 max-w-[960px] items-center justify-between gap-2 px-4">
           <Link to="/" className="flex min-w-0 items-center gap-3 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-left shadow-[var(--shadow-soft)]">
             <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-lg">
               <Logo size={32} />
@@ -24,13 +71,50 @@ export default function Layout() {
               <p className="m-0 truncate text-xs text-secondary">{t('app.headerTagline')}</p>
             </div>
           </Link>
-          <button type="button" onClick={logout} className="flex min-h-11 items-center gap-1 px-2 text-sm text-secondary">
-            <LogOut size={16} aria-hidden="true" />
-            {t('common.logout')}
-          </button>
+          <div className="relative shrink-0" ref={menuRef}>
+            <button
+              ref={menuButtonRef}
+              type="button"
+              onClick={() => setMenuOpen(!menuOpen)}
+              aria-label={t(menuOpen ? 'common.closeMenu' : 'common.openMenu')}
+              aria-expanded={menuOpen}
+              aria-controls="app-menu"
+              className="flex h-11 w-11 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--surface)]"
+            >
+              <Menu size={20} aria-hidden="true" />
+            </button>
+            <nav id="app-menu" hidden={!menuOpen} aria-label={t('common.menu')} className="absolute right-0 top-full z-50 mt-1.5 w-56 rounded-lg border border-[var(--border)] bg-[var(--surface)] py-1 shadow-[var(--shadow-soft)]">
+              <Link to="/" onClick={() => setMenuOpen(false)} className="flex min-h-11 items-center gap-3 px-3 text-sm hover:bg-[var(--accent-soft)]">
+                <Home size={16} aria-hidden="true" />{t('trips.title')}
+              </Link>
+              <Link to="/trips/new" onClick={() => setMenuOpen(false)} className="flex min-h-11 items-center gap-3 px-3 text-sm hover:bg-[var(--accent-soft)]">
+                <Plus size={16} aria-hidden="true" />{t('trips.newProposal')}
+              </Link>
+              <div className="my-1 border-t border-[var(--border)]" />
+              {kvittOrigin ? (
+                <>
+                  <a href={`${kvittOrigin}/?account=profile`} className="flex min-h-11 items-center gap-3 px-3 text-sm hover:bg-[var(--accent-soft)]">
+                    <UserCircle2 size={16} aria-hidden="true" />{t('account.editProfile')}
+                  </a>
+                  <a href={`${kvittOrigin}/?account=passkeys`} className="flex min-h-11 items-center gap-3 px-3 text-sm hover:bg-[var(--accent-soft)]">
+                    <KeyRound size={16} aria-hidden="true" />{t('account.myPasskeys')}
+                  </a>
+                  <a href={`${kvittOrigin}/?account=apps`} className="flex min-h-11 items-center gap-3 px-3 text-sm hover:bg-[var(--accent-soft)]">
+                    <Cable size={16} aria-hidden="true" />{t('account.myApplications')}
+                  </a>
+                </>
+              ) : (
+                <div className="px-3 py-2 text-sm"><ErrorText message={settingsError} />{!settingsError && t('common.loading')}</div>
+              )}
+              <div className="my-1 border-t border-[var(--border)]" />
+              <button type="button" onClick={logout} className="flex min-h-11 w-full items-center gap-3 px-3 text-left text-sm text-[var(--no)] hover:bg-[var(--accent-soft)]">
+                <LogOut size={16} aria-hidden="true" />{t('common.logout')}
+              </button>
+            </nav>
+          </div>
         </div>
       </header>
-      <main className="mx-auto max-w-xl px-4 pb-16 pt-4">
+      <main className={`mx-auto px-4 pb-16 pt-4 ${pathname === '/' ? 'max-w-[960px]' : 'max-w-xl'}`}>
         <Outlet />
       </main>
     </div>

@@ -4,7 +4,7 @@ import { getDevboxUsers, loginWithDevbox } from '../lib/devbox.js';
 import { t } from '../lib/i18n.js';
 import ErrorText from './ErrorText.jsx';
 
-export default function DevboxLogin({ onLoggedIn }) {
+export default function DevboxLogin({ onLoggedIn, disabled = false }) {
   const [users, setUsers] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -42,7 +42,7 @@ export default function DevboxLogin({ onLoggedIn }) {
         <>
           <p className="m-0 text-xs font-semibold uppercase tracking-wide text-secondary">{t('auth.devbox')}</p>
           {users.length ? users.map((user) => (
-            <button key={user.id} type="button" className="btn-secondary flex w-full items-center justify-between gap-2 text-left" disabled={loading} onClick={() => login(user.id)}>
+            <button key={user.id} type="button" className="btn-secondary flex w-full items-center justify-between gap-2 text-left" disabled={loading || disabled} onClick={() => login(user.id)}>
               <span className="flex flex-col">
                 <span>{user.name}</span>
                 {user.subtitle && <span className="text-xs text-secondary">{user.subtitle}</span>}

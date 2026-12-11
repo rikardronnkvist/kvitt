@@ -127,8 +127,10 @@ Tripp is a separate PWA in [`tripp/`](tripp/) built as its own container (`kvitt
 Flow in the current MVP:
 
 1. Anyone logged in creates a **trip proposal** with optional date options and becomes its admin.
-2. The admin shares an invite link (`TRIPP_PUBLIC_ORIGIN/join/<token>`). Invitees log in with their Kvitt passkey, or create a Kvitt account directly from the invite, and then register interest and answer each date option (Passar / Kanske / Passar inte).
+2. The admin shares an invite link (`TRIPP_PUBLIC_ORIGIN/join/<token>`). Invitees select their interest, log in with their Kvitt passkey or create a Kvitt account, and then answer each date option (Passar / Kanske / Passar inte). The selected interest is saved when they join. The trip creator is always interested.
 3. An admin **confirms** the trip: picks the dates and who is going. This creates one Kvitt group with those participants, which is where expenses are shared. Deleting a proposal never touches Kvitt groups, and a confirmed trip cannot be deleted from Tripp.
+
+Trip admins can choose a proposal's color theme. On confirmation, the theme carries over to the Kvitt group; subsequent changes in either app use the group's shared theme. Group members can change it unless the group is archived. Open views refresh on return to the tab and periodically while visible.
 
 Trip tables are always created by the migrations, so enabling Tripp later needs no extra step. Only real (non-placeholder) users can take part. API tokens and OAuth clients need `trips:read` for `GET /api/trips…` and `trips:write` for changes; accepting an invite requires an interactive session.
 
@@ -149,6 +151,8 @@ Local Compose: `docker compose --profile tripp up --build` starts Tripp on `http
 All origins must be HTTPS, without paths, trailing slashes, query strings, fragments or credentials. HTTP is allowed only for `localhost`, including local Docker development. Invalid origins stop the backend at startup. CORS defaults to the configured passkey origins rather than allowing all origins when `PASSKEY_ORIGIN` is absent; deployments relying on other cross-origin clients must configure `CORS_ALLOWED_ORIGINS`.
 
 Tripp's nginx ([`tripp/nginx.conf`](tripp/nginx.conf)) proxies `/api/` and `/uploads/` to `backend:3000` with the same `Host`, `X-Real-IP`, `X-Forwarded-For` and `X-Forwarded-Proto` headers as [`frontend/nginx.conf`](frontend/nginx.conf), so the API is same-origin and needs no CORS. Configure `TRUST_PROXY` to cover the actual trusted proxy addresses in both frontend paths, including any TLS-terminating proxy; keep the backend private and do not trust arbitrary clients. Each PWA logs in separately and stores its Bearer token in its own origin's local storage; no shared cookies or SSO are used.
+
+Tripp's menu links to profile, passkey and app management in Kvitt using `FRONTEND_PUBLIC_ORIGIN` (or its documented fallback). If necessary, users sign in to Kvitt before the selected view opens.
 
 Tripp only offers passkeys whose RP ID is valid for its own host: the current `PASSKEY_RP_ID` and any legacy RP ID that is a parent domain of the Tripp host. When moving an existing installation to a shared parent-domain RP ID, users with older host-specific passkeys must first log in through Kvitt's original host and create a new passkey there, as described in [Changing the passkey domain](#changing-the-passkey-domain-rp-id). Until then they can only log in to Kvitt.
 

@@ -87,6 +87,7 @@ export const tripMessages = {
   dateOptionNotFound: 'Datumförslaget hittades inte.',
   participantNotFound: 'Deltagaren hittades inte.',
   lastAdmin: 'Resan måste ha minst en administratör.',
+  creatorMustBeInterested: 'Resans skapare måste vara intresserad.',
   confirmNeedsSelf: 'Du måste själv vara med på resan för att kunna bekräfta den.',
   confirmUnknownParticipant: 'Alla valda deltagare måste vara anmälda till resan.',
   confirmNeedsDates: 'Välj ett datumförslag eller ange start- och slutdatum.',

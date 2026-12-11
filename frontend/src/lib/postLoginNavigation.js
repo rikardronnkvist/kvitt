@@ -2,8 +2,21 @@ import { isValidInviteToken } from './inviteToken.js';
 
 export const PENDING_INVITE_TOKEN_KEY = 'pending_invite_token';
 export const OAUTH_REQUEST_HANDLE_KEY = 'oauth_request_handle';
+export const ACCOUNT_DESTINATION_KEY = 'account_destination';
 
 const OAUTH_REQUEST_HANDLE_PATTERN = /^[A-Za-z0-9_-]{43}$/u;
+const ACCOUNT_DESTINATIONS = new Set(['profile', 'passkeys', 'apps']);
+
+export function getAccountDestination(search) {
+  const params = new URLSearchParams(search);
+  const values = params.getAll('account');
+  return values.length === 1 && ACCOUNT_DESTINATIONS.has(values[0]) ? values[0] : null;
+}
+
+export function rememberAccountDestination(search) {
+  const destination = getAccountDestination(search);
+  if (destination) sessionStorage.setItem(ACCOUNT_DESTINATION_KEY, destination);
+}
 
 export function isValidOAuthRequestHandle(value) {
   return typeof value === 'string' && OAUTH_REQUEST_HANDLE_PATTERN.test(value);
@@ -61,6 +74,9 @@ export function navigateAfterLogin(
   options = {},
   search = globalThis.location?.search || '',
 ) {
-  const destination = consumePendingOAuthPath(search) ?? consumePendingInvitePath(search) ?? '/';
+  const account = getAccountDestination(search) || sessionStorage.getItem(ACCOUNT_DESTINATION_KEY);
+  sessionStorage.removeItem(ACCOUNT_DESTINATION_KEY);
+  const accountPath = ACCOUNT_DESTINATIONS.has(account) ? `/?account=${account}` : null;
+  const destination = consumePendingOAuthPath(search) ?? consumePendingInvitePath(search) ?? accountPath ?? '/';
   navigate(destination, options);
 }

@@ -172,6 +172,7 @@
     "saveGroup": "Skapa grupp",
     "cancelCreateGroup": "Avbryt",
     "profileTitle": "Redigera profil",
+    "accountLoadFailed": "Kunde inte ladda kontot. Ladda om sidan och försök igen.",
     "phone": "Telefonnummer",
     "initials": "Initialer",
     "saveProfile": "Spara profil",

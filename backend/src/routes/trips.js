@@ -25,6 +25,11 @@ router.use(authMiddleware);
 const TRIP_INVITE_TTL_DAYS = 30;
 const MAX_DATE_OPTIONS = 12;
 const MAX_TRIP_DAYS = 60;
+// Match the group palette order so a default trip color survives confirmation.
+const GROUP_THEME_IDS = [
+  'fjord-teal', 'slate-blue', 'moss-green', 'clay-rust', 'dusty-rose',
+  'aubergine', 'mustard-gold', 'storm-gray', 'petrol-blue', 'terracotta',
+];
 
 function isValidIsoDate(value) {
   if (!/^\d{4}-\d{2}-\d{2}$/u.test(value)) return false;
@@ -63,6 +68,7 @@ const updateTripSchema = z.object({
   area: optionalText(120),
   description: optionalText(1000),
   response_deadline: isoDate.optional().nullable(),
+  theme_color: z.string().trim().max(50).nullable().optional(),
 });
 
 const interestSchema = z.object({ interest: answerSchema.nullable() });
@@ -91,9 +97,10 @@ function parseTripId(value) {
 
 function getTrip(tripId) {
   return db.prepare(`
-    SELECT t.id, t.name, t.area, t.description, t.status, t.group_id, t.start_date, t.end_date,
+    SELECT t.id, t.name, t.area, t.description, t.theme_color, t.status, t.group_id, t.start_date, t.end_date,
            t.response_deadline, t.created_by, t.created_at, t.confirmed_at,
-           g.slug AS group_slug, g.name AS group_name
+           g.slug AS group_slug, g.name AS group_name, g.theme_color AS group_theme_color,
+           g.archived_at AS group_archived_at
     FROM trips t
     LEFT JOIN groups g ON g.id = t.group_id
     WHERE t.id = ?
@@ -195,12 +202,18 @@ function serializeTrip(trip, userId, role) {
 
   const invite = role === 'admin' && trip.status === 'proposal' ? getActiveInvite(trip.id) : null;
   const me = participants.find((participant) => Number(participant.user_id) === Number(userId));
+  const canUpdateTheme = trip.group_id
+    ? !trip.group_archived_at && Boolean(db.prepare('SELECT 1 FROM group_members WHERE group_id = ? AND user_id = ?').get(trip.group_id, userId))
+    : trip.status === 'proposal' && role === 'admin';
 
   return {
     id: trip.id,
     name: trip.name,
     area: trip.area,
     description: trip.description,
+    theme_color: trip.group_id ? trip.group_theme_color : trip.theme_color,
+    theme_reference_id: trip.group_id ?? trip.id,
+    can_update_theme: canUpdateTheme,
     status: trip.status,
     start_date: trip.start_date,
     end_date: trip.end_date,
@@ -208,6 +221,7 @@ function serializeTrip(trip, userId, role) {
     created_at: trip.created_at,
     confirmed_at: trip.confirmed_at,
     my_role: role,
+    is_creator: trip.created_by !== null && Number(trip.created_by) === Number(userId),
     my_interest: me?.interest ?? null,
     group: trip.group_id
       ? {
@@ -241,6 +255,8 @@ function insertDateOption(tripId, option, userId) {
 router.get('/', (req, res) => {
   const trips = db.prepare(`
     SELECT t.id, t.name, t.area, t.status, t.start_date, t.end_date, t.response_deadline,
+           CASE WHEN g.id IS NOT NULL THEN g.theme_color ELSE t.theme_color END AS theme_color,
+           COALESCE(g.id, t.id) AS theme_reference_id,
            t.created_at, tp.role AS my_role, tp.interest AS my_interest, g.slug AS group_slug,
            (SELECT COUNT(*) FROM trip_participants p WHERE p.trip_id = t.id) AS participant_count,
            (SELECT COUNT(*) FROM trip_date_options o WHERE o.trip_id = t.id) AS date_option_count,
@@ -310,7 +326,7 @@ router.patch('/:id', requireParticipant, requireTripAdmin, requireProposal, (req
 
   const fields = [];
   const values = [];
-  for (const key of ['name', 'area', 'description', 'response_deadline']) {
+  for (const key of ['name', 'area', 'description', 'response_deadline', 'theme_color']) {
     if (Object.hasOwn(req.body ?? {}, key)) {
       fields.push(`${key} = ?`);
       values.push(parsed.data[key] ?? null);
@@ -343,6 +359,9 @@ router.put('/:id/interest', requireParticipant, requireProposal, (req, res) => {
   const parsed = interestSchema.safeParse(req.body);
   if (!parsed.success) {
     return badRequest(res, parsed);
+  }
+  if (req.trip.created_by !== null && Number(req.trip.created_by) === Number(req.user.id) && parsed.data.interest !== 'yes') {
+    return res.status(403).json({ error: tripMessages.creatorMustBeInterested });
   }
   db.prepare('UPDATE trip_participants SET interest = ? WHERE trip_id = ? AND user_id = ?')
     .run(parsed.data.interest, req.trip.id, req.user.id);
@@ -467,13 +486,13 @@ router.delete('/:id/participants/:userId', requireParticipant, requireProposal, 
   return res.json(serializeTrip(getTrip(req.trip.id), req.user.id, req.tripRole));
 });
 
-function createGroupForTrip({ name, creatorId, memberIds, ipAddress }) {
+function createGroupForTrip({ name, themeColor, creatorId, memberIds, ipAddress }) {
   const slug = createUniqueSlug(
     slugifyGroupName(name),
     (candidate) => Boolean(db.prepare('SELECT 1 FROM groups WHERE slug = ?').get(candidate)),
   );
-  const result = db.prepare('INSERT INTO groups (name, slug, mileage_rate, created_by) VALUES (?, ?, ?, ?)')
-    .run(name, slug, DEFAULT_MILEAGE_RATE, creatorId);
+  const result = db.prepare('INSERT INTO groups (name, slug, theme_color, mileage_rate, created_by) VALUES (?, ?, ?, ?, ?)')
+    .run(name, slug, themeColor, DEFAULT_MILEAGE_RATE, creatorId);
   const groupId = Number(result.lastInsertRowid);
   logActivity({
     eventType: 'group.created',
@@ -483,7 +502,7 @@ function createGroupForTrip({ name, creatorId, memberIds, ipAddress }) {
     groupId,
     entityType: 'group',
     entityId: groupId,
-    metadata: { name, slug, theme_color: null, mileage_rate: DEFAULT_MILEAGE_RATE, source: 'tripp' },
+    metadata: { name, slug, theme_color: themeColor, mileage_rate: DEFAULT_MILEAGE_RATE, source: 'tripp' },
     ipAddress,
   });
 
@@ -547,12 +566,13 @@ router.post('/:id/confirm', requireParticipant, requireTripAdmin, (req, res) => 
   const ipAddress = resolveRequestIp(req);
   const tx = db.transaction(() => {
     // Re-check inside the transaction so two admins cannot create two groups.
-    const current = db.prepare('SELECT status FROM trips WHERE id = ?').get(req.trip.id);
+    const current = db.prepare('SELECT status, theme_color FROM trips WHERE id = ?').get(req.trip.id);
     if (current?.status !== 'proposal') {
       throw Object.assign(new Error(tripMessages.alreadyConfirmed), { status: 409 });
     }
     const groupId = createGroupForTrip({
       name: data.group_name ?? req.trip.name,
+      themeColor: current.theme_color || GROUP_THEME_IDS[req.trip.id % GROUP_THEME_IDS.length],
       creatorId: req.user.id,
       memberIds: participantIds,
       ipAddress,

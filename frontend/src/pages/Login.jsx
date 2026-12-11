@@ -14,7 +14,7 @@ import { applyThemePreference, getStoredThemePreference, getSystemTheme } from '
 import { extractInviteToken } from '../lib/inviteToken.js';
 import { extractQrLoginPath } from '../lib/qrCode.js';
 import { t } from '../lib/i18n.js';
-import { getInviteTokenFromSearch, navigateAfterLogin } from '../lib/postLoginNavigation.js';
+import { getInviteTokenFromSearch, navigateAfterLogin, rememberAccountDestination } from '../lib/postLoginNavigation.js';
 
 const registerInitialState = { full_name: '', phone: '' };
 
@@ -364,6 +364,10 @@ export default function Login() {
     handleLegacyPasskeyLogin,
   } = usePasskeyAuth({ navigate, setError });
   const isBusy = passkeyLoading || devboxLoading || devboxLoginLoading || checkingRegistrationToken;
+
+  useEffect(() => {
+    rememberAccountDestination(location.search);
+  }, [location.search]);
 
   useEffect(() => {
     if (location.pathname !== '/login') {

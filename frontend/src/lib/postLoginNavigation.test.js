@@ -9,9 +9,53 @@ import {
   PENDING_INVITE_TOKEN_KEY,
   OAUTH_REQUEST_HANDLE_KEY,
   rememberOAuthRequestHandle,
+  ACCOUNT_DESTINATION_KEY,
+  getAccountDestination,
+  rememberAccountDestination,
 } from './postLoginNavigation.js';
 
 const handle = 'abcdefghijklmnopqrstuvwxyzABCDEFGH012345678';
+
+test('preserves only known account destinations through login', () => {
+  withSessionStorage((values) => {
+    for (const account of ['profile', 'passkeys', 'apps']) {
+      rememberAccountDestination(`?account=${account}`);
+      let destination;
+      navigateAfterLogin((path) => { destination = path; }, {}, '');
+      assert.equal(destination, `/?account=${account}`);
+      assert.equal(values.has(ACCOUNT_DESTINATION_KEY), false);
+    }
+    for (const search of ['?account=unknown', '?account=profile&account=apps', '?account=https://evil.example']) {
+      assert.equal(getAccountDestination(search), null);
+      rememberAccountDestination(search);
+      let destination;
+      navigateAfterLogin((path) => { destination = path; }, {}, search);
+      assert.equal(destination, '/');
+    }
+    values.set(ACCOUNT_DESTINATION_KEY, 'https://evil.example');
+    let destination;
+    navigateAfterLogin((path) => { destination = path; }, {}, '');
+    assert.equal(destination, '/');
+    assert.equal(values.has(ACCOUNT_DESTINATION_KEY), false);
+  });
+});
+
+test('prefers invitations and OAuth requests over account links', () => {
+  withSessionStorage((values) => {
+    rememberAccountDestination('?account=apps');
+    let destination;
+    navigateAfterLogin((path) => { destination = path; }, {}, '?invite=svartgol-token');
+    assert.equal(destination, '/invite/svartgol-token');
+    assert.equal(values.has(ACCOUNT_DESTINATION_KEY), false);
+    rememberAccountDestination('?account=profile');
+    rememberOAuthRequestHandle(handle);
+    navigateAfterLogin((path) => { destination = path; }, {}, '');
+    assert.equal(destination, `/oauth/authorize?request=${handle}`);
+    assert.equal(values.has(ACCOUNT_DESTINATION_KEY), false);
+    navigateAfterLogin((path) => { destination = path; }, {}, '?account=passkeys');
+    assert.equal(destination, '/?account=passkeys');
+  });
+});
 
 test('returns to the invitation from the URL without session storage state', () => {
   withSessionStorage(() => {
