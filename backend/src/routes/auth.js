@@ -16,6 +16,13 @@ import {
 } from '../auth/token.js';
 import { resolveRequestIp, tryLogActivity } from '../utils/activity-log.js';
 import { cleanupUserAvatarFiles, getAvatarFilePath } from '../utils/avatar.js';
+import {
+  AVATAR_ICON_IDS,
+  getUsedAvatarIcons,
+  isValidAvatarIcon,
+  pickRandomAvatarIcon,
+  toAvatarIconUrl,
+} from '../utils/avatar-icons.js';
 import { isDevboxEnabled } from '../utils/devbox-mode.js';
 import { getPhoneAndSwishEnabled } from '../utils/settings.js';
 
@@ -34,6 +41,7 @@ const updateProfileSchema = z.object({
   theme_preference: z.enum(['system', 'light', 'dark']).optional(),
   avatar_data_url: z.string().trim().max(1_600_000).optional().or(z.literal('')),
   avatar_remove: z.boolean().optional(),
+  avatar_icon: z.enum(AVATAR_ICON_IDS).optional(),
 });
 
 const createApiTokenSchema = z.object({
@@ -214,6 +222,31 @@ router.post('/logout', (_req, res) => {
   return res.status(204).send();
 });
 
+function resolveProfileAvatarIcon({ userId, currentIcon, requestedIcon, avatarPath }) {
+  if (requestedIcon) {
+    return requestedIcon;
+  }
+  if (isValidAvatarIcon(currentIcon)) {
+    return currentIcon;
+  }
+  // Users without an uploaded avatar always get an icon.
+  if (!avatarPath) {
+    return pickRandomAvatarIcon(getUsedAvatarIcons(db, { excludeUserId: userId }));
+  }
+  return currentIcon || null;
+}
+
+router.get('/avatar-icons', requireAuth, requireInteractiveSession, (req, res) => {
+  const takenIcons = new Set(getUsedAvatarIcons(db, { excludeUserId: req.user.id }));
+  return res.json({
+    icons: AVATAR_ICON_IDS.map((iconId) => ({
+      id: iconId,
+      url: toAvatarIconUrl(iconId),
+      taken: takenIcons.has(iconId),
+    })),
+  });
+});
+
 router.put('/profile', requireAuth, requireInteractiveSession, async (req, res) => {
   const parsed = updateProfileSchema.safeParse(req.body);
   if (!parsed.success) {
@@ -227,9 +260,10 @@ router.put('/profile', requireAuth, requireInteractiveSession, async (req, res) 
     theme_preference: themePreference,
     avatar_data_url: avatarDataUrl,
     avatar_remove: avatarRemove,
+    avatar_icon: requestedAvatarIcon,
   } = parsed.data;
   const normalizedInitials = initials?.trim().length === 2 ? initials.trim().toUpperCase() : null;
-  const currentUser = db.prepare('SELECT id, is_admin, full_name, phone, initials, theme_preference, avatar_path, avatar_version FROM users WHERE id = ?').get(req.user.id);
+  const currentUser = db.prepare('SELECT id, is_admin, full_name, phone, initials, theme_preference, avatar_path, avatar_version, avatar_icon FROM users WHERE id = ?').get(req.user.id);
 
   if (!currentUser) {
     return res.status(404).json({ error: 'Användaren hittades inte.' });
@@ -256,9 +290,15 @@ router.put('/profile', requireAuth, requireInteractiveSession, async (req, res) 
     currentPhone: currentUser.phone,
   });
   const normalizedThemePreference = themePreference || currentUser.theme_preference || 'system';
+  const avatarIcon = resolveProfileAvatarIcon({
+    userId: req.user.id,
+    currentIcon: currentUser.avatar_icon,
+    requestedIcon: requestedAvatarIcon,
+    avatarPath,
+  });
 
-  db.prepare('UPDATE users SET full_name = ?, phone = ?, initials = ?, theme_preference = ?, avatar_path = ?, avatar_version = ? WHERE id = ?')
-    .run(full_name, normalizedPhone, normalizedInitials, normalizedThemePreference, avatarPath, avatarVersion, req.user.id);
+  db.prepare('UPDATE users SET full_name = ?, phone = ?, initials = ?, theme_preference = ?, avatar_path = ?, avatar_version = ?, avatar_icon = ? WHERE id = ?')
+    .run(full_name, normalizedPhone, normalizedInitials, normalizedThemePreference, avatarPath, avatarVersion, avatarIcon, req.user.id);
 
   if (avatarCleanupPath || avatarRemove) {
     cleanupUserAvatarFiles(req.user.id, avatarCleanupPath);
@@ -279,6 +319,7 @@ router.put('/profile', requireAuth, requireInteractiveSession, async (req, res) 
         theme_preference: currentUser.theme_preference || 'system',
         avatar_path: currentUser.avatar_path,
         avatar_version: Number(currentUser.avatar_version) || 0,
+        avatar_icon: currentUser.avatar_icon,
       },
       after: {
         full_name,
@@ -287,6 +328,7 @@ router.put('/profile', requireAuth, requireInteractiveSession, async (req, res) 
         theme_preference: normalizedThemePreference,
         avatar_path: avatarPath,
         avatar_version: avatarVersion,
+        avatar_icon: avatarIcon,
       },
     },
     ipAddress: resolveRequestIp(req),

@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { toAvatarIconUrl } from './avatar-icons.js';
 
 const AVATAR_BASE_URL = '/uploads/avatars';
 
@@ -31,13 +32,10 @@ function normalizeAvatarVersion(avatarVersion) {
   return Math.floor(version);
 }
 
-export function toAvatarUrl(avatarPath, avatarVersion = 0) {
-  if (typeof avatarPath !== 'string') {
-    return null;
-  }
-  const trimmed = avatarPath.trim();
+export function toAvatarUrl(avatarPath, avatarVersion = 0, avatarIcon = null) {
+  const trimmed = typeof avatarPath === 'string' ? avatarPath.trim() : '';
   if (!trimmed) {
-    return null;
+    return toAvatarIconUrl(avatarIcon);
   }
   const version = normalizeAvatarVersion(avatarVersion);
   return `${AVATAR_BASE_URL}/${encodeURIComponent(trimmed)}?v=${version}`;

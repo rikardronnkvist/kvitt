@@ -328,7 +328,7 @@ function isPasskeyMigrationPending(user) {
 
 router.get('/users', (_req, res) => {
   const users = db.prepare(`
-    SELECT u.id, u.is_admin, u.full_name, u.initials, u.avatar_path, u.avatar_version, u.created_at,
+    SELECT u.id, u.is_admin, u.full_name, u.initials, u.avatar_path, u.avatar_version, u.avatar_icon, u.created_at,
            COUNT(DISTINCT gm.group_id) AS group_count,
            COUNT(DISTINCT p.id) AS passkey_count,
            COUNT(DISTINCT CASE WHEN p.rp_id = ? THEN p.id END) AS current_rp_passkey_count
@@ -348,7 +348,7 @@ router.get('/users', (_req, res) => {
     group_count: Number(user.group_count),
     passkey_count: Number(user.passkey_count),
     passkey_migration_pending: isPasskeyMigrationPending(user),
-    avatar_url: toAvatarUrl(user.avatar_path, user.avatar_version),
+    avatar_url: toAvatarUrl(user.avatar_path, user.avatar_version, user.avatar_icon),
   })));
 });
 
@@ -473,7 +473,7 @@ router.put('/users/:id', (req, res) => {
   });
 
   const updated = db.prepare(`
-    SELECT u.id, u.is_admin, u.full_name, u.initials, u.avatar_path, u.avatar_version, u.created_at,
+    SELECT u.id, u.is_admin, u.full_name, u.initials, u.avatar_path, u.avatar_version, u.avatar_icon, u.created_at,
            COUNT(DISTINCT gm.group_id) AS group_count,
            COUNT(DISTINCT p.id) AS passkey_count,
            COUNT(DISTINCT CASE WHEN p.rp_id = ? THEN p.id END) AS current_rp_passkey_count
@@ -493,7 +493,7 @@ router.put('/users/:id', (req, res) => {
     group_count: Number(updated.group_count),
     passkey_count: Number(updated.passkey_count),
     passkey_migration_pending: isPasskeyMigrationPending(updated),
-    avatar_url: toAvatarUrl(updated.avatar_path, updated.avatar_version),
+    avatar_url: toAvatarUrl(updated.avatar_path, updated.avatar_version, updated.avatar_icon),
   });
 });
 

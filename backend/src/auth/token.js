@@ -116,7 +116,7 @@ export function signToken(user, { currentPasskeyId = null } = {}) {
 
 export function getAuthUserById(userId) {
   const user = db.prepare(`
-    SELECT id, is_admin, full_name, phone, initials, theme_preference, user_handle, avatar_path, avatar_version
+    SELECT id, is_admin, full_name, phone, initials, theme_preference, user_handle, avatar_path, avatar_version, avatar_icon
     FROM users
     WHERE id = ? AND is_placeholder = 0
   `).get(userId);
@@ -128,11 +128,14 @@ export function getAuthUserById(userId) {
   const {
     avatar_path: avatarPath,
     avatar_version: avatarVersion,
+    avatar_icon: avatarIcon,
     ...rest
   } = user;
 
   return {
     ...rest,
-    avatar_url: toAvatarUrl(avatarPath, avatarVersion),
+    avatar_url: toAvatarUrl(avatarPath, avatarVersion, avatarIcon),
+    avatar_icon: avatarIcon || null,
+    has_custom_avatar: Boolean(avatarPath?.trim()),
   };
 }

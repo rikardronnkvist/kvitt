@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { Bell, BellOff, Cable, FolderPlus, Home, Info, KeyRound, LogOut, Menu, RefreshCw, ScanLine, Settings, UserCircle2, X } from 'lucide-react';
+import { Bell, BellOff, Cable, Check, Dices, FolderPlus, Home, Info, KeyRound, LogOut, Menu, RefreshCw, ScanLine, Settings, UserCircle2, X } from 'lucide-react';
 import { parseUser } from '../lib/session.js';
 import { get, post, put } from '../api/client.js';
 import { GROUP_THEMES } from '../lib/groupTheme.js';
@@ -21,6 +21,7 @@ import { isPushSupported, isIosNonStandalone, subscribeToPush, unsubscribeFromPu
 import { t } from '../lib/i18n.js';
 import AvatarCropperModal from './AvatarCropperModal.jsx';
 import UserAvatar from './UserAvatar.jsx';
+import { AVATAR_ICON_IDS, pickRandomFreeIcon, toAvatarIconUrl } from '../lib/avatarIcons.js';
 import ErrorMessage from './ErrorMessage.jsx';
 import { useAppSettings } from '../hooks/useAppSettings.js';
 import { useThemePreference } from '../hooks/useThemePreference.js';
@@ -321,6 +322,40 @@ function CreateGroupModal({
   );
 }
 
+function AvatarIconPicker({ selectedIcon, takenIcons, onSelect }) {
+  const taken = new Set(takenIcons);
+  return (
+    <div className="space-y-2">
+      <div className="grid grid-cols-5 gap-2">
+        {AVATAR_ICON_IDS.map((iconId) => {
+          const isSelected = iconId === selectedIcon;
+          const isTaken = taken.has(iconId);
+          const name = t(`shell.avatarIconNames.${iconId}`);
+          const label = isTaken ? `${name} – ${t('shell.avatarIconTaken')}` : name;
+          return (
+            <button
+              key={iconId}
+              type="button"
+              title={label}
+              aria-label={label}
+              aria-pressed={isSelected}
+              onClick={() => onSelect(iconId)}
+              className={`relative grid aspect-square place-items-center rounded-full transition ${isSelected ? 'ring-2 ring-[var(--accent)] ring-offset-2 ring-offset-[var(--app-surface)]' : ''} ${isTaken && !isSelected ? 'opacity-35 hover:opacity-70' : 'hover:scale-105'}`}
+            >
+              <img src={toAvatarIconUrl(iconId)} alt="" className="h-full w-full" loading="lazy" />
+              {isSelected ? (
+                <span className="absolute -right-0.5 -top-0.5 grid h-4 w-4 place-items-center rounded-full bg-[var(--accent)] text-white">
+                  <Check size={11} aria-label={t('shell.avatarIconSelected')} />
+                </span>
+              ) : null}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 function EditProfileModal({
   editingProfile,
   profileForm,
@@ -334,6 +369,11 @@ function EditProfileModal({
   setProfileThemePreference,
   onSelectAvatarFile,
   onRemoveAvatar,
+  avatarIconPickerOpen,
+  avatarTakenIcons,
+  onToggleAvatarIconPicker,
+  onSelectAvatarIcon,
+  onRandomAvatarIcon,
   onSubmit,
 }) {
   if (!editingProfile) {
@@ -398,7 +438,7 @@ function EditProfileModal({
             <div className="space-y-2">
               <p className="field-label m-0">{t('shell.avatarLabel')}</p>
               <p className="m-0 text-xs text-[var(--text-secondary)]">{t('shell.avatarHint')}</p>
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-3">
                 <UserAvatar
                   user={{
                     full_name: profileForm.full_name,
@@ -409,8 +449,15 @@ function EditProfileModal({
                   imageClassName="h-full w-full object-cover"
                   initialsClassName="text-sm font-semibold text-[var(--text-primary)]"
                 />
+                <button type="button" className="btn-secondary" onClick={onToggleAvatarIconPicker} aria-expanded={avatarIconPickerOpen}>
+                  {avatarIconPickerOpen ? t('shell.avatarIconHide') : t('shell.avatarIconChoose')}
+                </button>
+                <button type="button" className="btn-secondary inline-flex items-center gap-1.5" onClick={onRandomAvatarIcon}>
+                  <Dices size={16} aria-hidden="true" />
+                  {t('shell.avatarIconRandom')}
+                </button>
                 <label className="btn-secondary cursor-pointer">
-                  {profileForm.avatar_preview_url ? t('shell.avatarReplace') : t('shell.avatarUpload')}
+                  {profileForm.has_custom_avatar ? t('shell.avatarReplace') : t('shell.avatarUpload')}
                   <input
                     type="file"
                     accept="image/*"
@@ -418,12 +465,19 @@ function EditProfileModal({
                     onChange={onSelectAvatarFile}
                   />
                 </label>
-                {profileForm.avatar_preview_url ? (
+                {profileForm.has_custom_avatar ? (
                   <button type="button" className="btn-secondary" onClick={onRemoveAvatar}>
                     {t('shell.avatarRemove')}
                   </button>
                 ) : null}
               </div>
+              {avatarIconPickerOpen ? (
+                <AvatarIconPicker
+                  selectedIcon={profileForm.has_custom_avatar ? '' : profileForm.avatar_icon}
+                  takenIcons={avatarTakenIcons}
+                  onSelect={onSelectAvatarIcon}
+                />
+              ) : null}
             </div>
             <ErrorMessage message={profileError} className="m-0" />
           </div>
@@ -683,7 +737,11 @@ export default function AppShell() {
     avatar_data_url: '',
     avatar_preview_url: '',
     avatar_remove: false,
+    avatar_icon: '',
+    has_custom_avatar: false,
   });
+  const [avatarIconPickerOpen, setAvatarIconPickerOpen] = useState(false);
+  const [avatarTakenIcons, setAvatarTakenIcons] = useState([]);
   const [profileError, setProfileError] = useState('');
   const [profileSaving, setProfileSaving] = useState(false);
   const [profileThemePreference, setProfileThemePreference] = useState('system');
@@ -773,7 +831,11 @@ export default function AppShell() {
       avatar_data_url: '',
       avatar_preview_url: user?.avatar_url || '',
       avatar_remove: false,
+      avatar_icon: user?.avatar_icon || '',
+      has_custom_avatar: Boolean(user?.has_custom_avatar),
     });
+    setAvatarIconPickerOpen(false);
+    loadAvatarTakenIcons();
     setProfileThemePreference(user?.theme_preference || themePreference || 'system');
     setProfileError('');
     setDropdownOpen(false);
@@ -812,7 +874,9 @@ export default function AppShell() {
       avatar_data_url: avatarDataUrl,
       avatar_preview_url: avatarDataUrl,
       avatar_remove: false,
+      has_custom_avatar: true,
     }));
+    setAvatarIconPickerOpen(false);
     setAvatarCropOpen(false);
     setAvatarCropSource('');
   };
@@ -824,10 +888,36 @@ export default function AppShell() {
     setProfileForm((formState) => ({
       ...formState,
       avatar_data_url: '',
-      avatar_preview_url: '',
-      avatar_remove: true,
+      avatar_preview_url: toAvatarIconUrl(formState.avatar_icon),
+      avatar_remove: user?.has_custom_avatar === true,
+      has_custom_avatar: false,
     }));
     setProfileError('');
+  };
+
+  const loadAvatarTakenIcons = async () => {
+    try {
+      const data = await get('/api/auth/avatar-icons');
+      setAvatarTakenIcons((data?.icons || []).filter((icon) => icon.taken).map((icon) => icon.id));
+    } catch {
+      setAvatarTakenIcons([]);
+    }
+  };
+
+  const handleSelectAvatarIcon = (iconId) => {
+    setProfileForm((formState) => ({
+      ...formState,
+      avatar_icon: iconId,
+      avatar_data_url: '',
+      avatar_preview_url: toAvatarIconUrl(iconId),
+      avatar_remove: user?.has_custom_avatar === true,
+      has_custom_avatar: false,
+    }));
+    setProfileError('');
+  };
+
+  const handleRandomAvatarIcon = () => {
+    handleSelectAvatarIcon(pickRandomFreeIcon(avatarTakenIcons, profileForm.has_custom_avatar ? '' : profileForm.avatar_icon));
   };
 
   const handleCloseAvatarCrop = () => {
@@ -952,6 +1042,9 @@ export default function AppShell() {
       }
       if (profileForm.avatar_remove) {
         body.avatar_remove = true;
+      }
+      if (profileForm.avatar_icon && profileForm.avatar_icon !== user?.avatar_icon) {
+        body.avatar_icon = profileForm.avatar_icon;
       }
       const data = await put('/api/auth/profile', body);
       localStorage.setItem('token', data.token);
@@ -1099,6 +1192,11 @@ export default function AppShell() {
         setProfileThemePreference={setProfileThemePreference}
         onSelectAvatarFile={handleSelectAvatarFile}
         onRemoveAvatar={handleRemoveAvatar}
+        avatarIconPickerOpen={avatarIconPickerOpen}
+        avatarTakenIcons={avatarTakenIcons}
+        onToggleAvatarIconPicker={() => setAvatarIconPickerOpen((open) => !open)}
+        onSelectAvatarIcon={handleSelectAvatarIcon}
+        onRandomAvatarIcon={handleRandomAvatarIcon}
         onSubmit={handleSaveProfile}
       />
 

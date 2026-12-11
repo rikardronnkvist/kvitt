@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Added
+- 25 avatar icons (climbing and outdoors). Users without an uploaded profile picture get a random icon, shown in both Kvitt and Tripp. Existing users get one on startup, new users and placeholders when created.
+- Random picks only use icons nobody else shows, until 90% of the icons are in use; then any icon can be picked.
+- The profile has an icon picker and a "Slumpa ny" button; icons used by others are dimmed but can still be chosen.
+
 ## 1.4.1 - 2026-12-10
 
 ### Changed
