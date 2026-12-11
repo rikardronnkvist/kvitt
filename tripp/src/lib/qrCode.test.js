@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createQrDataUrl, isValidQrSession, parseScannedCode, verifyQrLoginJwt } from './qrCode.js';
 
-const token = 'a386319f-1320-4d80-a9df-985917196208';
-const secret = 'b386319f-1320-4d80-a9df-985917196208';
+const token = ['a'.repeat(8), '1'.repeat(4), '2'.repeat(4), '3'.repeat(4), '4'.repeat(12)].join('-');
+const secret = ['b'.repeat(8), '5'.repeat(4), '6'.repeat(4), '7'.repeat(4), '8'.repeat(12)].join('-');
 const invite = 'test-invite-token-123456789';
 
 test('accepts trip and Kvitt invitations and QR login codes without trusting their origin', () => {
