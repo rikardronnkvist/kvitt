@@ -172,7 +172,6 @@ export default function TripView() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [newOption, setNewOption] = useState(null);
-  const myId = getCurrentUserId();
 
   useEffect(() => {
     get(`/api/trips/${id}`).then(setTrip).catch((err) => setError(err.message));
@@ -350,35 +349,16 @@ export default function TripView() {
           {trip.participants.map((person) => (
             <li key={person.id} className="flex items-center gap-3 border-b px-4 py-2 last:border-b-0" style={{ borderColor: 'var(--border)' }}>
               <Avatar person={person} />
-              <div className="flex min-w-0 flex-1 flex-col">
-                <span className="truncate text-sm font-semibold">
+              <div className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-semibold">
                   {person.full_name}
                   {person.role === 'admin' && <span className="ml-2 text-xs font-normal text-accent">{t('trip.admin')}</span>}
                 </span>
-                {isProposal && person.interest && (
-                  <span className="text-xs" style={{ color: answerColor[person.interest] }}>{interestLabels[person.interest]}</span>
-                )}
               </div>
-              {isAdmin && isProposal && person.id !== myId && (
-                <div className="flex gap-1">
-                  <button
-                    type="button"
-                    className="min-h-11 px-2 text-xs text-accent"
-                    disabled={busy}
-                    onClick={() => run(() => patch(`${base}/participants/${person.id}`, { role: person.role === 'admin' ? 'member' : 'admin' }))}
-                  >
-                    {person.role === 'admin' ? t('trip.makeMember') : t('trip.makeAdmin')}
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={`${t('trip.removeParticipant')}: ${person.full_name}`}
-                    className="flex h-11 w-11 items-center justify-center text-secondary"
-                    disabled={busy}
-                    onClick={() => run(() => del(`${base}/participants/${person.id}`))}
-                  >
-                    <X size={16} aria-hidden="true" />
-                  </button>
-                </div>
+              {isProposal && (
+                <span className="shrink-0 text-xs" style={{ color: answerColor[person.interest] || 'var(--text-secondary)' }}>
+                  {person.interest ? interestLabels[person.interest] : t('trip.noInterestAnswer')}
+                </span>
               )}
             </li>
           ))}
