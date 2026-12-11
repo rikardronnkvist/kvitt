@@ -143,7 +143,7 @@ function toPerson(row) {
     id: Number(row.user_id),
     full_name: row.full_name,
     initials: row.initials,
-    avatar_url: toAvatarUrl(row.avatar_path, row.avatar_version),
+    avatar_url: toAvatarUrl(row.avatar_path, row.avatar_version, row.avatar_icon),
   };
 }
 
@@ -164,7 +164,7 @@ function buildInviteUrl(token) {
 function serializeTrip(trip, userId, role) {
   const participants = db.prepare(`
     SELECT tp.user_id, tp.role, tp.interest, tp.joined_at,
-           u.full_name, u.initials, u.avatar_path, u.avatar_version
+           u.full_name, u.initials, u.avatar_path, u.avatar_version, u.avatar_icon
     FROM trip_participants tp
     JOIN users u ON u.id = tp.user_id
     WHERE tp.trip_id = ?

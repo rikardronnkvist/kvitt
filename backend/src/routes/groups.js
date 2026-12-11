@@ -6,6 +6,7 @@ import { getMembership, requireGroupMember } from '../middleware/group-membershi
 import { db } from '../db/database.js';
 import { calculateMemberBalances } from '../utils/balance.js';
 import { toAvatarUrl } from '../utils/avatar.js';
+import { assignRandomAvatarIcon } from '../utils/avatar-icons.js';
 import { createUniqueSlug, slugifyGroupName } from '../utils/slug.js';
 import { logActivity, resolveRequestIp } from '../utils/activity-log.js';
 import { groupMembershipMessages } from '../i18n/sv-se.js';
@@ -189,6 +190,7 @@ router.post('/', (req, res) => {
         'INSERT INTO users (full_name, user_handle, is_placeholder) VALUES (?, ?, 1)',
       ).run(memberName, userHandle);
       const userId = Number(placeholder.lastInsertRowid);
+      assignRandomAvatarIcon(db, userId);
       db.prepare('INSERT INTO group_members (group_id, user_id) VALUES (?, ?)').run(groupId, userId);
       logActivity({
         eventType: 'group.member.placeholder_added',
@@ -231,7 +233,7 @@ router.get('/:id', requireMembership, (req, res) => {
   }
 
   const members = db.prepare(`
-    SELECT u.id, u.full_name, u.phone, u.initials, u.avatar_path, u.avatar_version, u.is_placeholder, gm.joined_at
+    SELECT u.id, u.full_name, u.phone, u.initials, u.avatar_path, u.avatar_version, u.avatar_icon, u.is_placeholder, gm.joined_at
     FROM group_members gm
     JOIN users u ON u.id = gm.user_id
     WHERE gm.group_id = ?
@@ -244,11 +246,12 @@ router.get('/:id', requireMembership, (req, res) => {
       const {
         avatar_path: avatarPath,
         avatar_version: avatarVersion,
+        avatar_icon: avatarIcon,
         ...rest
       } = member;
       return {
         ...rest,
-        avatar_url: toAvatarUrl(avatarPath, avatarVersion),
+        avatar_url: toAvatarUrl(avatarPath, avatarVersion, avatarIcon),
       };
     }),
   });
@@ -626,6 +629,7 @@ router.post('/:id/members/placeholder', requireMembership, (req, res) => {
       'INSERT INTO users (full_name, user_handle, is_placeholder) VALUES (?, ?, 1)',
     ).run(parsed.data.display_name, userHandle);
     const userId = result.lastInsertRowid;
+    assignRandomAvatarIcon(db, userId);
     db.prepare('INSERT INTO group_members (group_id, user_id) VALUES (?, ?)').run(groupId, userId);
     logActivity({
       eventType: 'group.member.placeholder_added',

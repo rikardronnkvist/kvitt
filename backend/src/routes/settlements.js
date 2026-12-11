@@ -94,10 +94,12 @@ router.get('/:groupId', (req, res) => {
            payer.initials AS payer_initials,
            payer.avatar_path AS payer_avatar_path,
            payer.avatar_version AS payer_avatar_version,
+           payer.avatar_icon AS payer_avatar_icon,
            receiver.full_name AS receiver_full_name,
            receiver.initials AS receiver_initials,
            receiver.avatar_path AS receiver_avatar_path,
-           receiver.avatar_version AS receiver_avatar_version
+           receiver.avatar_version AS receiver_avatar_version,
+           receiver.avatar_icon AS receiver_avatar_icon
     FROM settlements s
     JOIN users payer ON payer.id = s.payer_id
     JOIN users receiver ON receiver.id = s.receiver_id
@@ -107,16 +109,18 @@ router.get('/:groupId', (req, res) => {
     const {
       payer_avatar_path: payerAvatarPath,
       payer_avatar_version: payerAvatarVersion,
+      payer_avatar_icon: payerAvatarIcon,
       receiver_avatar_path: receiverAvatarPath,
       receiver_avatar_version: receiverAvatarVersion,
+      receiver_avatar_icon: receiverAvatarIcon,
       ...rest
     } = settlement;
 
     return {
       ...rest,
       amount: Math.round(Number(rest.amount)),
-      payer_avatar_url: toAvatarUrl(payerAvatarPath, payerAvatarVersion),
-      receiver_avatar_url: toAvatarUrl(receiverAvatarPath, receiverAvatarVersion),
+      payer_avatar_url: toAvatarUrl(payerAvatarPath, payerAvatarVersion, payerAvatarIcon),
+      receiver_avatar_url: toAvatarUrl(receiverAvatarPath, receiverAvatarVersion, receiverAvatarIcon),
     };
   });
 
@@ -184,10 +188,12 @@ router.post('/:groupId', (req, res) => {
            payer.initials AS payer_initials,
            payer.avatar_path AS payer_avatar_path,
            payer.avatar_version AS payer_avatar_version,
+           payer.avatar_icon AS payer_avatar_icon,
            receiver.full_name AS receiver_full_name,
            receiver.initials AS receiver_initials,
            receiver.avatar_path AS receiver_avatar_path,
-           receiver.avatar_version AS receiver_avatar_version
+           receiver.avatar_version AS receiver_avatar_version,
+           receiver.avatar_icon AS receiver_avatar_icon
     FROM settlements s
     JOIN users payer ON payer.id = s.payer_id
     JOIN users receiver ON receiver.id = s.receiver_id
@@ -197,16 +203,18 @@ router.post('/:groupId', (req, res) => {
   const {
     payer_avatar_path: createdPayerAvatarPath,
     payer_avatar_version: createdPayerAvatarVersion,
+    payer_avatar_icon: createdPayerAvatarIcon,
     receiver_avatar_path: createdReceiverAvatarPath,
     receiver_avatar_version: createdReceiverAvatarVersion,
+    receiver_avatar_icon: createdReceiverAvatarIcon,
     ...createdSettlement
   } = settlement;
 
   return res.status(201).json({
     ...createdSettlement,
     amount: Math.round(Number(createdSettlement.amount)),
-    payer_avatar_url: toAvatarUrl(createdPayerAvatarPath, createdPayerAvatarVersion),
-    receiver_avatar_url: toAvatarUrl(createdReceiverAvatarPath, createdReceiverAvatarVersion),
+    payer_avatar_url: toAvatarUrl(createdPayerAvatarPath, createdPayerAvatarVersion, createdPayerAvatarIcon),
+    receiver_avatar_url: toAvatarUrl(createdReceiverAvatarPath, createdReceiverAvatarVersion, createdReceiverAvatarIcon),
   });
 });
 
@@ -289,10 +297,12 @@ router.put('/:groupId/:settlementId', (req, res) => {
            payer.initials AS payer_initials,
            payer.avatar_path AS payer_avatar_path,
            payer.avatar_version AS payer_avatar_version,
+           payer.avatar_icon AS payer_avatar_icon,
            receiver.full_name AS receiver_full_name,
            receiver.initials AS receiver_initials,
            receiver.avatar_path AS receiver_avatar_path,
-           receiver.avatar_version AS receiver_avatar_version
+           receiver.avatar_version AS receiver_avatar_version,
+           receiver.avatar_icon AS receiver_avatar_icon
     FROM settlements s
     JOIN users payer ON payer.id = s.payer_id
     JOIN users receiver ON receiver.id = s.receiver_id
@@ -302,16 +312,18 @@ router.put('/:groupId/:settlementId', (req, res) => {
   const {
     payer_avatar_path: updatedPayerAvatarPath,
     payer_avatar_version: updatedPayerAvatarVersion,
+    payer_avatar_icon: updatedPayerAvatarIcon,
     receiver_avatar_path: updatedReceiverAvatarPath,
     receiver_avatar_version: updatedReceiverAvatarVersion,
+    receiver_avatar_icon: updatedReceiverAvatarIcon,
     ...updatedSettlement
   } = settlement;
 
   return res.json({
     ...updatedSettlement,
     amount: Math.round(Number(updatedSettlement.amount)),
-    payer_avatar_url: toAvatarUrl(updatedPayerAvatarPath, updatedPayerAvatarVersion),
-    receiver_avatar_url: toAvatarUrl(updatedReceiverAvatarPath, updatedReceiverAvatarVersion),
+    payer_avatar_url: toAvatarUrl(updatedPayerAvatarPath, updatedPayerAvatarVersion, updatedPayerAvatarIcon),
+    receiver_avatar_url: toAvatarUrl(updatedReceiverAvatarPath, updatedReceiverAvatarVersion, updatedReceiverAvatarIcon),
   });
 });
 

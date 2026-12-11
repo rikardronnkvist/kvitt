@@ -7,6 +7,7 @@ import { createUniqueSlug, slugifyGroupName } from '../utils/slug.js';
 import { DEFAULT_MILEAGE_RATE } from '../utils/mileage.js';
 import { defaultCategoryDescriptions } from '../i18n/sv-se.js';
 import { getWebAuthnConfig } from '../auth/webauthn.config.js';
+import { backfillMissingAvatarIcons } from '../utils/avatar-icons.js';
 
 function resolveDbPath() {
   const preferredPath = process.env.DB_PATH || '/app/data/kvitt.db';
@@ -397,6 +398,9 @@ function ensureUsersTableColumns() {
     db.exec('ALTER TABLE users ADD COLUMN avatar_version INTEGER NOT NULL DEFAULT 0');
   }
   db.exec('UPDATE users SET avatar_version = 0 WHERE avatar_version IS NULL OR avatar_version < 0');
+  if (!tableHasColumn(userColumns, 'avatar_icon')) {
+    db.exec('ALTER TABLE users ADD COLUMN avatar_icon TEXT');
+  }
   if (!tableHasColumn(userColumns, 'theme_preference')) {
     db.exec("ALTER TABLE users ADD COLUMN theme_preference TEXT NOT NULL DEFAULT 'system'");
   }
@@ -712,6 +716,7 @@ export function initializeDatabase() {
     db.exec("ALTER TABLE push_subscriptions ADD COLUMN app TEXT NOT NULL DEFAULT 'kvitt'");
   }
   ensureUsersTableColumns();
+  backfillMissingAvatarIcons(db);
   ensureGroupColumnsAndSlugs();
   ensureExpenseColumnsAndData();
   ensurePasskeyColumnsAndSeedCategories();

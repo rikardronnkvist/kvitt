@@ -17,6 +17,7 @@ import pushRoutes from './routes/push.js';
 import { mountTrippRoutes } from './routes/tripp.js';
 import oauthRoutes, { oauthApiRouter, oauthMetadataRouter } from './routes/oauth.js';
 import { avatarDirectory, ensureAvatarDirectory } from './utils/avatar.js';
+import { avatarIconDirectory } from './utils/avatar-icons.js';
 import { configureTrustProxy } from './utils/trust-proxy.js';
 
 const require = createRequire(import.meta.url);
@@ -139,6 +140,13 @@ app.use(cors({
   allowedHeaders: ['Content-Type', 'Authorization'],
 }));
 app.use(express.json({ limit: '2mb' }));
+app.use('/uploads/avatar-icons', express.static(avatarIconDirectory, {
+  dotfiles: 'deny',
+  index: false,
+  redirect: false,
+  etag: true,
+  maxAge: '30d',
+}));
 app.use('/uploads/avatars', express.static(avatarDirectory, {
   dotfiles: 'deny',
   index: false,

@@ -6,6 +6,7 @@ import {
   verifyRegistrationResponse,
 } from '@simplewebauthn/server';
 import { db } from '../db/database.js';
+import { assignRandomAvatarIcon } from '../utils/avatar-icons.js';
 import { challengeStore } from './challenge-store.js';
 import { getWebAuthnConfig } from './webauthn.config.js';
 import { getAuthUserById, signToken } from './token.js';
@@ -74,7 +75,9 @@ function createPasskeyUser(displayName, phone, userHandle) {
     VALUES (?, ?, ?, ?)
   `);
   const result = insertUser.run(getFirstUserAdminFlag(), displayName, phone, userHandle);
-  return Number(result.lastInsertRowid);
+  const userId = Number(result.lastInsertRowid);
+  assignRandomAvatarIcon(db, userId);
+  return userId;
 }
 
 function savePasskey({ userId, credentialID, name, publicKey, counter, deviceType, backedUp, transports, rpID }) {
