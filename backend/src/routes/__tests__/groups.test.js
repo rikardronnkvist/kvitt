@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import express from 'express';
+import rateLimit from 'express-rate-limit';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 const databasePath = `./data/group-route-tests-${process.pid}.db`;
@@ -70,6 +71,11 @@ async function createGroup(body) {
 beforeAll(async () => {
   initializeDatabase();
   const app = express();
+  const limiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 100,
+  });
+  app.use(limiter);
   app.use(express.json());
   app.use('/api/groups', groupsRouter);
   app.get('/test/:groupKey', authMiddleware, requireGroupMember('groupKey'), (req, res) => res.json({ groupId: req.groupId }));
