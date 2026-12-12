@@ -730,6 +730,24 @@ function createTripSchema() {
           AND trips.status = 'proposal'
       )
   `);
+  db.exec(`
+    CREATE TRIGGER IF NOT EXISTS sync_group_member_to_trip
+    AFTER INSERT ON group_members
+    BEGIN
+      INSERT INTO trip_participants (trip_id, user_id, joined_at)
+      SELECT id, NEW.user_id, NEW.joined_at
+      FROM trips
+      WHERE group_id = NEW.group_id AND status = 'confirmed'
+      ON CONFLICT(trip_id, user_id) DO NOTHING;
+    END;
+
+    INSERT INTO trip_participants (trip_id, user_id, joined_at)
+    SELECT t.id, gm.user_id, gm.joined_at
+    FROM trips t
+    JOIN group_members gm ON gm.group_id = t.group_id
+    WHERE t.status = 'confirmed'
+    ON CONFLICT(trip_id, user_id) DO NOTHING;
+  `);
 }
 
 export function initializeDatabase() {

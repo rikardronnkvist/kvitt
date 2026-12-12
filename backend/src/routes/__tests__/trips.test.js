@@ -16,6 +16,7 @@ const { signToken, createApiToken } = await import('../../auth/token.js');
 const { mountTrippRoutes } = await import('../tripp.js');
 const { default: authRoutes } = await import('../auth.js');
 const { default: groupsRouter } = await import('../groups.js');
+const { default: invitesRouter } = await import('../invites.js');
 const { default: adminRouter } = await import('../admin.js');
 const { ensureRegistrationAccessToken, isValidInviteToken } = await import('../../utils/settings.js');
 
@@ -78,6 +79,7 @@ beforeAll(async () => {
   app.use(express.json());
   app.use('/api/auth', authRoutes);
   app.use('/api/groups', groupsRouter);
+  app.use('/api/invite', invitesRouter);
   app.use('/api/admin', adminRouter);
   expect(mountTrippRoutes(app)).toBe(true);
   app.use((error, _req, res, _next) => res.status(error.status || 500).json({ error: error.message }));
@@ -530,6 +532,106 @@ describe('archiving trips', () => {
 });
 
 describe('confirming a trip', () => {
+  it('adds Kvitt members to the linked trip without duplicates or affecting unrelated groups', async () => {
+    const trip = await createProposal();
+    const confirmed = await request('POST', `/api/trips/${trip.id}/confirm`, adminId, {
+      option_id: trip.date_options[0].id, participant_ids: [adminId],
+    });
+    expect(confirmed.status).toBe(200);
+    const groupId = confirmed.body.group.id;
+    const added = await request('POST', `/api/groups/${groupId}/members`, adminId, { user_id: memberId });
+    expect(added.status).toBe(201);
+    const memberTrip = await request('GET', `/api/trips/${trip.id}`, memberId);
+    expect(memberTrip.status).toBe(200);
+    expect(memberTrip.body.my_role).toBe('member');
+    expect(memberTrip.body.can_rename).toBe(false);
+    expect(memberTrip.body.participants.map((person) => person.id).sort()).toEqual([adminId, memberId]);
+    expect((await request('GET', '/api/trips', memberId)).body.map((entry) => entry.id)).toContain(trip.id);
+    expect((await request('POST', `/api/groups/${groupId}/members`, adminId, { user_id: memberId })).status).toBe(409);
+    expect(db.prepare('SELECT COUNT(*) AS count FROM trip_participants WHERE trip_id = ? AND user_id = ?').get(trip.id, memberId).count).toBe(1);
+
+    const unrelated = await request('POST', '/api/groups', adminId, { name: 'Vanlig grupp' });
+    expect(unrelated.status).toBe(201);
+    expect((await request('POST', `/api/groups/${unrelated.body.id}/members`, adminId, { user_id: outsiderId })).status).toBe(201);
+    expect((await request('GET', `/api/trips/${trip.id}`, outsiderId)).status).toBe(404);
+    expect(db.prepare('SELECT 1 FROM trip_participants WHERE user_id = ?').get(outsiderId)).toBeUndefined();
+  });
+
+  it('syncs Kvitt invite joins and placeholder claims to the linked trip', async () => {
+    const trip = await createProposal();
+    const confirmed = await request('POST', `/api/trips/${trip.id}/confirm`, adminId, {
+      option_id: trip.date_options[0].id, participant_ids: [adminId],
+    });
+    expect(confirmed.status).toBe(200);
+    const groupId = confirmed.body.group.id;
+    const invite = await request('POST', `/api/groups/${groupId}/invite`, adminId);
+    expect(invite.status).toBe(201);
+    expect((await request('POST', `/api/invite/${invite.body.token}/accept`, memberId, {})).status).toBe(200);
+    expect((await request('GET', `/api/trips/${trip.id}`, memberId)).status).toBe(200);
+    const placeholder = await request('POST', `/api/groups/${groupId}/members/placeholder`, adminId, { display_name: 'Olle Utanför' });
+    expect(placeholder.status).toBe(201);
+    expect((await request('GET', `/api/trips/${trip.id}`, adminId)).body.participants.map((person) => person.id)).toContain(placeholder.body.id);
+    const accepted = await request('POST', `/api/invite/${invite.body.token}/accept`, outsiderId, { placeholder_id: placeholder.body.id });
+    expect(accepted.status).toBe(200);
+    const joined = await request('GET', `/api/trips/${trip.id}`, outsiderId);
+    expect(joined.status).toBe(200);
+    expect(joined.body.participants.map((person) => person.id).sort()).toEqual([adminId, memberId, outsiderId]);
+    expect(joined.body.my_role).toBe('member');
+  });
+
+  it('backfills missed group members on restart even with Tripp disabled, preserving existing participants', async () => {
+    const trip = await createProposal();
+    await inviteMember(trip.id);
+    const confirmed = await request('POST', `/api/trips/${trip.id}/confirm`, adminId, {
+      option_id: trip.date_options[0].id, participant_ids: [adminId, memberId],
+    });
+    expect(confirmed.status).toBe(200);
+    const groupId = confirmed.body.group.id;
+    db.prepare("UPDATE trip_participants SET role = 'admin', interest = 'no', joined_at = '2026-01-01 12:00:00' WHERE trip_id = ? AND user_id = ?").run(trip.id, memberId);
+    const existing = db.prepare('SELECT user_id, role, interest, joined_at FROM trip_participants WHERE trip_id = ? ORDER BY user_id').all(trip.id);
+    db.exec('DROP TRIGGER sync_group_member_to_trip');
+    try {
+      expect((await request('POST', `/api/groups/${groupId}/members`, adminId, { user_id: outsiderId })).status).toBe(201);
+      db.prepare("UPDATE group_members SET joined_at = '2026-02-01 12:00:00' WHERE group_id = ? AND user_id = ?").run(groupId, outsiderId);
+      expect((await request('GET', `/api/trips/${trip.id}`, outsiderId)).status).toBe(404);
+      process.env.TRIPP_ENABLED = 'false';
+      initializeDatabase();
+      initializeDatabase();
+      expect(db.prepare('SELECT user_id, role, interest, joined_at FROM trip_participants WHERE trip_id = ? ORDER BY user_id').all(trip.id)).toEqual([
+        ...existing,
+        { user_id: outsiderId, role: 'member', interest: null, joined_at: '2026-02-01 12:00:00' },
+      ]);
+      expect((await request('GET', `/api/trips/${trip.id}`, outsiderId)).status).toBe(200);
+      db.prepare('DELETE FROM group_members WHERE group_id = ? AND user_id = ?').run(groupId, memberId);
+      expect((await request('POST', `/api/groups/${groupId}/members`, adminId, { user_id: memberId })).status).toBe(201);
+      expect(db.prepare('SELECT user_id, role, interest, joined_at FROM trip_participants WHERE trip_id = ? AND user_id = ?').get(trip.id, memberId)).toEqual(existing[1]);
+    } finally {
+      process.env.TRIPP_ENABLED = 'true';
+      initializeDatabase();
+    }
+  });
+
+  it('rolls back the Kvitt membership if adding the linked trip participant fails', async () => {
+    const trip = await createProposal();
+    const confirmed = await request('POST', `/api/trips/${trip.id}/confirm`, adminId, {
+      option_id: trip.date_options[0].id, participant_ids: [adminId],
+    });
+    expect(confirmed.status).toBe(200);
+    const groupId = confirmed.body.group.id;
+    db.exec(`
+      CREATE TRIGGER reject_trip_participant_test BEFORE INSERT ON trip_participants
+      WHEN NEW.user_id = ${memberId}
+      BEGIN SELECT RAISE(ABORT, 'Participant insertion failed'); END;
+    `);
+    try {
+      expect((await request('POST', `/api/groups/${groupId}/members`, adminId, { user_id: memberId })).status).toBe(500);
+      expect(db.prepare('SELECT 1 FROM group_members WHERE group_id = ? AND user_id = ?').get(groupId, memberId)).toBeUndefined();
+      expect(db.prepare('SELECT 1 FROM trip_participants WHERE trip_id = ? AND user_id = ?').get(trip.id, memberId)).toBeUndefined();
+    } finally {
+      db.exec('DROP TRIGGER reject_trip_participant_test');
+    }
+  });
+
   it('allows only the group owner trip admin to edit confirmed descriptions without changing the linked name', async () => {
     const trip = await createProposal({ description: 'Original' });
     await inviteMember(trip.id);
