@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+## 1.4.4 - 2026-12-12
+
+### Added
+- Tripp About page with passkey information and links to Kvitt's app installation and MCP instructions.
+- Branded links between Kvitt and Tripp in both app menus.
+- Structured backend logging and admin activity-log entries for unhandled server errors, with request values redacted.
+- Devbox signup without a WebAuthn prompt, using a clearly marked placeholder passkey and requiring a valid registration or invitation link.
+
+### Changed
+- Aligned login pages, QR dialogs and floating Devbox account pickers across both apps. Devbox starts collapsed and opens from the passkey login button.
+- Trip proposals require a date; date voting is only offered when there are multiple date options.
+- Confirmed trips use the trip name for their linked Kvitt group.
+- Tripp invitation signup supports a name and optional phone number, and Devbox login before selecting interest.
+- Simplified the Tripp overview and aligned its menu labels and icons with Kvitt.
+
+### Fixed
+- Admin user deletion no longer fails with "Too many parameter values were provided".
+- Devbox account selection and hover styling are consistent across login and invitation flows.
+
 ## 1.4.3 - 2026-12-11
 
 ### Added
