@@ -138,7 +138,7 @@ Trip admins can choose a proposal's color theme. On confirmation, the theme carr
 
 Kvitt's group cards use the same theme tinting as Tripp's trip cards: 18% theme color mixed with the app's solid surface, with 45% theme-colored borders. Archived cards remain gray.
 
-Trip URLs use name-based slugs. Renaming a trip in Tripp updates its linked Kvitt group's name and slug. The linked group's name field is read-only in Kvitt; other group settings remain available. A rename changes the URL, and old Tripp URLs may no longer work.
+Trip URLs use name-based slugs. Renaming a trip in Tripp updates its linked Kvitt group's name and slug. Kvitt's settings show the linked group's name and Tripp icon instead of the rename controls, and hide the color theme label while keeping color choices and other group settings available. A rename changes the URL, and old Tripp URLs may no longer work.
 
 The trip overview shows confirmed trips first, followed by proposals and archived trips, with each category starting a new row and no section headings. Proposals carry a "Förslag" badge; archived cards use Kvitt's gray archive styling and an "Arkiverad" badge. Confirmed trips have no status badge.
 

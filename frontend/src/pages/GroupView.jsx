@@ -673,6 +673,8 @@ function GroupSettingsModal({
     return null;
   }
 
+  const hasLinkedTrip = Boolean(group?.has_linked_trip);
+
   const renderMemberAction = (member) => {
     const isOwner = Number(member.id) === Number(group?.created_by);
     if (isOwner) {
@@ -707,35 +709,40 @@ function GroupSettingsModal({
       <div className="divide-y divide-[var(--border-subtle)]">
         <div className="space-y-4 pb-6">
           <h3 className="text-sm font-semibold uppercase tracking-wide text-[var(--text-muted)]">Inställningar</h3>
-          <div className="space-y-3">
-            <label className="field-label">
+          {hasLinkedTrip ? (
+            <div className="flex items-center gap-2 text-lg font-semibold" title={t('groupView.tripGroupNameReadOnly')}>
+              <TrippIcon />
+              <span className="min-w-0 break-words">{group.name}</span>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <label className="field-label">
                 <span>Gruppnamn</span>
-              <input
-                type="text"
-                value={groupNameDraft}
-                readOnly={Boolean(group?.has_linked_trip)}
-                title={group?.has_linked_trip ? t('groupView.tripGroupNameReadOnly') : undefined}
-                onChange={(event) => setGroupNameDraft(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter' && !group?.has_linked_trip) {
-                    event.preventDefault();
-                    handleRenameGroup();
-                  }
-                }}
-                disabled={isArchived || renamingGroup}
-              />
-            </label>
-            <button
-              type="button"
-              className="btn-secondary"
-              onClick={handleRenameGroup}
-              disabled={Boolean(group?.has_linked_trip) || isArchived || renamingGroup || !groupNameDraft.trim() || groupNameDraft.trim() === (group?.name || '').trim()}
-            >
-              Byt gruppnamn
-            </button>
-          </div>
+                <input
+                  type="text"
+                  value={groupNameDraft}
+                  onChange={(event) => setGroupNameDraft(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') {
+                      event.preventDefault();
+                      handleRenameGroup();
+                    }
+                  }}
+                  disabled={isArchived || renamingGroup}
+                />
+              </label>
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={handleRenameGroup}
+                disabled={isArchived || renamingGroup || !groupNameDraft.trim() || groupNameDraft.trim() === (group?.name || '').trim()}
+              >
+                Byt gruppnamn
+              </button>
+            </div>
+          )}
           <div className="space-y-3">
-            <p className="field-label">Färgtema</p>
+            {!hasLinkedTrip ? <p className="field-label">Färgtema</p> : null}
             <div className="flex flex-wrap gap-2">
               {GROUP_THEMES.map((themeOption) => {
                 const isActive = (group?.theme_color ?? null) === themeOption.id
