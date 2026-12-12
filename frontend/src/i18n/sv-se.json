@@ -51,6 +51,7 @@
     "phoneLabel": "Telefonnummer",
     "phonePlaceholder": "T.ex. +46-70-123 45 67",
     "signupPasskey": "Skapa konto med Passkey",
+    "signupDevbox": "Skapa testkonto (Devbox)",
     "loginPasskey": "Logga in med Passkey",
     "startPasskey": "Startar Passkey...",
     "scanInviteQr": "Scanna QR-kod",
@@ -105,7 +106,7 @@
   },
   "qrLogin": {
     "modalTitle": "Logga in via QR-kod",
-    "modalDescription": "Scanna QR-koden med din telefon och logga in med Passkey. Perfekt om enheten du använder nu inte stödjer Passkeys.",
+    "modalDescription": "Scanna QR-koden med din telefon och logga in med Passkey.",
     "qrAlt": "QR-kod för inloggning",
     "creating": "Skapar QR-kod...",
     "hint": "QR-koden är giltig i 5 minuter.",

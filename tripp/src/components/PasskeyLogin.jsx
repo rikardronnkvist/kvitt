@@ -7,7 +7,7 @@ import { setToken } from '../lib/session.js';
 import { t } from '../lib/i18n.js';
 import ErrorText from './ErrorText.jsx';
 
-export default function PasskeyLogin({ onLoggedIn, disabled = false, buttonClassName = 'btn-primary flex items-center justify-center gap-2' }) {
+export default function PasskeyLogin({ onLoggedIn, disabled = false, buttonClassName = 'btn-primary flex items-center justify-center gap-2', onOpenDevbox }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [supported, setSupported] = useState(true);
@@ -38,7 +38,7 @@ export default function PasskeyLogin({ onLoggedIn, disabled = false, buttonClass
 
   return (
     <div className="flex flex-col gap-3">
-      <button type="button" className={buttonClassName} disabled={loading || disabled} onClick={() => run(loginWithPasskey)}>
+      <button type="button" className={buttonClassName} disabled={loading || disabled} onClick={onOpenDevbox || (() => run(loginWithPasskey))}>
         <KeyRound size={18} aria-hidden="true" />
         {loading ? t('common.loading') : t('auth.login')}
       </button>

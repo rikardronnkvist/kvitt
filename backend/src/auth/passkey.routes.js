@@ -20,7 +20,7 @@ import { passkeyMessages } from '../i18n/sv-se.js';
 
 const router = express.Router();
 
-const registerOptionsSchema = z.object({
+export const registerOptionsSchema = z.object({
   displayName: z.string().trim().min(1).max(100),
   phone: z.string().trim().max(30).optional().or(z.literal('')),
   registration_token: z.string().trim().min(1),

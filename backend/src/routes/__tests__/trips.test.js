@@ -17,7 +17,7 @@ const { mountTrippRoutes } = await import('../tripp.js');
 const { default: authRoutes } = await import('../auth.js');
 const { default: groupsRouter } = await import('../groups.js');
 const { default: adminRouter } = await import('../admin.js');
-const { isValidInviteToken } = await import('../../utils/settings.js');
+const { ensureRegistrationAccessToken, isValidInviteToken } = await import('../../utils/settings.js');
 
 const adminId = 96001;
 const memberId = 96002;
@@ -80,6 +80,7 @@ beforeAll(async () => {
   app.use('/api/groups', groupsRouter);
   app.use('/api/admin', adminRouter);
   expect(mountTrippRoutes(app)).toBe(true);
+  app.use((error, _req, res, _next) => res.status(error.status || 500).json({ error: error.message }));
   server = app.listen(0);
   await new Promise((resolve) => server.once('listening', resolve));
   baseUrl = `http://127.0.0.1:${server.address().port}`;
@@ -161,6 +162,8 @@ describe('trip proposals', () => {
   });
 
   it('rejects invalid dates and reversed ranges', async () => {
+    expect((await request('POST', '/api/trips', adminId, { name: 'Fel' })).status).toBe(400);
+    expect((await request('POST', '/api/trips', adminId, { name: 'Fel', date_options: [] })).status).toBe(400);
     const invalid = await request('POST', '/api/trips', adminId, {
       name: 'Fel', date_options: [{ start_date: '2027-02-30', end_date: '2027-03-02' }],
     });
@@ -169,6 +172,28 @@ describe('trip proposals', () => {
       name: 'Fel', date_options: [{ start_date: '2027-05-10', end_date: '2027-05-01' }],
     });
     expect(reversed.status).toBe(400);
+  });
+
+  it('only allows date voting with multiple options and updates unanswered counts as options change', async () => {
+    const trip = await createProposal({ date_options: [{ start_date: '2027-05-06', end_date: '2027-05-09' }] });
+    const firstId = trip.date_options[0].id;
+    await inviteMember(trip.id);
+
+    let listing = (await request('GET', '/api/trips', memberId)).body[0];
+    expect(listing).toEqual(expect.objectContaining({
+      date_option_count: 1, my_unanswered_count: 0, proposal_start_date: '2027-05-06', proposal_end_date: '2027-05-09',
+    }));
+    expect((await request('PUT', `/api/trips/${trip.id}/date-options/${firstId}/vote`, memberId, { answer: 'yes' })).status).toBe(409);
+
+    const added = await request('POST', `/api/trips/${trip.id}/date-options`, adminId, { start_date: '2027-06-01', end_date: '2027-06-03' });
+    expect(added.status).toBe(201);
+    listing = (await request('GET', '/api/trips', memberId)).body[0];
+    expect(listing.my_unanswered_count).toBe(2);
+    expect((await request('PUT', `/api/trips/${trip.id}/date-options/${firstId}/vote`, memberId, { answer: 'yes' })).status).toBe(200);
+    const secondId = added.body.date_options.find((option) => option.id !== firstId).id;
+    expect((await request('DELETE', `/api/trips/${trip.id}/date-options/${secondId}`, adminId)).status).toBe(200);
+    expect((await request('GET', '/api/trips', memberId)).body[0].my_unanswered_count).toBe(0);
+    expect((await request('PUT', `/api/trips/${trip.id}/date-options/${firstId}/vote`, memberId, { answer: 'no' })).status).toBe(409);
   });
 
   it('hides trips from non-participants with 404', async () => {
@@ -262,6 +287,42 @@ describe('trip proposals', () => {
     expect(info.body.trip).toEqual(expect.objectContaining({ name: 'Nissedal vår', created_by_name: 'Anna Admin', participant_count: 1 }));
     expect(isValidInviteToken(invite.body.token)).toBe(true);
     expect((await request('GET', '/api/trip-invites/not-a-real-token-123456')).status).toBe(410);
+  });
+
+  it('only registers Devbox test accounts in dev mode with a valid token', async () => {
+    const trip = await createProposal();
+    const invite = await request('POST', `/api/trips/${trip.id}/invite`, adminId);
+    const previousMode = process.env.npm_lifecycle_event;
+    const previousPhone = process.env.KVITT_PHONE_ENABLED;
+    const body = { displayName: 'Testperson', phone: '+46-70-123 45 67', registration_token: invite.body.token };
+    try {
+      process.env.npm_lifecycle_event = 'test';
+      expect((await request('POST', '/api/auth/devbox/register', null, body)).status).toBe(404);
+      process.env.npm_lifecycle_event = 'dev';
+      expect((await request('POST', '/api/auth/devbox/register', null, { ...body, registration_token: 'invalid' })).status).toBe(403);
+      expect((await request('POST', '/api/auth/devbox/register', null, { ...body, displayName: '' })).status).toBe(400);
+
+      const registered = await request('POST', '/api/auth/devbox/register', null, body);
+      expect(registered.status).toBe(201);
+      expect(registered.body.user).toEqual(expect.objectContaining({ full_name: 'Testperson', phone: body.phone }));
+      const fake = db.prepare('SELECT name, public_key FROM passkeys WHERE user_id = ?').get(registered.body.user.id);
+      expect(fake.name).toMatch(/Devbox/);
+      expect(Buffer.from(fake.public_key, 'base64url')).toEqual(Buffer.from([0xff]));
+      expect((await request('GET', '/api/auth/me', null, undefined, registered.body.token)).status).toBe(200);
+      const accepted = await request('POST', `/api/trip-invites/${invite.body.token}/accept`, null, { interest: 'maybe' }, registered.body.token);
+      expect(accepted.status).toBe(200);
+      expect((await request('GET', `/api/trips/${trip.id}`, null, undefined, registered.body.token)).body.my_interest).toBe('maybe');
+
+      process.env.KVITT_PHONE_ENABLED = 'false';
+      const second = await request('POST', '/api/auth/devbox/register', null, { ...body, registration_token: ensureRegistrationAccessToken() });
+      expect(second.status).toBe(201);
+      expect(second.body.user.phone).toBeNull();
+    } finally {
+      if (previousMode === undefined) delete process.env.npm_lifecycle_event;
+      else process.env.npm_lifecycle_event = previousMode;
+      if (previousPhone === undefined) delete process.env.KVITT_PHONE_ENABLED;
+      else process.env.KVITT_PHONE_ENABLED = previousPhone;
+    }
   });
 
   it('saves each invite response and lets existing participants update it', async () => {
@@ -412,10 +473,10 @@ describe('archiving trips', () => {
 
 describe('confirming a trip', () => {
   it('synchronizes names and slugs in both directions and preserves rename permissions', async () => {
-    const trip = await createProposal();
+    const trip = await createProposal({ name: 'Klätterresa' });
     await inviteMember(trip.id);
     const confirmed = await request('POST', `/api/trips/${trip.id}/confirm`, adminId, {
-      option_id: trip.date_options[0].id, participant_ids: [adminId, memberId], group_name: 'Klätterresa',
+      option_id: trip.date_options[0].id, participant_ids: [adminId, memberId],
     });
     const groupId = confirmed.body.group.id;
     expect(confirmed.body).toEqual(expect.objectContaining({ name: 'Klätterresa', slug: 'klatterresa', can_rename: true }));
@@ -528,7 +589,10 @@ describe('confirming a trip', () => {
   });
 
   it('accepts custom dates and validates the participant list', async () => {
-    const trip = await createProposal({ date_options: [] });
+    const trip = await createProposal();
+    for (const option of trip.date_options) {
+      expect((await request('DELETE', `/api/trips/${trip.id}/date-options/${option.id}`, adminId)).status).toBe(200);
+    }
     await inviteMember(trip.id);
     expect((await request('POST', `/api/trips/${trip.id}/confirm`, memberId, {
       start_date: '2027-07-01', end_date: '2027-07-04', participant_ids: [memberId],
@@ -547,7 +611,8 @@ describe('confirming a trip', () => {
       start_date: '2027-07-01', end_date: '2027-07-04', participant_ids: [adminId, memberId], group_name: 'Klätterresa juli',
     });
     expect(confirmed.status).toBe(200);
-    expect(confirmed.body.group.name).toBe('Klätterresa juli');
+    expect(confirmed.body.group.name).toBe(trip.name);
+    expect(confirmed.body.name).toBe(trip.name);
   });
 
   it('only deletes an archived proposal as a trip admin', async () => {

@@ -104,14 +104,15 @@ export default function QrLoginModal({ onClose }) {
 
   return (
     <ModalShell
+      compact
       title={t('qrLogin.modalTitle')}
       description={t('qrLogin.modalDescription')}
       onClose={handleClose}
     >
-      <div className="space-y-4">
+      <div className="flex flex-col gap-4">
         <div className="flex justify-center">
           {status === 'loading' && (
-            <div className="flex h-64 w-64 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--app-surface-muted)] text-sm text-[var(--text-secondary)]">
+            <div className="flex aspect-square w-64 max-w-full items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--app-surface-muted)] p-4 text-center text-sm text-[var(--text-secondary)]">
               {t('qrLogin.creating')}
             </div>
           )}
@@ -119,49 +120,49 @@ export default function QrLoginModal({ onClose }) {
             <img
               src={qrDataUrl}
               alt={t('qrLogin.qrAlt')}
-              className="h-64 w-64 rounded-lg border border-[var(--border-subtle)] bg-white p-2"
+              className="aspect-square w-64 max-w-full rounded-lg bg-white p-2"
             />
           )}
           {status === 'pending' && !qrDataUrl && !error && (
-            <div className="flex h-64 w-64 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--app-surface-muted)] text-sm text-[var(--text-secondary)]">
+            <div className="flex aspect-square w-64 max-w-full items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--app-surface-muted)] p-4 text-center text-sm text-[var(--text-secondary)]">
               {t('qrLogin.creating')}
             </div>
           )}
           {status === 'completed' && (
-            <div className="flex h-64 w-64 flex-col items-center justify-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--app-surface-muted)] text-sm text-[var(--text-secondary)]">
+            <div className="flex aspect-square w-64 max-w-full flex-col items-center justify-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--app-surface-muted)] p-4 text-center text-sm text-[var(--text-secondary)]">
               <QrCode className="h-8 w-8 text-[var(--accent)]" />
               {t('qrLogin.loggingIn')}
             </div>
           )}
           {(status === 'expired' || status === 'error') && (
-            <div className="flex h-64 w-64 flex-col items-center justify-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--app-surface-muted)] text-sm text-[var(--text-secondary)]">
+            <div className="flex aspect-square w-64 max-w-full flex-col items-center justify-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--app-surface-muted)] p-4 text-center text-sm text-[var(--text-secondary)]">
               {status === 'expired' ? t('qrLogin.expired') : (error || t('qrLogin.createFailed'))}
             </div>
           )}
         </div>
 
         {status === 'pending' && (
-          <p className="m-0 text-xs text-[var(--text-muted)]">
+          <p className="m-0 text-xs text-[var(--text-secondary)]">
             {t('qrLogin.hint')}
           </p>
         )}
 
         {status === 'pending' && session?.loginUrl && (
-          <div>
+          <>
             <button
               type="button"
-              className="flex items-center gap-1 text-xs text-[var(--text-muted)] hover:text-[var(--text-secondary)]"
+              className="qr-modal-link flex items-center gap-1 self-start text-[var(--text-secondary)]"
               onClick={() => setShowUrl((v) => !v)}
             >
-              <ChevronDown className={`h-3 w-3 transition-transform ${showUrl ? 'rotate-180' : ''}`} />
+              <ChevronDown size={14} aria-hidden="true" className={showUrl ? 'rotate-180' : ''} />
               {t('qrLogin.showLink')}
             </button>
             {showUrl && (
-              <p className="mt-2 break-all rounded-lg border border-[var(--border-subtle)] bg-[var(--app-surface-muted)] px-3 py-2 text-xs text-[var(--text-secondary)]">
+              <p className="m-0 break-all rounded-lg border border-[var(--border-strong)] p-2 text-xs">
                 {session.loginUrl}
               </p>
             )}
-          </div>
+          </>
         )}
 
         {status !== 'expired' ? <ErrorMessage message={error} className="m-0" /> : null}

@@ -54,10 +54,10 @@ export async function loginWithLegacyPasskey() {
 }
 
 // A valid trip invite token is accepted as a registration token by the backend.
-export async function registerWithPasskey(displayName, registrationToken) {
+export async function registerWithPasskey(displayName, phone, registrationToken) {
   const optionsResponse = await post('/api/auth/passkey/register/options', {
     displayName,
-    phone: '',
+    phone,
     registration_token: registrationToken,
   });
   const response = await startRegistration({ optionsJSON: optionsResponse.options });

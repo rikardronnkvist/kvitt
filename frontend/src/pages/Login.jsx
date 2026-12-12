@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { History, ScanLine, QrCode } from 'lucide-react';
+import { ChevronDown, ChevronUp, History, ScanLine, QrCode } from 'lucide-react';
 import { get, post } from '../api/client.js';
 import PasskeyButton from '../components/PasskeyButton.jsx';
 import ErrorMessage from '../components/ErrorMessage.jsx';
@@ -94,16 +94,12 @@ function useRegistrationAccess({ isRegisterMode, registrationToken, navigate }) 
   };
 }
 
-function useDevboxUsers({ isRegisterMode, setError }) {
+function useDevboxUsers({ setError }) {
   const [devboxUsers, setDevboxUsers] = useState([]);
-  const [devboxAvailable, setDevboxAvailable] = useState(false);
+  const [devboxAvailable, setDevboxAvailable] = useState(null);
   const [devboxLoading, setDevboxLoading] = useState(false);
 
   useEffect(() => {
-    if (isRegisterMode) {
-      return;
-    }
-
     let active = true;
     setDevboxLoading(true);
 
@@ -128,13 +124,14 @@ function useDevboxUsers({ isRegisterMode, setError }) {
         }
 
         const data = await response.json();
-        setDevboxUsers(Array.isArray(data.users) ? data.users : []);
+        if (!Array.isArray(data.users)) throw new Error(t('auth.loadDevUsersFailed'));
+        setDevboxUsers(data.users);
         setDevboxAvailable(true);
       })
       .catch((requestError) => {
         if (!active) return;
         setError(requestError.message || t('auth.loadDevUsersFailed'));
-        setDevboxAvailable(false);
+        setDevboxAvailable(null);
         setDevboxUsers([]);
       })
       .finally(() => {
@@ -146,7 +143,7 @@ function useDevboxUsers({ isRegisterMode, setError }) {
     return () => {
       active = false;
     };
-  }, [isRegisterMode, setError]);
+  }, [setError]);
 
   return { devboxUsers, devboxAvailable, devboxLoading };
 }
@@ -190,6 +187,7 @@ function RegisterSection({
   isBusy,
   hasValidRegisterName,
   passkeyLoading,
+  devboxAvailable,
   onPasskeySignup,
 }) {
   return (
@@ -227,7 +225,7 @@ function RegisterSection({
       ) : null}
       <div className="space-y-4">
         <PasskeyButton
-          label={t('auth.signupPasskey')}
+          label={t(devboxAvailable ? 'auth.signupDevbox' : 'auth.signupPasskey')}
           loadingLabel={t('auth.startPasskey')}
           loading={passkeyLoading}
           disabled={isBusy || !hasValidRegistrationToken || !hasValidRegisterName}
@@ -240,6 +238,7 @@ function RegisterSection({
 
 function LoginSection({
   isBusy,
+  devboxAvailable,
   passkeyLoading,
   handlePasskeyLogin,
   legacyPasskeyAvailable,
@@ -253,7 +252,7 @@ function LoginSection({
         label={t('auth.loginPasskey')}
         loadingLabel={t('auth.startPasskey')}
         loading={passkeyLoading}
-        disabled={isBusy}
+        disabled={isBusy || devboxAvailable === null}
         onClick={handlePasskeyLogin}
       />
       {legacyPasskeyAvailable ? (
@@ -262,11 +261,11 @@ function LoginSection({
           {t('auth.loginLegacyPasskey')}
         </button>
       ) : null}
-      <button type="button" className="btn-secondary w-full" disabled={isBusy} onClick={() => setIsQrLoginOpen(true)}>
+      <button type="button" className="btn-secondary w-full !justify-start !px-[0.9rem] !py-[0.6rem]" disabled={isBusy} onClick={() => setIsQrLoginOpen(true)}>
         <QrCode className="h-4 w-4" />
         {t('auth.loginQr')}
       </button>
-      <button type="button" className="btn-secondary w-full" disabled={isBusy} onClick={() => setIsScannerOpen(true)}>
+      <button type="button" className="btn-secondary w-full !justify-start !px-[0.9rem] !py-[0.6rem]" disabled={isBusy} onClick={() => setIsScannerOpen(true)}>
         <ScanLine className="h-4 w-4" />
         {t('auth.scanInviteQr')}
       </button>
@@ -274,16 +273,19 @@ function LoginSection({
   );
 }
 
-function DevboxSection({ devboxUsers, isBusy, onLogin }) {
+function DevboxSection({ devboxUsers, isBusy, onLogin, expanded, setExpanded, headingRef }) {
   return (
-    <div className="space-y-3 rounded-lg border border-[var(--danger)] p-4">
-      <p className="m-0 text-xs font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">{t('auth.devbox')}</p>
-      <div className="space-y-2">
+    <div className={`fixed bottom-4 right-4 z-50 flex max-h-[60dvh] flex-col gap-2 overflow-hidden rounded-lg border border-[var(--danger)] bg-[var(--app-surface-strong)] p-3 shadow-lg ${expanded ? 'w-[min(17rem,calc(100vw-2rem))]' : 'w-40'}`}>
+      <button ref={headingRef} type="button" className="flex min-h-8 items-center justify-between gap-2 text-left text-xs font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+        {t('auth.devbox')}
+        {expanded ? <ChevronDown size={16} aria-hidden="true" /> : <ChevronUp size={16} aria-hidden="true" />}
+      </button>
+      {expanded && <div className="space-y-1 overflow-y-auto">
         {devboxUsers.length ? devboxUsers.map((user) => (
           <button
             key={user.id}
             type="button"
-            className="btn-secondary w-full items-start justify-start py-3 text-left"
+            className="btn-secondary devbox-user w-full items-start justify-start text-left !min-h-8 !px-2 !py-1 !text-sm"
             onClick={() => onLogin(user.id)}
             disabled={isBusy}
           >
@@ -300,7 +302,7 @@ function DevboxSection({ devboxUsers, isBusy, onLogin }) {
         )) : (
           <p className="m-0 text-sm text-[var(--text-secondary)]">{t('auth.noUsersFound')}</p>
         )}
-      </div>
+      </div>}
     </div>
   );
 }
@@ -343,6 +345,8 @@ export default function Login() {
   const inviteToken = getInviteTokenFromSearch(location.search);
   const [registerForm, setRegisterForm] = useState(registerInitialState);
   const [devboxLoginLoading, setDevboxLoginLoading] = useState(false);
+  const [devboxExpanded, setDevboxExpanded] = useState(true);
+  const devboxHeadingRef = useRef(null);
   const [isScannerOpen, setIsScannerOpen] = useState(false);
   const [isQrLoginOpen, setIsQrLoginOpen] = useState(false);
   const [error, setError] = useState('');
@@ -352,7 +356,7 @@ export default function Login() {
     checkingRegistrationToken,
     registrationTokenValid,
   } = useRegistrationAccess({ isRegisterMode, registrationToken, navigate });
-  const { devboxUsers, devboxAvailable, devboxLoading } = useDevboxUsers({ isRegisterMode, setError });
+  const { devboxUsers, devboxAvailable, devboxLoading } = useDevboxUsers({ setError });
   const hasValidRegistrationToken = hasRegistrationToken && registrationTokenValid;
   const hasValidRegisterName = registerForm.full_name.trim().length >= 3;
   const {
@@ -363,7 +367,12 @@ export default function Login() {
     handlePasskeyLogin,
     handleLegacyPasskeyLogin,
   } = usePasskeyAuth({ navigate, setError });
-  const isBusy = passkeyLoading || devboxLoading || devboxLoginLoading || checkingRegistrationToken;
+  const isBusy = passkeyLoading || devboxLoading || devboxLoginLoading || checkingRegistrationToken || (isRegisterMode && devboxAvailable === null);
+
+  const openDevbox = () => {
+    setDevboxExpanded(true);
+    devboxHeadingRef.current?.focus();
+  };
 
   useEffect(() => {
     rememberAccountDestination(location.search);
@@ -400,6 +409,7 @@ export default function Login() {
       displayName,
       appSettings.phone_enabled ? formatPhoneNumber(registerForm.phone, appSettings.phone_format) : '',
       registrationToken,
+      devboxAvailable,
     );
   };
 
@@ -465,23 +475,21 @@ export default function Login() {
               isBusy={isBusy}
               hasValidRegisterName={hasValidRegisterName}
               passkeyLoading={passkeyLoading}
+              devboxAvailable={devboxAvailable}
               onPasskeySignup={onPasskeySignup}
             />
           ) : (
             <LoginSection
               isBusy={isBusy}
+              devboxAvailable={devboxAvailable}
               passkeyLoading={passkeyLoading}
-              handlePasskeyLogin={handlePasskeyLogin}
+              handlePasskeyLogin={devboxAvailable ? openDevbox : handlePasskeyLogin}
               legacyPasskeyAvailable={legacyPasskeyAvailable}
               handleLegacyPasskeyLogin={handleLegacyPasskeyLogin}
               setIsScannerOpen={setIsScannerOpen}
               setIsQrLoginOpen={setIsQrLoginOpen}
             />
           )}
-
-          {!isRegisterMode && devboxAvailable ? (
-            <DevboxSection devboxUsers={devboxUsers} isBusy={isBusy} onLogin={handleDevboxUserLogin} />
-          ) : null}
 
           <ErrorMessage message={error} />
 
@@ -493,6 +501,10 @@ export default function Login() {
           />
         </form>
       </section>
+
+      {!isRegisterMode && devboxAvailable ? (
+        <DevboxSection devboxUsers={devboxUsers} isBusy={isBusy} onLogin={handleDevboxUserLogin} expanded={devboxExpanded} setExpanded={setDevboxExpanded} headingRef={devboxHeadingRef} />
+      ) : null}
 
       {isScannerOpen ? (
         <QrScannerModal

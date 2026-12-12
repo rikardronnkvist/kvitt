@@ -125,11 +125,12 @@ export default function QrScannerModal({ onClose, onDetected }) {
 
   return (
     <ModalShell
+      compact
       title={t('scanner.modalTitle')}
       description={t('scanner.modalDescription')}
       onClose={onClose}
     >
-      <div className="space-y-4">
+      <div className="flex flex-col gap-4">
         {devices.length > 1 ? (
           <div className="flex items-center gap-2">
             <Camera className="h-4 w-4 shrink-0 text-[var(--text-secondary)]" />
@@ -164,23 +165,24 @@ export default function QrScannerModal({ onClose, onDetected }) {
 
         <p className="m-0 text-xs text-[var(--text-secondary)]">{t('scanner.manualHelp')}</p>
 
-        <div className="flex gap-2">
+        <form className="flex gap-2" onSubmit={(event) => { event.preventDefault(); submitManual(); }}>
           <input
+            className="qr-modal-manual-input"
             value={manualInput}
             onChange={(event) => setManualInput(event.target.value)}
             placeholder={t('scanner.manualPlaceholder')}
+            aria-label={t('scanner.manualPlaceholder')}
           />
-          <button type="button" className="btn-secondary shrink-0" onClick={submitManual}>
+          <button type="submit" className="btn-secondary qr-modal-manual-submit shrink-0">
             <Keyboard className="h-4 w-4" />
             {t('scanner.open')}
           </button>
-        </div>
+        </form>
 
         {error ? (
           <ErrorMessage message={error} className="m-0" />
         ) : (
-          <p className="m-0 inline-flex items-center gap-1 text-xs text-[var(--text-muted)]">
-            <Camera className="h-3.5 w-3.5" />
+          <p className="m-0 text-xs text-[var(--text-secondary)]">
             {t('scanner.allowCameraHint')}
           </p>
         )}

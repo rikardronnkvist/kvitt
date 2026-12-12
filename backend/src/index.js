@@ -101,6 +101,7 @@ function isSensitiveAuthAttempt(req) {
   const authPath = req.path || '';
   return (
     authPath === '/devbox/login'
+    || authPath === '/devbox/register'
     || authPath === '/passkey/register/options'
     || authPath === '/passkey/register/verify'
     || authPath === '/passkey/login/options'

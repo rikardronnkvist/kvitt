@@ -61,7 +61,7 @@ const createTripSchema = z.object({
   area: optionalText(120),
   description: optionalText(1000),
   response_deadline: isoDate.optional().nullable(),
-  date_options: z.array(dateRange).max(MAX_DATE_OPTIONS).optional(),
+  date_options: z.array(dateRange).min(1).max(MAX_DATE_OPTIONS),
 });
 
 const updateTripSchema = z.object({
@@ -81,7 +81,6 @@ const confirmSchema = z.object({
   start_date: isoDate.optional(),
   end_date: isoDate.optional(),
   participant_ids: z.array(z.number().int().positive()).min(1).max(100),
-  group_name: z.string().trim().min(1).max(100).optional(),
 });
 
 function badRequest(res, parsed) {
@@ -275,6 +274,8 @@ router.get('/', (req, res) => {
            t.created_at, t.archived_at, tp.role AS my_role, tp.interest AS my_interest, g.slug AS group_slug,
            (SELECT COUNT(*) FROM trip_participants p WHERE p.trip_id = t.id) AS participant_count,
            (SELECT COUNT(*) FROM trip_date_options o WHERE o.trip_id = t.id) AS date_option_count,
+           (SELECT start_date FROM trip_date_options o WHERE o.trip_id = t.id LIMIT 1) AS proposal_start_date,
+           (SELECT end_date FROM trip_date_options o WHERE o.trip_id = t.id LIMIT 1) AS proposal_end_date,
            (
              SELECT COUNT(*) FROM trip_date_options o
              WHERE o.trip_id = t.id
@@ -292,7 +293,7 @@ router.get('/', (req, res) => {
     ...trip,
     participant_count: Number(trip.participant_count),
     date_option_count: Number(trip.date_option_count),
-    my_unanswered_count: trip.status === 'proposal' ? Number(trip.my_unanswered_count) : 0,
+    my_unanswered_count: trip.status === 'proposal' && Number(trip.date_option_count) > 1 ? Number(trip.my_unanswered_count) : 0,
   })));
 });
 
@@ -310,7 +311,7 @@ router.post('/', (req, res) => {
     `).run(data.name, uniqueTripSlug(data.name), data.area, data.description, data.response_deadline ?? null, req.user.id);
     const tripId = Number(result.lastInsertRowid);
     db.prepare("INSERT INTO trip_participants (trip_id, user_id, role, interest) VALUES (?, ?, 'admin', 'yes')").run(tripId, req.user.id);
-    for (const option of data.date_options ?? []) {
+    for (const option of data.date_options) {
       insertDateOption(tripId, option, req.user.id);
     }
     logActivity({
@@ -490,6 +491,10 @@ router.put('/:id/date-options/:optionId/vote', requireParticipant, requirePropos
   if (!option) {
     return res.status(404).json({ error: tripMessages.dateOptionNotFound });
   }
+  const count = db.prepare('SELECT COUNT(*) AS count FROM trip_date_options WHERE trip_id = ?').get(req.trip.id).count;
+  if (Number(count) < 2) {
+    return res.status(409).json({ error: tripMessages.voteNeedsMultipleDates });
+  }
   const parsed = voteSchema.safeParse(req.body);
   if (!parsed.success) {
     return badRequest(res, parsed);
@@ -650,11 +655,11 @@ router.post('/:id/confirm', requireParticipant, requireTripAdmin, (req, res) => 
   const ipAddress = resolveRequestIp(req);
   const tx = db.transaction(() => {
     // Re-check inside the transaction so two admins cannot create two groups.
-    const current = db.prepare('SELECT status, theme_color FROM trips WHERE id = ?').get(req.trip.id);
+    const current = db.prepare('SELECT status, theme_color, name FROM trips WHERE id = ?').get(req.trip.id);
     if (current?.status !== 'proposal') {
       throw Object.assign(new Error(tripMessages.alreadyConfirmed), { status: 409 });
     }
-    const name = data.group_name ?? req.trip.name;
+    const name = current.name;
     const { groupId, slug } = createGroupForTrip({
       name,
       themeColor: current.theme_color || GROUP_THEME_IDS[req.trip.id % GROUP_THEME_IDS.length],

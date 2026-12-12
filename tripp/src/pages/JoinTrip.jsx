@@ -12,6 +12,7 @@ import QrLoginModal from '../components/QrLoginModal.jsx';
 import { formatDate, formatRange } from '../lib/format.js';
 import { getToken, setToken } from '../lib/session.js';
 import { t } from '../lib/i18n.js';
+import { formatPhoneNumber, getPhonePlaceholder, sanitizePhoneInput } from '../lib/phone.js';
 
 export default function JoinTrip() {
   const { token } = useParams();
@@ -21,6 +22,12 @@ export default function JoinTrip() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [name, setName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [settings, setSettings] = useState(null);
+  const [settingsError, setSettingsError] = useState('');
+  const [devboxAvailable, setDevboxAvailable] = useState(null);
+  const [devboxExpanded, setDevboxExpanded] = useState(true);
+  const devboxHeadingRef = useRef(null);
   const [loggedIn, setLoggedIn] = useState(Boolean(getToken()));
   const [interest, setInterest] = useState(null);
   const [qrLoginOpen, setQrLoginOpen] = useState(false);
@@ -31,6 +38,15 @@ export default function JoinTrip() {
       .then((data) => setInvite(data.trip))
       .catch(() => setInvalid(true));
   }, [token]);
+
+  useEffect(() => {
+    if (loggedIn) return undefined;
+    let active = true;
+    get('/api/settings')
+      .then((data) => { if (active) setSettings(data); })
+      .catch((err) => { if (active) setSettingsError(err.message); });
+    return () => { active = false; };
+  }, [loggedIn]);
 
   const accept = async (answer) => {
     if (!answer) {
@@ -57,7 +73,10 @@ export default function JoinTrip() {
     setBusy(true);
     setError('');
     try {
-      const data = await registerWithPasskey(name.trim(), token);
+      const formattedPhone = settings.phone_enabled ? formatPhoneNumber(phone, settings.phone_format) : '';
+      const data = devboxAvailable
+        ? await post('/api/auth/devbox/register', { displayName: name.trim(), phone: formattedPhone, registration_token: token })
+        : await registerWithPasskey(name.trim(), formattedPhone, token);
       setToken(data.token);
       setLoggedIn(true);
       await accept(interestRef.current);
@@ -114,27 +133,38 @@ export default function JoinTrip() {
                 if (loggedIn) void accept(answer);
               }}
             />
-            {!loggedIn && !interest && <p className="m-0 text-sm text-secondary">{t('join.chooseFirst')}</p>}
+            {!interest && <p className="m-0 text-sm text-secondary">{t(loggedIn ? 'join.chooseAfterLogin' : devboxAvailable ? 'join.chooseDevboxFirst' : 'join.chooseFirst')}</p>}
           </div>
 
           {!loggedIn && (
             <>
               <div className="card flex flex-col gap-3 p-5">
                 <p className="m-0 text-sm font-semibold">{t('auth.alreadyHaveAccount')}</p>
-                <PasskeyLogin disabled={busy || !interest} onLoggedIn={() => { setLoggedIn(true); void accept(interestRef.current); }} />
+                <PasskeyLogin disabled={busy || devboxAvailable === null || (!devboxAvailable && !interest)} onOpenDevbox={devboxAvailable ? () => { setDevboxExpanded(true); devboxHeadingRef.current?.focus(); } : undefined} onLoggedIn={() => { setLoggedIn(true); void accept(interestRef.current); }} />
                 <button type="button" className="btn-secondary flex w-full items-center justify-center gap-2" disabled={busy || !interest} onClick={() => setQrLoginOpen(true)}>
                   <QrCode size={16} aria-hidden="true" />{t('auth.loginQr')}
                 </button>
-                <DevboxLogin disabled={busy || !interest} onLoggedIn={() => { setLoggedIn(true); void accept(interestRef.current); }} />
+                <DevboxLogin disabled={busy} onAvailability={setDevboxAvailable} expanded={devboxExpanded} setExpanded={setDevboxExpanded} headingRef={devboxHeadingRef} onLoggedIn={() => {
+                  setError('');
+                  setLoggedIn(true);
+                  if (interestRef.current) void accept(interestRef.current);
+                }} />
               </div>
               <form onSubmit={register} className="card flex flex-col gap-3 p-5">
                 <p className="m-0 text-sm font-semibold">{t('auth.newHere')}</p>
                 <label className="flex flex-col gap-1 text-sm" htmlFor="register-name">
-                  {t('auth.yourName')}
-                  <input id="register-name" className="field" required maxLength={100} autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} />
+                  {t('auth.fullName')}
+                  <input id="register-name" className="field" required minLength={3} maxLength={100} autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} />
                 </label>
-                <button type="submit" className="btn-secondary flex items-center justify-center gap-2" disabled={busy || !interest || !name.trim()}>
-                  <UserPlus size={16} aria-hidden="true" />{t('auth.createAccount')}
+                {settings?.phone_enabled && (
+                  <label className="flex flex-col gap-1 text-sm" htmlFor="register-phone">
+                    {t('auth.phoneLabel')}
+                    <input id="register-phone" className="field" type="tel" maxLength={30} autoComplete="tel" pattern="[\d+\-\s]*" placeholder={getPhonePlaceholder(settings.phone_format)} value={phone} onChange={(event) => setPhone(sanitizePhoneInput(event.target.value))} onBlur={(event) => setPhone(formatPhoneNumber(event.target.value, settings.phone_format))} />
+                  </label>
+                )}
+                <ErrorText message={settingsError} />
+                <button type="submit" className="btn-secondary flex items-center justify-center gap-2" disabled={busy || !interest || name.trim().length < 3 || !settings || devboxAvailable === null}>
+                  <UserPlus size={16} aria-hidden="true" />{t(devboxAvailable ? 'auth.createDevboxAccount' : 'auth.createAccount')}
                 </button>
               </form>
             </>

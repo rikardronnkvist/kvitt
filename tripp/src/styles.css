@@ -119,6 +119,11 @@ html, body {
 }
 .btn-secondary:disabled { opacity: 0.6; }
 
+.devbox-user:not(:disabled):is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--text) 14%, var(--surface));
+  border-color: var(--accent);
+}
+
 .login-passkey {
   display: flex;
   align-items: center;

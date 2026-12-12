@@ -76,6 +76,10 @@ export const inviteMessages = {
 
 export const passkeyMessages = {
   invalidRpId: 'Ogiltig passkey-adress.',
+  invalidRegistration: 'Ogiltiga registreringsuppgifter.',
+  registrationDenied: 'Registrering är inte tillgänglig med den här länken.',
+  devboxOnly: 'Hittades inte.',
+  devboxPasskey: 'Devbox (inte en riktig Passkey)',
 };
 
 export const tripMessages = {
@@ -86,6 +90,7 @@ export const tripMessages = {
   notProposal: 'Resan är redan bekräftad.',
   alreadyConfirmed: 'Resan är redan bekräftad.',
   dateOptionNotFound: 'Datumförslaget hittades inte.',
+  voteNeedsMultipleDates: 'Omröstning kräver minst två datumförslag.',
   participantNotFound: 'Deltagaren hittades inte.',
   lastAdmin: 'Resan måste ha minst en administratör.',
   creatorMustBeInterested: 'Resans skapare måste vara intresserad.',

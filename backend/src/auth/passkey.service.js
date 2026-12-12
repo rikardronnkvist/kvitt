@@ -13,6 +13,7 @@ import { getAuthUserById, signToken } from './token.js';
 import { getPhoneAndSwishEnabled, isValidInviteToken, isValidRegistrationAccessToken } from '../utils/settings.js';
 import { logActivity, tryLogActivity } from '../utils/activity-log.js';
 import { passkeyMessages } from '../i18n/sv-se.js';
+import { isDevboxEnabled } from '../utils/devbox-mode.js';
 
 function createHttpError(status, message) {
   const error = new Error(message);
@@ -137,6 +138,45 @@ function getUserForPasskeyEnrollment(userId) {
     FROM users
     WHERE id = ?
   `).get(userId);
+}
+
+export function createDevboxRegistration(displayName, phone, registrationToken, context = {}) {
+  if (!isDevboxEnabled()) {
+    throw createHttpError(404, passkeyMessages.devboxOnly);
+  }
+  if (!isValidRegistrationAccessToken(registrationToken) && !isValidInviteToken(registrationToken)) {
+    throw createHttpError(403, passkeyMessages.registrationDenied);
+  }
+
+  const savedPhone = getPhoneAndSwishEnabled() && phone?.trim() ? phone.trim() : null;
+  const result = db.transaction(() => {
+    const userId = createPasskeyUser(displayName, savedPhone, randomUUID());
+    const passkeyId = savePasskey({
+      userId,
+      credentialID: randomUUID(),
+      name: passkeyMessages.devboxPasskey,
+      publicKey: Uint8Array.of(0xff),
+      counter: 0,
+      deviceType: 'singleDevice',
+      backedUp: false,
+      rpID: getWebAuthnConfig().rpID,
+    });
+    logActivity({
+      eventType: 'auth.user.created', action: 'create', actorUserId: userId,
+      targetUserId: userId, entityType: 'user', entityId: userId,
+      metadata: { source: 'devbox', full_name: displayName, has_phone: Boolean(savedPhone) },
+      ipAddress: context.ipAddress || null,
+    });
+    logActivity({
+      eventType: 'auth.passkey.created', action: 'create', actorUserId: userId,
+      targetUserId: userId, entityType: 'passkey', entityId: passkeyId,
+      metadata: { mode: 'devbox', device_type: 'singleDevice', backed_up: false },
+      ipAddress: context.ipAddress || null,
+    });
+    return { userId };
+  })();
+  const user = getAuthUserById(result.userId);
+  return { token: signToken(user), user };
 }
 
 function getPasskeysForUser(userId) {

@@ -8,6 +8,7 @@ import {
   registerWithPasskey,
 } from '../auth/passkey.js';
 import { t } from '../lib/i18n.js';
+import { post } from '../api/client.js';
 import { navigateAfterLogin } from '../lib/postLoginNavigation.js';
 
 export function usePasskeyAuth({ navigate, setError }) {
@@ -56,8 +57,8 @@ export function usePasskeyAuth({ navigate, setError }) {
     return false;
   };
 
-  const handlePasskeySignup = async (displayName, phone, registrationToken) => {
-    if (!ensurePasskeySupport()) {
+  const handlePasskeySignup = async (displayName, phone, registrationToken, devboxAvailable = false) => {
+    if (!devboxAvailable && !ensurePasskeySupport()) {
       return;
     }
 
@@ -65,7 +66,9 @@ export function usePasskeyAuth({ navigate, setError }) {
     setPasskeyFailed(false);
     setPasskeyLoading(true);
     try {
-      const data = await registerWithPasskey(displayName, phone, registrationToken);
+      const data = devboxAvailable
+        ? await post('/api/auth/devbox/register', { displayName, phone, registration_token: registrationToken })
+        : await registerWithPasskey(displayName, phone, registrationToken);
       finishAuth(data);
     } catch (error) {
       setPasskeyFailed(true);

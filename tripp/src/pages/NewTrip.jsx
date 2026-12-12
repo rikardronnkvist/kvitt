@@ -11,7 +11,7 @@ const emptyRange = () => ({ key: crypto.randomUUID(), start_date: '', end_date: 
 export default function NewTrip() {
   const navigate = useNavigate();
   const [form, setForm] = useState({ name: '', description: '', response_deadline: '' });
-  const [options, setOptions] = useState([]);
+  const [options, setOptions] = useState(() => [emptyRange()]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -61,14 +61,16 @@ export default function NewTrip() {
               value={option}
               onChange={(next) => setOptions(options.map((entry, i) => (i === index ? next : entry)))}
             />
-            <button
-              type="button"
-              aria-label={t('common.remove')}
-              className="absolute right-1 top-1 flex h-11 w-11 items-center justify-center text-secondary"
-              onClick={() => setOptions(options.filter((_, i) => i !== index))}
-            >
-              <X size={18} aria-hidden="true" />
-            </button>
+            {options.length > 1 && (
+              <button
+                type="button"
+                aria-label={t('common.remove')}
+                className="absolute right-1 top-1 flex h-11 w-11 items-center justify-center text-secondary"
+                onClick={() => setOptions(options.filter((_, i) => i !== index))}
+              >
+                <X size={18} aria-hidden="true" />
+              </button>
+            )}
           </div>
         ))}
         <button type="button" className="btn-secondary flex items-center justify-center gap-1" onClick={() => setOptions([...options, emptyRange()])}>

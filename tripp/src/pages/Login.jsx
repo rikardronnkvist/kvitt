@@ -16,6 +16,9 @@ export default function Login() {
   const navigate = useNavigate();
   const [qrLoginOpen, setQrLoginOpen] = useState(false);
   const [scannerOpen, setScannerOpen] = useState(false);
+  const [devboxAvailable, setDevboxAvailable] = useState(null);
+  const [devboxExpanded, setDevboxExpanded] = useState(true);
+  const devboxHeadingRef = useRef(null);
   const scannerActiveRef = useRef(false);
 
   useEffect(() => () => { scannerActiveRef.current = false; }, []);
@@ -80,6 +83,8 @@ export default function Login() {
           <p className="m-0 text-sm text-secondary">{t('auth.loginHint')}</p>
           <PasskeyLogin
             buttonClassName="btn-secondary login-passkey w-full"
+            disabled={devboxAvailable === null}
+            onOpenDevbox={devboxAvailable ? () => { setDevboxExpanded(true); devboxHeadingRef.current?.focus(); } : undefined}
             onLoggedIn={() => navigate(consumeAfterLogin(), { replace: true })}
           />
           <button type="button" className="btn-secondary flex w-full items-center justify-start gap-2 text-sm" onClick={() => setQrLoginOpen(true)}>
@@ -88,7 +93,7 @@ export default function Login() {
           <button type="button" className="btn-secondary flex w-full items-center justify-start gap-2 text-sm" onClick={() => { scannerActiveRef.current = true; setScannerOpen(true); }}>
             <ScanLine size={16} aria-hidden="true" />{t('auth.scanQr')}
           </button>
-          <DevboxLogin onLoggedIn={() => navigate(consumeAfterLogin(), { replace: true })} />
+          <DevboxLogin onAvailability={setDevboxAvailable} expanded={devboxExpanded} setExpanded={setDevboxExpanded} headingRef={devboxHeadingRef} onLoggedIn={() => navigate(consumeAfterLogin(), { replace: true })} />
           <p className="m-0 text-center text-sm text-secondary">{t('auth.noAccount')}</p>
         </div>
       </section>

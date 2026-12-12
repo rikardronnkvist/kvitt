@@ -4,8 +4,8 @@ import fs from 'node:fs';
 import { z } from 'zod';
 import { db } from '../db/database.js';
 import requireAuth, { requireInteractiveSession } from '../middleware/auth.js';
-import passkeyRoutes from '../auth/passkey.routes.js';
-import { isPasskeyMigrationRequired } from '../auth/passkey.service.js';
+import passkeyRoutes, { registerOptionsSchema } from '../auth/passkey.routes.js';
+import { createDevboxRegistration, isPasskeyMigrationRequired } from '../auth/passkey.service.js';
 import qrLoginRoutes from '../auth/qr-login.routes.js';
 import {
   API_TOKEN_SCOPES,
@@ -25,6 +25,7 @@ import {
 } from '../utils/avatar-icons.js';
 import { isDevboxEnabled } from '../utils/devbox-mode.js';
 import { getPhoneAndSwishEnabled } from '../utils/settings.js';
+import { passkeyMessages } from '../i18n/sv-se.js';
 
 const router = express.Router();
 
@@ -208,6 +209,22 @@ router.post('/devbox/login', (req, res) => {
   });
 
   return res.json({ token: signToken(user), user });
+});
+
+router.post('/devbox/register', (req, res, next) => {
+  if (!isDevboxEnabled()) {
+    return res.status(404).json({ error: passkeyMessages.devboxOnly });
+  }
+  const parsed = registerOptionsSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: passkeyMessages.invalidRegistration, details: parsed.error.flatten() });
+  }
+  try {
+    const { displayName, phone, registration_token: registrationToken } = parsed.data;
+    return res.status(201).json(createDevboxRegistration(displayName, phone, registrationToken, { ipAddress: resolveRequestIp(req) }));
+  } catch (error) {
+    return next(error);
+  }
 });
 
 router.get('/me', requireAuth, requireInteractiveSession, (req, res) => {

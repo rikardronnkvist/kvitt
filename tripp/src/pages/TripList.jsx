@@ -8,7 +8,11 @@ import { t } from '../lib/i18n.js';
 import { getTripTheme } from '../lib/tripTheme.js';
 
 function TripRow({ trip }) {
-  const dates = trip.start_date ? formatRange(trip.start_date, trip.end_date) : t('trips.datesOpen');
+  const dates = trip.start_date
+    ? formatRange(trip.start_date, trip.end_date)
+    : trip.date_option_count === 1 && trip.proposal_start_date && trip.proposal_end_date
+      ? formatRange(trip.proposal_start_date, trip.proposal_end_date)
+      : t('trips.datesOpen');
   const theme = getTripTheme(trip);
   return (
     <Link to={`/trips/${encodeURIComponent(trip.slug)}`} className="card flex h-full flex-col gap-5 overflow-hidden text-left shadow-[var(--shadow-soft)] transition hover:-translate-y-0.5" style={{ color: 'var(--text)', background: theme.bgSoft, borderColor: theme.borderSoft }}>

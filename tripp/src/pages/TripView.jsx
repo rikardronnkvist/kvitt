@@ -51,7 +51,7 @@ function DateOptionCard({ option, best, people, isAdmin, onVote, onRemove, busy 
           )}
         </div>
       </div>
-      <div className="text-xs text-secondary">{t('trip.counts', option.counts)}</div>
+      {onVote && <div className="text-xs text-secondary">{t('trip.counts', option.counts)}</div>}
       {onVote && (
         <AnswerButtons
           label={formatRange(option.start_date, option.end_date)}
@@ -115,9 +115,8 @@ function InviteCard({ trip, onCreate, busy }) {
 }
 
 function ConfirmCard({ trip, bestOptionId, onConfirm, busy }) {
-  const [choice, setChoice] = useState(bestOptionId ? String(bestOptionId) : 'custom');
+  const [choice, setChoice] = useState(bestOptionId ? String(bestOptionId) : trip.date_options.length === 1 ? String(trip.date_options[0].id) : 'custom');
   const [custom, setCustom] = useState({ start_date: '', end_date: '' });
-  const [groupName, setGroupName] = useState(trip.name);
   const [selected, setSelected] = useState(() => new Set(trip.participants
     .filter((person) => person.interest !== 'no' || person.id === getCurrentUserId())
     .map((person) => person.id)));
@@ -131,7 +130,7 @@ function ConfirmCard({ trip, bestOptionId, onConfirm, busy }) {
   const submit = (event) => {
     event.preventDefault();
     const dates = choice === 'custom' ? custom : { option_id: Number(choice) };
-    onConfirm({ ...dates, participant_ids: [...selected], group_name: groupName });
+    onConfirm({ ...dates, participant_ids: [...selected] });
   };
 
   return (
@@ -143,7 +142,7 @@ function ConfirmCard({ trip, bestOptionId, onConfirm, busy }) {
           <label key={option.id} className="flex min-h-11 items-center gap-2 text-sm">
             <input type="radio" name="confirm-date" value={option.id} checked={choice === String(option.id)} onChange={(event) => setChoice(event.target.value)} />
             {formatRange(option.start_date, option.end_date)}
-            <span className="text-xs text-secondary">{t('trip.counts', option.counts)}</span>
+            {trip.date_options.length > 1 && <span className="text-xs text-secondary">{t('trip.counts', option.counts)}</span>}
           </label>
         ))}
         <label className="flex min-h-11 items-center gap-2 text-sm">
@@ -163,10 +162,6 @@ function ConfirmCard({ trip, bestOptionId, onConfirm, busy }) {
           </label>
         ))}
       </fieldset>
-      <label className="flex flex-col gap-1 text-sm font-semibold" htmlFor="group-name">
-        {t('trip.groupName')}
-        <input id="group-name" className="field font-normal" required maxLength={100} value={groupName} onChange={(event) => setGroupName(event.target.value)} />
-      </label>
       <button type="submit" className="btn-primary" disabled={busy || selected.size === 0}>{t('trip.confirmButton')}</button>
     </form>
   );
@@ -332,7 +327,11 @@ export default function TripView() {
               </h2>
               <p className="m-0 mt-3 flex items-start gap-2 text-sm font-semibold">
                 <CalendarDays size={18} className="shrink-0" aria-hidden="true" />
-                {isProposal ? t('trips.datesOpen') : `${formatRange(trip.start_date, trip.end_date)} · ${formatRangeDetail(trip.start_date, trip.end_date)}`}
+                {isProposal
+                  ? trip.date_options.length === 1
+                    ? `${formatRange(trip.date_options[0].start_date, trip.date_options[0].end_date)} · ${formatRangeDetail(trip.date_options[0].start_date, trip.date_options[0].end_date)}`
+                    : t('trips.datesOpen')
+                  : `${formatRange(trip.start_date, trip.end_date)} · ${formatRangeDetail(trip.start_date, trip.end_date)}`}
               </p>
             </section>
           </div>
@@ -425,11 +424,11 @@ export default function TripView() {
             <DateOptionCard
               key={option.id}
               option={option}
-              best={option.id === bestOptionId}
+              best={trip.date_options.length > 1 && option.id === bestOptionId}
               people={people}
               isAdmin={isAdmin && !isArchived}
               busy={busy || isArchived}
-              onVote={(answer) => run(() => put(`${base}/date-options/${option.id}/vote`, { answer }))}
+              onVote={trip.date_options.length > 1 ? (answer) => run(() => put(`${base}/date-options/${option.id}/vote`, { answer })) : null}
               onRemove={() => run(() => del(`${base}/date-options/${option.id}`))}
             />
           ))}

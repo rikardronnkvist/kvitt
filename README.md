@@ -127,9 +127,9 @@ Tripp is a separate PWA in [`tripp/`](tripp/) built as its own container (`kvitt
 
 Flow in the current MVP:
 
-1. Anyone logged in creates a **trip proposal** with optional date options and becomes its admin.
-2. The admin shares an invite link (`TRIPP_PUBLIC_ORIGIN/join/<token>`). Invitees select their interest, log in with their Kvitt passkey or create a Kvitt account, and then answer each date option (Passar / Kanske / Passar inte). The selected interest is saved when they join. The trip creator is always interested.
-3. An admin **confirms** the trip: picks the dates and who is going. This creates one Kvitt group with those participants, which is where expenses are shared. Only archived trips can be deleted; deleting a trip leaves any linked Kvitt group and its expenses and settlements archived.
+1. Anyone logged in creates a **trip proposal** with at least one date option and becomes its admin.
+2. The admin shares an invite link (`TRIPP_PUBLIC_ORIGIN/join/<token>`). Invitees select their interest and log in with their Kvitt passkey or create a Kvitt account. When there are multiple date options, participants can answer each one (Passar / Kanske / Passar inte). The selected interest is saved when they join. The trip creator is always interested.
+3. An admin **confirms** the trip: picks the dates and who is going. This creates one Kvitt group with the trip's name and those participants, which is where expenses are shared. Only archived trips can be deleted; deleting a trip leaves any linked Kvitt group and its expenses and settlements archived.
 
 Trip admins can choose a proposal's color theme. On confirmation, the theme carries over to the Kvitt group; subsequent changes in either app use the group's shared theme. Group members can change it unless the group is archived. Open views refresh on return to the tab and periodically while visible.
 
@@ -235,7 +235,7 @@ The backend starts on `http://localhost:3000`, Kvitt on `http://localhost:5173`,
 
 The root development command enables the Tripp API by default, sets its public origin to `http://localhost:5174` when not configured, and adds that origin to `PASSKEY_ORIGIN` for local passkey login. Explicit `TRIPP_ENABLED` and `TRIPP_PUBLIC_ORIGIN` settings are respected; set `TRIPP_ENABLED=true` if it is explicitly disabled in `backend/.env`. These defaults do not apply to production or to the standalone backend command below.
 
-Devbox quick-login is available in both Kvitt and Tripp when the backend is started with `npm run dev` (watch mode).
+Devbox quick-login and registration are available in both Kvitt and Tripp when the backend is started with `npm run dev` (watch mode). Registration still requires a valid registration or invite link, but creates a clearly labelled placeholder instead of a real passkey. These test accounts can only use Devbox quick-login until a real passkey is added; do not use Devbox with production data.
 
 Alternatively, run each in a separate terminal:
 
