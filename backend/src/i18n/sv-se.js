@@ -97,6 +97,7 @@ export const tripMessages = {
   alreadyConfirmed: 'Resan är redan bekräftad.',
   dateOptionNotFound: 'Datumförslaget hittades inte.',
   voteNeedsMultipleDates: 'Omröstning kräver minst två datumförslag.',
+  notInterestedCannotVote: 'Du kan inte rösta på datum när du har markerat att du inte är intresserad.',
   participantNotFound: 'Deltagaren hittades inte.',
   lastAdmin: 'Resan måste ha minst en administratör.',
   creatorMustBeInterested: 'Resans skapare måste vara intresserad.',
