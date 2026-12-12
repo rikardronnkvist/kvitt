@@ -136,7 +136,7 @@ Flow in the current MVP:
 
 Trip admins can choose a proposal's color theme. On confirmation, the theme carries over to the Kvitt group; subsequent changes in either app use the group's shared theme. Group members can change it unless the group is archived. Open views refresh on return to the tab and periodically while visible.
 
-Trip URLs use name-based slugs. When a proposal is confirmed, its name and slug follow the Kvitt group; renaming from either app updates both. A rename changes the URL, and old Tripp URLs may no longer work.
+Trip URLs use name-based slugs. Renaming a trip in Tripp updates its linked Kvitt group's name and slug. The linked group's name field is read-only in Kvitt; other group settings remain available. A rename changes the URL, and old Tripp URLs may no longer work.
 
 The trip overview shows confirmed trips first, followed by proposals and archived trips, with each category starting a new row and no section headings. Proposals carry a "Förslag" badge; archived cards use Kvitt's gray archive styling and an "Arkiverad" badge. Confirmed trips have no status badge.
 

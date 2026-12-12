@@ -625,6 +625,7 @@
     "archiveGroup": "Arkivera grupp",
     "linkedTrip": "Kopplad till en resa i Tripp",
     "tripGroupCannotBeArchived": "En grupp som är kopplad till en resa kan inte arkiveras i Kvitt.",
+    "tripGroupNameReadOnly": "Gruppnamnet följer resans namn och ändras i Tripp.",
     "archiveGroupDescription": "Arkivera gruppen för att göra den skrivskyddad.",
     "archiveGroupWarning": "Alla medlemmar måste ha balans 0 innan du kan arkivera."
   }

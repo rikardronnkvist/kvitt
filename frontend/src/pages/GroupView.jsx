@@ -713,9 +713,11 @@ function GroupSettingsModal({
               <input
                 type="text"
                 value={groupNameDraft}
+                readOnly={Boolean(group?.has_linked_trip)}
+                title={group?.has_linked_trip ? t('groupView.tripGroupNameReadOnly') : undefined}
                 onChange={(event) => setGroupNameDraft(event.target.value)}
                 onKeyDown={(event) => {
-                  if (event.key === 'Enter') {
+                  if (event.key === 'Enter' && !group?.has_linked_trip) {
                     event.preventDefault();
                     handleRenameGroup();
                   }
@@ -727,7 +729,7 @@ function GroupSettingsModal({
               type="button"
               className="btn-secondary"
               onClick={handleRenameGroup}
-              disabled={isArchived || renamingGroup || !groupNameDraft.trim() || groupNameDraft.trim() === (group?.name || '').trim()}
+              disabled={Boolean(group?.has_linked_trip) || isArchived || renamingGroup || !groupNameDraft.trim() || groupNameDraft.trim() === (group?.name || '').trim()}
             >
               Byt gruppnamn
             </button>
