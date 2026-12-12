@@ -85,6 +85,7 @@ Policy:
 | `TRIPP_ENABLED` | `backend` | `false` | Enables the Tripp API (`/api/trips`, `/api/trip-invites`). When off, the routes are not mounted and Kvitt behaves as before. |
 | `TRIPP_PUBLIC_ORIGIN` | `backend` | _(none)_ | Tripp public origin, used for trip invite links and Tripp notification links. |
 | `TRIPP_PORT` | Compose (host) | `8081` | Host port mapped to the optional `tripp` container. |
+| `WEATHER_USER_AGENT` | `backend` | _(empty)_ | Identifying User-Agent for MET Norway Locationforecast requests. Required for fresh weather forecasts; without it, cached forecasts can still be returned, otherwise the weather API returns HTTP 503. |
 | `CORS_ALLOWED_ORIGINS` | `backend` | `PASSKEY_ORIGIN` | Comma-separated CORS allowlist; no wildcard or cross-origin credentials. |
 | `KVITT_LANGUAGE` | `frontend` (runtime env) | `sv-se` | Active UI language served via runtime config. Current supported value is `sv-se`. |
 | `VITE_LANGUAGE` | `frontend` (build env / local dev) | `sv-se` | Build-time fallback language used in local Vite development. |
@@ -96,6 +97,17 @@ Policy:
 | `VAPID_PUBLIC_KEY` | `backend` | _(none)_ | VAPID public key for Web Push notifications. Leave empty to disable push. |
 | `VAPID_PRIVATE_KEY` | `backend` | _(none)_ | VAPID private key. Keep this secret. |
 | `VAPID_CONTACT_EMAIL` | `backend` | `admin@mydomain.se` | Contact email sent in VAPID headers. Change to a real address in production. |
+
+For Docker Compose, setting `WEATHER_USER_AGENT` in `.env` alone does not pass it to the backend container. Add an override, for example in `docker-compose.override.yml`:
+
+```yaml
+services:
+  backend:
+    environment:
+      - WEATHER_USER_AGENT=${WEATHER_USER_AGENT}
+```
+
+Set `WEATHER_USER_AGENT` in `.env` to an identifier with contact information, for example `WEATHER_USER_AGENT="Kvitt/1.4.5 contact@example.com"`, replacing the email address with your own.
 
 ### Language configuration
 Frontend translations are stored in:
