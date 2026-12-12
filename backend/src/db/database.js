@@ -714,6 +714,15 @@ function createTripSchema() {
       place_id INTEGER NOT NULL REFERENCES trip_places(id) ON DELETE CASCADE
     );
 
+    CREATE TABLE IF NOT EXISTS weather_cache (
+      lat REAL NOT NULL,
+      lng REAL NOT NULL,
+      payload TEXT NOT NULL,
+      expires_at TEXT NOT NULL,
+      last_modified TEXT,
+      PRIMARY KEY (lat, lng)
+    );
+
     CREATE INDEX IF NOT EXISTS idx_trip_participants_user_id ON trip_participants(user_id);
     CREATE INDEX IF NOT EXISTS idx_trip_date_options_trip_id ON trip_date_options(trip_id);
     CREATE INDEX IF NOT EXISTS idx_trip_date_votes_user_id ON trip_date_votes(user_id);
