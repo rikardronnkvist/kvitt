@@ -11,6 +11,7 @@ import { calculateMemberBalances } from '../utils/balance.js';
 import { getFrontendPublicOrigin, getTrippPublicOrigin } from '../utils/public-origin.js';
 import { tripMessages } from '../i18n/sv-se.js';
 import { renameGroupAndLinkedTrip, uniqueTripSlug } from '../utils/trip-group.js';
+import { getWeatherForecast, WeatherUnavailableError } from '../services/weather.js';
 
 const router = express.Router();
 const tripRateLimit = rateLimit({
@@ -868,6 +869,31 @@ router.delete('/:id/places/:placeId', requireParticipant, requireGroupMember, (r
   db.prepare('DELETE FROM trip_places WHERE id = ? AND trip_id = ?').run(place.id, req.trip.id);
   touchTrip(req.trip.id);
   return res.status(204).end();
+});
+
+router.get('/:id/places/:placeId/weather', requireParticipant, requireGroupMember, async (req, res) => {
+  const placeId = /^\d+$/u.test(String(req.params.placeId)) ? Number(req.params.placeId) : null;
+  const place = placeId ? db.prepare('SELECT lat, lng FROM trip_places WHERE id = ? AND trip_id = ?').get(placeId, req.trip.id) : null;
+  if (!place) {
+    return res.status(404).json({ error: tripMessages.invalidData });
+  }
+
+  const today = new Date().toISOString().slice(0, 10);
+  const endInSevenDays = new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10);
+  try {
+    const result = await getWeatherForecast({
+      lat: place.lat,
+      lng: place.lng,
+      startDate: req.trip.start_date ?? today,
+      endDate: req.trip.end_date ?? endInSevenDays,
+    });
+    return res.json({ ...result, forecast: result.forecast });
+  } catch (error) {
+    if (error instanceof WeatherUnavailableError) {
+      return res.status(503).json({ error: tripMessages.weatherUnavailable });
+    }
+    return res.status(503).json({ error: tripMessages.weatherUnavailable });
+  }
 });
 
 export default router;

@@ -114,5 +114,6 @@ export const tripMessages = {
   deleteRequiresArchive: 'Resan måste vara arkiverad innan den kan raderas.',
   deleteGroupOwnerRequired: 'Endast gruppens skapare kan radera den kopplade resan.',
   invalidInvite: 'Inbjudningslänken har gått ut eller är ogiltig.',
+  weatherUnavailable: 'Väderprognosen är tillfälligt otillgänglig.',
   rateLimited: 'För många anrop. Försök igen om en stund.',
 };
