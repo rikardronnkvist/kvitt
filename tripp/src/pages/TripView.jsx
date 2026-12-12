@@ -614,6 +614,13 @@ export default function TripView() {
         </section>
       )}
 
+      {isConfirmed && activeView === 'lists' && (
+        <section className="flex flex-col gap-4" aria-label={t('trip.lists')}>
+          <h1 className="m-0 text-2xl font-bold">{t('trip.lists')}</h1>
+          <p className="m-0 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4 text-sm text-secondary">{t('trip.listsUpcoming')}</p>
+        </section>
+      )}
+
       {isConfirmed && activeView === 'places' && (
         <section className="flex flex-col gap-4" aria-label={t('trip.places')}>
           <h1 className="m-0 text-2xl font-bold">{t('trip.places')}</h1>
