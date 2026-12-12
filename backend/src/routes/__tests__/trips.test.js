@@ -358,28 +358,73 @@ describe('trip proposals', () => {
     expect(missing.body.error).toBe('Platsen hittades inte.');
   });
 
+  it('defaults weather visibility for the first three places and preserves explicit choices', async () => {
+    const trip = await createProposal();
+    await request('POST', `/api/trips/${trip.id}/confirm`, adminId, {
+      option_id: trip.date_options[0].id, participant_ids: [adminId],
+    });
+    const places = [];
+    for (let i = 0; i < 4; i += 1) {
+      const response = await request('POST', `/api/trips/${trip.id}/places`, adminId, {
+        name: `Plats ${i}`, lat: 59, lng: 18,
+      });
+      expect(response.status).toBe(201);
+      places.push(response.body);
+    }
+    expect(places.map((place) => place.show_weather)).toEqual([true, true, true, false]);
+    expect((await request('PATCH', `/api/trips/${trip.id}/places/${places[0].id}`, adminId, { show_weather: false })).body.show_weather).toBe(false);
+    expect((await request('PATCH', `/api/trips/${trip.id}/places/${places[3].id}`, adminId, { show_weather: true, sort: -1 })).body.show_weather).toBe(true);
+    expect((await request('PATCH', `/api/trips/${trip.id}/places/${places[3].id}`, adminId, { show_weather: 1 })).status).toBe(400);
+    expect((await request('PATCH', `/api/trips/${trip.id}/places/${places[3].id}`, outsiderId, { show_weather: false })).status).toBe(404);
+    const explicit = await request('POST', `/api/trips/${trip.id}/places`, adminId, {
+      name: 'Extra plats', lat: 59, lng: 18, show_weather: true,
+    });
+    expect(explicit.body.show_weather).toBe(true);
+    initializeDatabase();
+    let listed = (await request('GET', `/api/trips/${trip.id}/places`, adminId)).body;
+    expect(listed.map((place) => place.show_weather)).toEqual([true, false, true, true, true]);
+
+    const other = await createProposal({ name: 'Andra resan' });
+    await request('POST', `/api/trips/${other.id}/confirm`, adminId, {
+      option_id: other.date_options[0].id, participant_ids: [adminId],
+    });
+    const otherPlace = await request('POST', `/api/trips/${other.id}/places`, adminId, { name: 'Annan plats', lat: 59, lng: 18, show_weather: false });
+    expect(otherPlace.body.show_weather).toBe(false);
+    db.exec('ALTER TABLE trip_places DROP COLUMN show_weather');
+    initializeDatabase();
+    listed = (await request('GET', `/api/trips/${trip.id}/places`, adminId)).body;
+    expect(listed.map((place) => place.show_weather)).toEqual([true, true, true, false, false]);
+    expect((await request('GET', `/api/trips/${other.id}/places`, adminId)).body[0].show_weather).toBe(true);
+    await request('PATCH', `/api/trips/${trip.id}/places/${places[1].id}`, adminId, { show_weather: false });
+    await request('DELETE', `/api/trips/${trip.id}/places/${explicit.body.id}`, adminId);
+    initializeDatabase();
+    expect((await request('GET', `/api/trips/${trip.id}/places`, adminId)).body.find((place) => place.id === places[1].id).show_weather).toBe(false);
+  });
+
   it('shows current forecasts even when the trip is far in the future', async () => {
     const futureDate = new Date(Date.now() + 180 * 86_400_000).toISOString().slice(0, 10);
-    const today = new Date().toISOString().slice(0, 10);
+    const now = new Date();
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kathmandu', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
     const trip = await createProposal({ date_options: [{ start_date: futureDate, end_date: futureDate }] });
     await request('POST', `/api/trips/${trip.id}/confirm`, adminId, {
       option_id: trip.date_options[0].id, participant_ids: [adminId],
     });
     const place = await request('POST', `/api/trips/${trip.id}/places`, adminId, {
-      name: 'Test', lat: 27.123, lng: 84.456,
+      name: 'Test', lat: 27.7172, lng: 85.324,
     });
     vi.stubEnv('WEATHER_USER_AGENT', 'Kvitt test');
     const originalFetch = globalThis.fetch;
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation((input, options) => {
       if (!String(input).startsWith('https://api.met.no/')) return originalFetch(input, options);
       return Promise.resolve(new Response(JSON.stringify({
-        properties: { timeseries: [{ time: `${today}T12:00:00Z`, data: { instant: { details: { air_temperature: 10, wind_speed: 3 } } } }] },
+        properties: { timeseries: [{ time: now.toISOString(), data: { instant: { details: { air_temperature: 10, wind_speed: 3 } } } }] },
       }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
     });
     try {
       const response = await request('GET', `/api/trips/${trip.id}/places/${place.body.id}/weather`, adminId);
       expect(response.status).toBe(200);
       expect(response.body.forecast.map((day) => day.date)).toEqual([today]);
+      expect(response.body.time_zone).toBe('Asia/Kathmandu');
       expect(fetchSpy).toHaveBeenCalled();
     } finally {
       fetchSpy.mockRestore();

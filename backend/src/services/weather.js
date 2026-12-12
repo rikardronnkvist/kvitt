@@ -1,4 +1,6 @@
 import { db } from '../db/database.js';
+import { find as findTimeZones } from 'geo-tz/all';
+import { getTimes } from 'suncalc';
 
 const MET_FORECAST_URL = 'https://api.met.no/weatherapi/locationforecast/2.0/compact';
 const DEFAULT_CACHE_SECONDS = 60 * 60;
@@ -10,19 +12,19 @@ export function roundCacheCoordinates(lat, lng) {
   };
 }
 
-export function normalizeWeatherForecast(payload) {
+function weatherSamples(payload) {
   const timeseries = payload?.properties?.timeseries;
   if (!Array.isArray(timeseries)) {
     throw new Error('Invalid weather provider payload');
   }
 
-  const byDate = new Map();
+  const samples = [];
   for (const entry of timeseries) {
-    const date = typeof entry.time === 'string' ? entry.time.slice(0, 10) : null;
+    const time = typeof entry.time === 'string' ? Date.parse(entry.time) : NaN;
     const details = entry.data?.instant?.details;
     const temperature = Number(details?.air_temperature);
     const wind = Number(details?.wind_speed);
-    if (!date || !Number.isFinite(temperature) || !Number.isFinite(wind)) continue;
+    if (!Number.isFinite(time) || !Number.isFinite(temperature) || !Number.isFinite(wind)) continue;
 
     const nextHour = entry.data?.next_1_hours;
     const nextSixHours = entry.data?.next_6_hours;
@@ -31,9 +33,52 @@ export function normalizeWeatherForecast(payload) {
       ?? 0);
     const symbolCode = nextHour?.summary?.symbol_code
       ?? nextSixHours?.summary?.symbol_code
-      ?? nextSixHours?.summary?.symbol_code
       ?? null;
 
+    samples.push({
+      time: entry.time,
+      temperature,
+      wind,
+      precipitation: Number.isFinite(precipitation) ? precipitation : 0,
+      symbolCode,
+    });
+  }
+  return samples;
+}
+
+function localParts(date, formatter) {
+  const parts = Object.fromEntries(formatter.formatToParts(date).map(({ type, value }) => [type, value]));
+  return { date: `${parts.year}-${parts.month}-${parts.day}`, hour: Number(parts.hour), minute: Number(parts.minute) };
+}
+
+function weatherFormatter(timeZone) {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  });
+}
+
+function solarTimes(day, formatter, lat, lng) {
+  const localNoon = Date.parse(`${day}T12:00:00Z`);
+  let timestamp = localNoon;
+  for (let i = 0; i < 3; i += 1) {
+    const parts = localParts(new Date(timestamp), formatter);
+    const localAsUtc = Date.parse(`${parts.date}T${String(parts.hour).padStart(2, '0')}:${String(parts.minute).padStart(2, '0')}:00Z`);
+    timestamp += localNoon - localAsUtc;
+  }
+  const times = getTimes(new Date(timestamp), lat, lng, 0, (localNoon - timestamp) / 60_000);
+  const format = (value) => {
+    if (!value || !Number.isFinite(value.getTime())) return null;
+    const parts = localParts(value, formatter);
+    if (parts.date !== day) return null;
+    return `${String(parts.hour).padStart(2, '0')}:${String(parts.minute).padStart(2, '0')}`;
+  };
+  return { sunrise: format(times.sunrise), sunset: format(times.sunset) };
+}
+
+function summarizeWeather(samples, formatter) {
+  const byDate = new Map();
+  for (const sample of samples) {
+    const { date, hour } = localParts(new Date(sample.time), formatter);
     const day = byDate.get(date) ?? {
       date,
       temperatures: [],
@@ -41,24 +86,35 @@ export function normalizeWeatherForecast(payload) {
       winds: [],
       symbols: [],
     };
-    day.temperatures.push(temperature);
-    day.precipitation += Number.isFinite(precipitation) ? precipitation : 0;
-    day.winds.push(wind);
-    if (symbolCode) day.symbols.push({ time: entry.time, code: symbolCode });
+    day.temperatures.push(sample.temperature);
+    day.precipitation += sample.precipitation;
+    day.winds.push(sample.wind);
+    if (sample.symbolCode) day.symbols.push({ hour, code: sample.symbolCode });
     byDate.set(date, day);
   }
 
   return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date)).map((day) => {
-    const noon = day.symbols.find((symbol) => symbol.time.includes('T12:')) ?? day.symbols[0];
+    const periods = Object.fromEntries(['night', 'morning', 'afternoon', 'evening'].map((period, index) => {
+      const start = index * 6;
+      const symbol = day.symbols
+        .filter((entry) => entry.hour >= start && entry.hour < start + 6)
+        .sort((a, b) => Math.abs(a.hour - start - 3) - Math.abs(b.hour - start - 3))[0];
+      return [period, symbol?.code ?? null];
+    }));
     return {
       date: day.date,
       min_temp: Math.round(Math.min(...day.temperatures) * 10) / 10,
       max_temp: Math.round(Math.max(...day.temperatures) * 10) / 10,
       precip_mm: Math.round(day.precipitation * 10) / 10,
       wind_max: Math.round(Math.max(...day.winds) * 10) / 10,
-      symbol_code: noon?.code ?? null,
+      symbol_code: periods.afternoon ?? day.symbols[0]?.code ?? null,
+      periods,
     };
   });
+}
+
+export function normalizeWeatherForecast(payload, timeZone = 'UTC') {
+  return summarizeWeather(weatherSamples(payload), weatherFormatter(timeZone));
 }
 
 function parseExpires(value, now) {
@@ -90,8 +146,13 @@ export async function getWeatherForecast({
   fetchImpl = fetch,
   now = new Date(),
   userAgent = process.env.WEATHER_USER_AGENT,
+  timeZone = findTimeZones(lat, lng)[0],
 }) {
   const coordinates = roundCacheCoordinates(lat, lng);
+  const formatter = weatherFormatter(timeZone);
+  const today = localParts(now, formatter).date;
+  const firstDate = startDate ?? today;
+  const lastDate = endDate ?? new Date(Date.parse(`${today}T00:00:00Z`) + 7 * 86_400_000).toISOString().slice(0, 10);
   const stored = dbInstance.prepare(`
     SELECT lat, lng, payload, expires_at, last_modified
     FROM weather_cache
@@ -99,11 +160,13 @@ export async function getWeatherForecast({
   `).get(coordinates.lat, coordinates.lng);
 
   const cachedPayload = stored ? JSON.parse(stored.payload) : null;
-  const cache = cachedPayload?.version === 2 && Array.isArray(cachedPayload.forecast) ? stored : null;
-  const cachedResult = (stale) => ({
-    forecast: selectForecast(cachedPayload.forecast, startDate, endDate),
-    stale,
-  });
+  const cache = cachedPayload?.version === 3 && Array.isArray(cachedPayload.samples) ? stored : null;
+  const weatherResult = (samples, stale) => {
+    const forecast = selectForecast(summarizeWeather(samples, formatter), firstDate, lastDate);
+    if (forecast.length) forecast[0] = { ...forecast[0], ...solarTimes(forecast[0].date, formatter, lat, lng) };
+    return { forecast, stale, time_zone: timeZone, today };
+  };
+  const cachedResult = (stale) => weatherResult(cachedPayload.samples, stale);
   const cacheValid = cache && new Date(cache.expires_at).getTime() > now.getTime();
   if (cacheValid) {
     return cachedResult(false);
@@ -149,9 +212,9 @@ export async function getWeatherForecast({
     throw new WeatherUnavailableError();
   }
 
-  let forecast;
+  let samples;
   try {
-    forecast = normalizeWeatherForecast(payload);
+    samples = weatherSamples(payload);
   } catch {
     if (cache) return cachedResult(true);
     throw new WeatherUnavailableError();
@@ -166,7 +229,7 @@ export async function getWeatherForecast({
       payload = excluded.payload,
       expires_at = excluded.expires_at,
       last_modified = excluded.last_modified
-  `).run(coordinates.lat, coordinates.lng, JSON.stringify({ version: 2, forecast }), expiresAt, lastModified);
+  `).run(coordinates.lat, coordinates.lng, JSON.stringify({ version: 3, samples }), expiresAt, lastModified);
 
-  return { forecast: selectForecast(forecast, startDate, endDate), stale: false };
+  return weatherResult(samples, false);
 }

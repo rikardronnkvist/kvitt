@@ -13,21 +13,22 @@ function distanceMeters(a, b) {
 }
 
 export function groupWeatherPlaces(places) {
+  const selected = places.filter((place) => place.show_weather);
   const visited = new Set();
   const groups = [];
-  for (let i = 0; i < places.length; i += 1) {
+  for (let i = 0; i < selected.length; i += 1) {
     if (visited.has(i)) continue;
     const members = [i];
     visited.add(i);
     for (let current = 0; current < members.length; current += 1) {
-      for (let candidate = 0; candidate < places.length; candidate += 1) {
-        if (!visited.has(candidate) && distanceMeters(places[members[current]], places[candidate]) <= MAX_DISTANCE_METERS) {
+      for (let candidate = 0; candidate < selected.length; candidate += 1) {
+        if (!visited.has(candidate) && distanceMeters(selected[members[current]], selected[candidate]) <= MAX_DISTANCE_METERS) {
           visited.add(candidate);
           members.push(candidate);
         }
       }
     }
-    groups.push(members.sort((a, b) => a - b).map((index) => places[index]));
+    groups.push(members.sort((a, b) => a - b).map((index) => selected[index]));
   }
   return groups;
 }

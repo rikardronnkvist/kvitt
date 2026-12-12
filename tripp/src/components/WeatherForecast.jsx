@@ -1,0 +1,100 @@
+import { Cloud, CloudDrizzle, CloudFog, CloudHail, CloudLightning, CloudMoon, CloudRain, CloudSnow, CloudSun, Moon, Sun, Sunrise, Sunset } from 'lucide-react';
+import { t } from '../lib/i18n.js';
+
+const periods = [
+  ['night', 'trip.weatherNight'],
+  ['morning', 'trip.weatherMorning'],
+  ['afternoon', 'trip.weatherAfternoon'],
+  ['evening', 'trip.weatherEvening'],
+];
+const weekdayDate = new Intl.DateTimeFormat('sv-SE', { weekday: 'long', day: 'numeric', month: 'short', timeZone: 'UTC' });
+const shortDate = new Intl.DateTimeFormat('sv-SE', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+const number = new Intl.NumberFormat('sv-SE', { maximumFractionDigits: 1 });
+
+function dayLabel(day, today) {
+  const date = new Date(`${day}T00:00:00Z`);
+  if (day === today) return t('trip.weatherToday', { date: shortDate.format(date) });
+  const label = weekdayDate.format(date);
+  return label.charAt(0).toUpperCase() + label.slice(1);
+}
+
+function weatherIcon(code) {
+  if (!code) return { Icon: null, label: 'unknown' };
+  const night = /_(?:night|polartwilight)$/u.test(code);
+  if (code.includes('thunder')) return { Icon: CloudLightning, label: 'thunder' };
+  if (code.includes('sleet')) return { Icon: CloudHail, label: 'sleet' };
+  if (code.includes('snow')) return { Icon: CloudSnow, label: 'snow' };
+  if (code.includes('rain')) return { Icon: code.includes('light') ? CloudDrizzle : CloudRain, label: 'rain' };
+  if (code.startsWith('fog')) return { Icon: CloudFog, label: 'fog' };
+  if (code.startsWith('partlycloudy')) return { Icon: night ? CloudMoon : CloudSun, label: 'partlyCloudy' };
+  if (code.startsWith('cloudy')) return { Icon: Cloud, label: 'cloudy' };
+  if (code.startsWith('fair')) return { Icon: night ? CloudMoon : CloudSun, label: 'fair' };
+  if (code.startsWith('clearsky')) return { Icon: night ? Moon : Sun, label: 'clear' };
+  return { Icon: null, label: 'unknown' };
+}
+
+function Temperature({ value }) {
+  return <span style={{ color: value < 0 ? 'var(--weather-cold)' : value > 0 ? 'var(--secondary-text)' : undefined }}>{number.format(value)}°</span>;
+}
+
+export default function WeatherForecast({ forecast, today }) {
+  const firstDay = forecast[0];
+  return (
+    <div className="rounded-xl bg-[color-mix(in_srgb,var(--trip-color)_9%,var(--surface))] p-2">
+      <div className="hidden items-end gap-2 px-3 pb-2 text-center text-xs text-secondary md:grid md:grid-cols-[minmax(120px,1.4fr)_repeat(4,minmax(52px,0.7fr))_minmax(95px,1fr)_minmax(70px,0.8fr)_minmax(60px,0.7fr)]">
+        <span />
+        {periods.map(([key, label]) => <span key={key}>{t(label)}</span>)}
+        <span>{t('trip.weatherHighLow')}</span>
+        <span>{t('trip.weatherPrecipitation')}</span>
+        <span>{t('trip.weatherWind')}</span>
+      </div>
+      <div className="flex flex-col gap-2">
+        {forecast.map((day) => (
+          <div key={day.date} className="grid grid-cols-12 items-center gap-x-2 gap-y-3 rounded-lg bg-[var(--surface)] px-3 py-3 md:grid-cols-[minmax(120px,1.4fr)_repeat(4,minmax(52px,0.7fr))_minmax(95px,1fr)_minmax(70px,0.8fr)_minmax(60px,0.7fr)] md:gap-y-0">
+            <p className="col-span-12 m-0 text-sm font-semibold md:col-span-1">{dayLabel(day.date, today)}</p>
+            {periods.map(([key, label]) => {
+              const { Icon, label: condition } = weatherIcon(day.periods?.[key]);
+              const iconColor = ['rain', 'snow', 'sleet'].includes(condition)
+                ? 'var(--weather-cold)'
+                : ['clear', 'fair', 'partlyCloudy'].includes(condition) && !/_(?:night|polartwilight)$/u.test(day.periods?.[key] ?? '')
+                  ? 'var(--weather-sun)'
+                  : 'var(--text-secondary)';
+              return (
+                <div key={key} className="col-span-3 flex flex-col items-center gap-1 text-center md:col-span-1">
+                  {key === 'afternoon' ? (
+                    <>
+                      <span className="text-xs text-secondary md:hidden" aria-hidden="true">{t('trip.weatherAfternoonShort')}</span>
+                      <span className="sr-only">{t(label)}</span>
+                    </>
+                  ) : <span className="text-xs text-secondary md:sr-only">{t(label)}</span>}
+                  {Icon
+                    ? <Icon size={25} style={{ color: iconColor }} role="img" aria-label={t(`trip.weatherConditions.${condition}`)} />
+                    : <span className="text-secondary" aria-label={t('trip.weatherConditions.unknown')}>–</span>}
+                </div>
+              );
+            })}
+            <div className="col-span-4 whitespace-nowrap text-center text-xs font-semibold md:col-span-1 md:text-sm">
+              <span className="block text-xs font-normal text-secondary md:hidden" aria-hidden="true">{t('trip.weatherHighLowShort')}</span>
+              <span className="sr-only">{t('trip.weatherHighLow')}</span>
+              <Temperature value={day.max_temp} /><span className="px-0.5 text-secondary">/</span><Temperature value={day.min_temp} />
+            </div>
+            <div className="col-span-4 text-center text-sm md:col-span-1">
+              <span className="block text-xs text-secondary md:sr-only">{t('trip.weatherPrecipitation')}</span>
+              {number.format(day.precip_mm)} mm
+            </div>
+            <div className="col-span-4 text-center text-sm md:col-span-1">
+              <span className="block text-xs text-secondary md:sr-only">{t('trip.weatherWind')}</span>
+              {number.format(day.wind_max)} m/s
+            </div>
+          </div>
+        ))}
+      </div>
+      {(firstDay?.sunrise !== undefined || firstDay?.sunset !== undefined) && (
+        <div className="flex flex-wrap justify-center gap-x-4 gap-y-1 px-3 pb-1 pt-3 text-xs text-secondary">
+          <span className="inline-flex items-center gap-1"><Sunrise size={15} style={{ color: 'var(--weather-sun)' }} aria-hidden="true" />{t('trip.weatherSunrise')} {firstDay.sunrise ?? t('trip.weatherSunUnavailable')}</span>
+          <span className="inline-flex items-center gap-1"><Sunset size={15} style={{ color: 'var(--weather-sun)' }} aria-hidden="true" />{t('trip.weatherSunset')} {firstDay.sunset ?? t('trip.weatherSunUnavailable')}</span>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -26,6 +26,8 @@
   --maybe-soft: #ffefc7;
   --no: #a83a2c;
   --no-soft: #f9dcd5;
+  --weather-cold: #1764bd;
+  --weather-sun: #a36300;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -52,6 +54,8 @@
     --maybe-soft: #3b2c0b;
     --no: #f08c7c;
     --no-soft: #43201b;
+    --weather-cold: #82baff;
+    --weather-sun: #ffcd6e;
   }
 }
 

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { groupWeatherPlaces } from './weatherPlaces.js';
 
 const latitudeAt = (meters) => meters / 6_371_008.8 * 180 / Math.PI;
-const place = (id, lat, lng = 0) => ({ id, name: id, lat, lng });
+const place = (id, lat, lng = 0) => ({ id, name: id, lat, lng, show_weather: true });
 const ids = (groups) => groups.map((group) => group.map((item) => item.id));
 
 test('groups places at most 1,000 metres apart and separates more distant places', () => {
@@ -25,4 +25,12 @@ test('groups transitively and preserves the original place order', () => {
 
 test('groups nearby places across the antimeridian', () => {
   assert.deepEqual(ids(groupWeatherPlaces([place('A', 0, 179.999), place('B', 0, -179.999)])), [['A', 'B']]);
+});
+
+test('excludes disabled places, including as links between nearby groups', () => {
+  const a = place('A', 0);
+  const hidden = { ...place('B', latitudeAt(800)), show_weather: false };
+  const c = place('C', latitudeAt(1600));
+  assert.deepEqual(ids(groupWeatherPlaces([a, hidden, c])), [['A'], ['C']]);
+  assert.deepEqual(groupWeatherPlaces([hidden]), []);
 });

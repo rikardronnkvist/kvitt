@@ -8,6 +8,7 @@ import DateRangeFields from '../components/DateRangeFields.jsx';
 import ErrorText from '../components/ErrorText.jsx';
 import KvittBalancePanel from '../components/KvittBalancePanel.jsx';
 import ModalShell from '../components/ModalShell.jsx';
+import WeatherForecast from '../components/WeatherForecast.jsx';
 import { formatRange, formatRangeDetail } from '../lib/format.js';
 import { getCurrentUserId } from '../lib/session.js';
 import { t } from '../lib/i18n.js';
@@ -198,6 +199,7 @@ function PlacesView({ trip, base, busy, onBusyChange, onError }) {
     name: '',
     lat: '',
     lng: '',
+    show_weather: false,
     url: '',
     notes: '',
   });
@@ -225,7 +227,7 @@ function PlacesView({ trip, base, busy, onBusyChange, onError }) {
     setResolving(false);
     setEditingId(null);
     setFormOpen(false);
-    setDraft({ name: '', lat: '', lng: '', url: '', notes: '' });
+    setDraft({ name: '', lat: '', lng: '', show_weather: false, url: '', notes: '' });
   };
 
   const edit = (place) => {
@@ -239,6 +241,7 @@ function PlacesView({ trip, base, busy, onBusyChange, onError }) {
       name: place.name,
       lat: String(place.lat),
       lng: String(place.lng),
+      show_weather: place.show_weather,
       url: place.url ?? '',
       notes: place.notes ?? '',
     });
@@ -275,6 +278,7 @@ function PlacesView({ trip, base, busy, onBusyChange, onError }) {
         name: draft.name.trim(),
         lat: Number(draft.lat),
         lng: Number(draft.lng),
+        show_weather: draft.show_weather,
         url: draft.url.trim() || null,
         notes: draft.notes.trim() || null,
       };
@@ -376,13 +380,20 @@ function PlacesView({ trip, base, busy, onBusyChange, onError }) {
             {t('trip.placeNotes')}
             <textarea id="place-notes" className="field" rows={3} maxLength={500} value={draft.notes} onChange={(event) => setDraft((value) => ({ ...value, notes: event.target.value }))} />
           </label>
+          <label className="flex items-center gap-2 text-sm font-semibold" htmlFor="place-show-weather">
+            <input id="place-show-weather" type="checkbox" checked={draft.show_weather} onChange={(event) => setDraft((value) => ({ ...value, show_weather: event.target.checked }))} />
+            {t('trip.placeShowWeather')}
+          </label>
           <div className="flex gap-2">
             <button type="button" className="btn-secondary flex-1" disabled={busy} onClick={reset}>{t('common.cancel')}</button>
             <button type="submit" className="btn-primary flex-1" disabled={busy || resolving || !draft.name.trim() || draft.lat === '' || draft.lng === ''}>{t('common.save')}</button>
           </div>
         </form>
       ) : (
-        <button type="button" className="btn-secondary flex items-center justify-center gap-1" onClick={() => setFormOpen(true)}>
+        <button type="button" className="btn-secondary flex items-center justify-center gap-1" onClick={() => {
+          setDraft((value) => ({ ...value, show_weather: places.length < 3 }));
+          setFormOpen(true);
+        }}>
           <Plus size={16} aria-hidden="true" />{t('trip.placeAdd')}
         </button>
       ))}
@@ -392,6 +403,7 @@ function PlacesView({ trip, base, busy, onBusyChange, onError }) {
 
 function WeatherView({ base, onError }) {
   const [groups, setGroups] = useState(null);
+  const [hasPlaces, setHasPlaces] = useState(false);
   const [loading, setLoading] = useState(true);
   const [weather, setWeather] = useState({});
 
@@ -402,6 +414,7 @@ function WeatherView({ base, onError }) {
       try {
         const loadedPlaces = await get(`${base}/places`);
         if (!active) return;
+        setHasPlaces(loadedPlaces.length > 0);
         const groupedPlaces = groupWeatherPlaces(loadedPlaces);
         setGroups(groupedPlaces);
         const results = await Promise.all(groupedPlaces.map(async ([place]) => {
@@ -426,7 +439,7 @@ function WeatherView({ base, onError }) {
   }, [base, onError]);
 
   if (loading) return <p className="m-0 text-sm text-secondary">{t('common.loading')}</p>;
-  if (!groups?.length) return <p className="m-0 text-sm text-secondary">{t('trip.weatherEmpty')}</p>;
+  if (!groups?.length) return <p className="m-0 text-sm text-secondary">{t(hasPlaces ? 'trip.weatherNoneSelected' : 'trip.weatherEmpty')}</p>;
 
   return (
     <section className="flex flex-col gap-4" aria-label={t('trip.weather')}>
@@ -442,16 +455,7 @@ function WeatherView({ base, onError }) {
             {result?.error ? (
               <p className="m-0 text-sm text-secondary">{result.error}</p>
             ) : result?.forecast?.length ? (
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
-                {result.forecast.map((day) => (
-                  <div key={day.date} className="rounded-lg border border-[var(--border)] p-3">
-                    <p className="m-0 text-sm font-semibold">{day.date}</p>
-                    <p className="m-0 mt-2 text-xs text-secondary">{t('trip.weatherTemp')}: {day.min_temp}–{day.max_temp} °C</p>
-                    <p className="m-0 text-xs text-secondary">{t('trip.weatherPrecipitation')}: {day.precip_mm} mm</p>
-                    <p className="m-0 text-xs text-secondary">{t('trip.weatherWind')}: {day.wind_max} m/s</p>
-                  </div>
-                ))}
-              </div>
+              <WeatherForecast forecast={result.forecast} today={result.today} />
             ) : (
               <p className="m-0 text-sm text-secondary">{t('trip.weatherNoForecast')}</p>
             )}

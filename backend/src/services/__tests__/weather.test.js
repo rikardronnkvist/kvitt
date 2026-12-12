@@ -57,6 +57,16 @@ function mockResponse({ status = 200, payload = providerPayload(), headers = {} 
   };
 }
 
+function cachePayload() {
+  return JSON.stringify({
+    version: 3,
+    samples: [
+      { time: '2027-05-06T06:00:00Z', temperature: 8, wind: 4, precipitation: 1.2, symbolCode: 'partlycloudy_day' },
+      { time: '2027-05-06T12:00:00Z', temperature: 14, wind: 7, precipitation: 0.2, symbolCode: 'clearsky_day' },
+    ],
+  });
+}
+
 describe('weather service', () => {
   it('normalizes MET timeseries into a daily summary', () => {
     expect(normalizeWeatherForecast(providerPayload())).toEqual([
@@ -67,6 +77,7 @@ describe('weather service', () => {
         precip_mm: 1.4,
         wind_max: 7,
         symbol_code: 'clearsky_day',
+        periods: { night: null, morning: 'partlycloudy_day', afternoon: 'clearsky_day', evening: null },
       },
     ]);
   });
@@ -74,7 +85,7 @@ describe('weather service', () => {
   it('returns a live cache hit without calling the provider', async () => {
     const db = createDb();
     db.prepare('INSERT INTO weather_cache (lat, lng, payload, expires_at, last_modified) VALUES (?, ?, ?, ?, ?)')
-      .run(59.123, 18.123, JSON.stringify({ version: 2, forecast: [{ date: '2027-05-06' }] }), '2099-01-01T00:00:00.000Z', null);
+      .run(59.123, 18.123, cachePayload(), '2099-01-01T00:00:00.000Z', null);
     const fetchImpl = vi.fn();
 
     const result = await getWeatherForecast({
@@ -88,14 +99,15 @@ describe('weather service', () => {
       userAgent: 'Kvitt test',
     });
 
-    expect(result).toEqual({ forecast: [{ date: '2027-05-06' }], stale: false });
+    expect(result.forecast.map((day) => day.date)).toEqual(['2027-05-06']);
+    expect(result.stale).toBe(false);
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
   it('sends If-Modified-Since and handles 304', async () => {
     const db = createDb();
     db.prepare('INSERT INTO weather_cache (lat, lng, payload, expires_at, last_modified) VALUES (?, ?, ?, ?, ?)')
-      .run(59.123, 18.123, JSON.stringify({ version: 2, forecast: [{ date: '2027-05-06' }] }), '2027-05-01T00:00:00.000Z', 'Wed, 01 Jan 2027 00:00:00 GMT');
+      .run(59.123, 18.123, cachePayload(), '2027-05-01T00:00:00.000Z', 'Wed, 01 Jan 2027 00:00:00 GMT');
     const fetchImpl = vi.fn().mockResolvedValue(mockResponse({
       status: 304,
       headers: { Expires: '2099-01-01T00:00:00Z' },
@@ -112,14 +124,15 @@ describe('weather service', () => {
       userAgent: 'Kvitt test',
     });
 
-    expect(result).toEqual({ forecast: [{ date: '2027-05-06' }], stale: false });
+    expect(result.forecast.map((day) => day.date)).toEqual(['2027-05-06']);
+    expect(result.stale).toBe(false);
     expect(fetchImpl.mock.calls[0][1].headers['If-Modified-Since']).toBe('Wed, 01 Jan 2027 00:00:00 GMT');
   });
 
   it('returns stale cache when the provider is down, otherwise 503', async () => {
     const db = createDb();
     db.prepare('INSERT INTO weather_cache (lat, lng, payload, expires_at, last_modified) VALUES (?, ?, ?, ?, ?)')
-      .run(59.123, 18.123, JSON.stringify({ version: 2, forecast: [{ date: '2027-05-06' }] }), '2027-05-01T00:00:00.000Z', null);
+      .run(59.123, 18.123, cachePayload(), '2027-05-01T00:00:00.000Z', null);
 
     const stale = await getWeatherForecast({
       lat: 59.123,
@@ -131,7 +144,8 @@ describe('weather service', () => {
       now: new Date('2027-05-02T00:00:00Z'),
       userAgent: 'Kvitt test',
     });
-    expect(stale).toEqual({ forecast: [{ date: '2027-05-06' }], stale: true });
+    expect(stale.forecast.map((day) => day.date)).toEqual(['2027-05-06']);
+    expect(stale.stale).toBe(true);
 
     const emptyDb = createDb();
     await expect(getWeatherForecast({
@@ -154,7 +168,7 @@ describe('weather service', () => {
   it('replaces legacy filtered cache entries without making a conditional request', async () => {
     const db = createDb();
     db.prepare('INSERT INTO weather_cache (lat, lng, payload, expires_at, last_modified) VALUES (?, ?, ?, ?, ?)')
-      .run(59, 18, '[]', '2099-01-01T00:00:00.000Z', 'Wed, 01 Jan 2027 00:00:00 GMT');
+      .run(59, 18, JSON.stringify({ version: 2, forecast: [] }), '2099-01-01T00:00:00.000Z', 'Wed, 01 Jan 2027 00:00:00 GMT');
     const fetchImpl = vi.fn().mockResolvedValue(mockResponse());
     const result = await getWeatherForecast({
       lat: 59, lng: 18, startDate: '2027-05-06', endDate: '2027-05-12',
@@ -178,5 +192,88 @@ describe('weather service', () => {
     expect(first.forecast.map((day) => day.date)).toEqual(['2027-05-06']);
     expect(second.forecast.map((day) => day.date)).toEqual(['2027-05-07']);
     expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it('uses the place time zone for dates and day periods, including daylight saving time', () => {
+    const payload = {
+      properties: { timeseries: [
+        { time: '2027-03-27T23:30:00Z', data: { instant: { details: { air_temperature: 1, wind_speed: 2 } }, next_1_hours: { summary: { symbol_code: 'clearsky_night' } } } },
+        { time: '2027-03-28T04:30:00Z', data: { instant: { details: { air_temperature: 3, wind_speed: 2 } }, next_1_hours: { summary: { symbol_code: 'clearsky_day' } } } },
+      ] },
+    };
+    const stockholm = normalizeWeatherForecast(payload, 'Europe/Stockholm');
+    expect(stockholm).toHaveLength(1);
+    expect(stockholm[0].date).toBe('2027-03-28');
+    expect(stockholm[0].periods).toEqual({ night: 'clearsky_night', morning: 'clearsky_day', afternoon: null, evening: null });
+    const newYork = normalizeWeatherForecast(payload, 'America/New_York');
+    expect(newYork.map((day) => day.date)).toEqual(['2027-03-27', '2027-03-28']);
+    expect(newYork[0].periods.evening).toBe('clearsky_night');
+  });
+
+  it('chooses a separate representative symbol for each six-hour period', () => {
+    const makeEntry = (hour, symbol) => ({
+      time: `2027-05-06T${hour}:00:00Z`,
+      data: { instant: { details: { air_temperature: 8, wind_speed: 4 } }, next_1_hours: { summary: { symbol_code: symbol } } },
+    });
+    const payload = { properties: { timeseries: [
+      makeEntry('00', 'cloudy'), makeEntry('03', 'clearsky_night'),
+      makeEntry('09', 'partlycloudy_day'), makeEntry('15', 'rain'), makeEntry('21', 'cloudy'),
+    ] } };
+    const [day] = normalizeWeatherForecast(payload, 'UTC');
+    expect(day.periods).toEqual({ night: 'clearsky_night', morning: 'partlycloudy_day', afternoon: 'rain', evening: 'cloudy' });
+  });
+
+  it('reuses cached samples while applying each place time zone independently', async () => {
+    const db = createDb();
+    const payload = { properties: { timeseries: [
+      { time: '2027-05-06T02:00:00Z', data: { instant: { details: { air_temperature: 5, wind_speed: 1 } }, next_1_hours: { summary: { symbol_code: 'clearsky_night' } } } },
+    ] } };
+    const fetchImpl = vi.fn().mockResolvedValue(mockResponse({ payload }));
+    const options = { lat: 59, lng: 18, dbInstance: db, fetchImpl, now: new Date('2027-05-06T02:00:00Z'), userAgent: 'Kvitt test' };
+    const utc = await getWeatherForecast({ ...options, timeZone: 'UTC' });
+    const newYork = await getWeatherForecast({ ...options, timeZone: 'America/New_York' });
+    expect(utc.forecast[0]).toMatchObject({ date: '2027-05-06', periods: { night: 'clearsky_night' } });
+    expect(newYork.forecast[0]).toMatchObject({ date: '2027-05-05', periods: { evening: 'clearsky_night' } });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it('calculates sunrise and sunset in the location’s local time', async () => {
+    const time = '2026-08-24T10:00:00Z';
+    const payload = { properties: { timeseries: [
+      { time, data: { instant: { details: { air_temperature: 20, wind_speed: 2 } } } },
+    ] } };
+    const result = await getWeatherForecast({
+      lat: 50.45, lng: 30.52, now: new Date(time), dbInstance: createDb(),
+      fetchImpl: vi.fn().mockResolvedValue(mockResponse({ payload })), userAgent: 'Kvitt test',
+    });
+    expect(result.time_zone).toBe('Europe/Kyiv');
+    expect(result.forecast[0]).toMatchObject({ date: '2026-08-24', sunrise: '05:59', sunset: '19:59' });
+  });
+
+  it('handles polar day without inventing sunrise or sunset', async () => {
+    const time = '2027-06-21T12:00:00Z';
+    const payload = { properties: { timeseries: [
+      { time, data: { instant: { details: { air_temperature: 5, wind_speed: 2 } } } },
+    ] } };
+    const result = await getWeatherForecast({
+      lat: 78.2232, lng: 15.6469, now: new Date(time), dbInstance: createDb(),
+      fetchImpl: vi.fn().mockResolvedValue(mockResponse({ payload })), userAgent: 'Kvitt test',
+    });
+    expect(result.forecast[0]).toMatchObject({ sunrise: null, sunset: null });
+  });
+
+  it('uses the correct calendar day for sunrise and sunset near the date line', async () => {
+    const time = '2027-01-02T00:00:00Z';
+    const payload = { properties: { timeseries: [
+      { time, data: { instant: { details: { air_temperature: 25, wind_speed: 2 } } } },
+    ] } };
+    const result = await getWeatherForecast({
+      lat: 1.8721, lng: -157.4278, now: new Date(time), dbInstance: createDb(),
+      fetchImpl: vi.fn().mockResolvedValue(mockResponse({ payload })), userAgent: 'Kvitt test',
+    });
+    expect(result.time_zone).toBe('Pacific/Kiritimati');
+    expect(result.forecast[0]).toMatchObject({
+      date: '2027-01-02', sunrise: expect.stringMatching(/^0[567]:\d{2}$/u), sunset: expect.stringMatching(/^1[789]:\d{2}$/u),
+    });
   });
 });

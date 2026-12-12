@@ -695,6 +695,7 @@ function createTripSchema() {
       lat REAL NOT NULL CHECK (lat BETWEEN -90 AND 90),
       lng REAL NOT NULL CHECK (lng BETWEEN -180 AND 180),
       kind TEXT NOT NULL DEFAULT 'other' CHECK (kind IN ('crag', 'accommodation', 'parking', 'other')),
+      show_weather INTEGER NOT NULL DEFAULT 0 CHECK (show_weather IN (0, 1)),
       url TEXT,
       notes TEXT CHECK (notes IS NULL OR length(notes) BETWEEN 0 AND 500),
       sort INTEGER NOT NULL DEFAULT 0,
@@ -726,6 +727,19 @@ function createTripSchema() {
   }
   if (!tableHasColumn(tripPlaceColumns, 'kind')) {
     db.exec("ALTER TABLE trip_places ADD COLUMN kind TEXT NOT NULL DEFAULT 'other' CHECK (kind IN ('crag', 'accommodation', 'parking', 'other'))");
+  }
+  if (!tableHasColumn(tripPlaceColumns, 'show_weather')) {
+    db.transaction(() => {
+      db.exec('ALTER TABLE trip_places ADD COLUMN show_weather INTEGER NOT NULL DEFAULT 0 CHECK (show_weather IN (0, 1))');
+      db.exec(`
+        UPDATE trip_places SET show_weather = id IN (
+          SELECT id FROM (
+            SELECT id, ROW_NUMBER() OVER (PARTITION BY trip_id ORDER BY sort, id) AS position
+            FROM trip_places
+          ) WHERE position <= 3
+        )
+      `);
+    })();
   }
   if (!tableHasColumn(db.prepare('PRAGMA table_info(trips)').all(), 'theme_color')) {
     db.exec('ALTER TABLE trips ADD COLUMN theme_color TEXT');
