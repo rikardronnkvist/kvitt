@@ -221,7 +221,7 @@ function AppMenuDropdown({
       {tripp?.enabled === true && tripp.public_origin ? (
         <a
           href={`${tripp.public_origin}/`}
-          className="flex w-full items-center gap-3 px-3 py-2.5 text-sm text-[var(--text-primary)] hover:bg-[var(--app-surface-muted)]"
+          className="flex w-full items-center gap-3 px-3 py-2.5 text-sm !text-[var(--text-primary)] hover:bg-[var(--app-surface-muted)]"
           onClick={() => setDropdownOpen(false)}
         >
           <img src={`${tripp.public_origin}/android-chrome-192x192.png`} alt="" className="h-4 w-4 shrink-0" />
