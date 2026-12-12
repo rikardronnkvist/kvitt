@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { Cable, FolderPlus, Home, Info, KeyRound, LogOut, Menu, Settings, UserCircle2 } from 'lucide-react';
+import { Cable, FolderPlus, Home, Info, KeyRound, LogOut, Menu, ScanLine, Settings, UserCircle2 } from 'lucide-react';
 import Logo from './Logo.jsx';
 import ErrorText from './ErrorText.jsx';
+import QrScannerModal from './QrScannerModal.jsx';
+import { useQrScanner } from '../hooks/useQrScanner.js';
 import { get } from '../api/client.js';
 import { clearToken } from '../lib/session.js';
 import { t } from '../lib/i18n.js';
@@ -15,6 +17,7 @@ function KvittIcon({ origin }) {
 export default function Layout() {
   const navigate = useNavigate();
   const { pathname } = useLocation();
+  const { scannerOpen, openScanner, closeScanner, onDetected } = useQrScanner();
   const [menuOpen, setMenuOpen] = useState(false);
   const [kvittOrigin, setKvittOrigin] = useState('');
   const [settingsError, setSettingsError] = useState('');
@@ -114,6 +117,9 @@ export default function Layout() {
               <Link to="/trips/new" onClick={() => setMenuOpen(false)} className="flex min-h-11 items-center gap-3 px-3 text-sm hover:bg-[var(--accent-soft)]">
                 <FolderPlus size={16} className="text-secondary" aria-hidden="true" />{t('common.createTrip')}
               </Link>
+              <button type="button" onClick={() => { setMenuOpen(false); openScanner(); }} className="flex w-full items-center gap-3 text-left md:hidden hover:bg-[var(--accent-soft)]">
+                <ScanLine size={16} aria-hidden="true" />{t('common.scanQr')}
+              </button>
               <div className="my-1 border-t border-[var(--border)]" />
               {kvittOrigin ? (
                 <>
@@ -164,6 +170,7 @@ export default function Layout() {
       <main className={`mx-auto px-4 pb-16 pt-4 ${pathname === '/' || isTripView ? 'max-w-[960px]' : 'max-w-xl'}`}>
         <Outlet />
       </main>
+      {scannerOpen && <QrScannerModal onClose={closeScanner} onDetected={onDetected} />}
     </div>
   );
 }

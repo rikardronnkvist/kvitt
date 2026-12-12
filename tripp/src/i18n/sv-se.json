@@ -12,6 +12,7 @@
     "menu": "Meny",
     "myTrips": "Mina resor",
     "createTrip": "Skapa resa",
+    "scanQr": "Skanna QR-kod",
     "openMenu": "Öppna meny",
     "closeMenu": "Stäng meny",
     "logout": "Logga ut"

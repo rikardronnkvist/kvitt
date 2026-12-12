@@ -138,6 +138,8 @@ Trip admins can choose a proposal's color theme. On confirmation, the theme carr
 
 Trip URLs use name-based slugs. When a proposal is confirmed, its name and slug follow the Kvitt group; renaming from either app updates both. A rename changes the URL, and old Tripp URLs may no longer work.
 
+The trip overview shows confirmed trips first, followed by proposals and archived trips, with each category starting a new row and no section headings. Proposals carry a "Förslag" badge; archived cards use Kvitt's gray archive styling and an "Arkiverad" badge. Confirmed trips have no status badge.
+
 Trip admins can archive or reactivate trips in Tripp. For a linked group, the admin must also be the group creator, and archiving requires every group member's balance to be zero. Archiving or reactivating a trip also updates its linked group. Archived trips are read-only and appear in a separate list; proposal invitations are suspended until reactivation or expiry. Linked groups cannot be archived from Kvitt, including its admin interface; reactivating one there also reactivates its trip.
 
 Trip tables are always created by the migrations, so enabling Tripp later needs no extra step. Only real (non-placeholder) users can take part. API tokens and OAuth clients need `trips:read` for `GET /api/trips…` and `trips:write` for changes; accepting an invite requires an interactive session.
@@ -169,6 +171,8 @@ Each app menu links to the other app directly above its About item, using the pu
 Both login pages use the same layout and floating, initially collapsed Devbox picker, with each app's own branding. Tripp's public `/about` page is linked from the login page and app menu. It follows Kvitt's information-page layout, explains trip planning and passkeys, and links to Kvitt's `/about` page for app installation and MCP instructions. The link uses `tripp.kvitt_public_origin` from `/api/settings`.
 
 Tripp also supports QR login and scanning trip invitations, Kvitt group invitations and QR login links. QR login uses the shared backend: the displayed code links to Kvitt's passkey page, while codes scanned within Tripp can be confirmed there. The resulting session is stored only in Tripp on the waiting device. Camera scanning requires a secure browser context.
+
+The Tripp mobile menu includes "Skanna QR-kod", using the same scanner as its login page, with camera scanning and manual link entry.
 
 Tripp only offers passkeys whose RP ID is valid for its own host: the current `PASSKEY_RP_ID` and any legacy RP ID that is a parent domain of the Tripp host. When moving an existing installation to a shared parent-domain RP ID, users with older host-specific passkeys must first log in through Kvitt's original host and create a new passkey there, as described in [Changing the passkey domain](#changing-the-passkey-domain-rp-id). Until then they can only log in to Kvitt.
 
