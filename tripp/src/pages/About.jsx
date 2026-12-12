@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { get } from '../api/client.js';
 import ErrorText from '../components/ErrorText.jsx';
@@ -8,6 +8,7 @@ import { t } from '../lib/i18n.js';
 import { getTagline } from '../lib/tagline.js';
 
 export default function About() {
+  const navigate = useNavigate();
   const [kvittOrigin, setKvittOrigin] = useState('');
   const [settingsError, setSettingsError] = useState('');
 
@@ -46,10 +47,10 @@ export default function About() {
                 <p className="m-0 truncate text-xs text-secondary">{getTagline()}</p>
               </div>
             </Link>
-            <Link to="/login" className="btn-secondary flex shrink-0 items-center gap-2 !px-4 !py-3 text-sm !leading-[1.5]">
+            <button type="button" onClick={() => navigate(-1)} className="btn-secondary flex shrink-0 items-center gap-2 !px-4 !py-3 text-sm !leading-[1.5]">
               <ArrowLeft size={16} aria-hidden="true" />
               {t('common.back')}
-            </Link>
+            </button>
           </div>
         </div>
       </header>
