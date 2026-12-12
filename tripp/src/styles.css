@@ -19,6 +19,7 @@
   --text-secondary: #6b5560;
   --border: rgba(81, 38, 65, 0.14);
   --shadow-soft: 0 12px 32px rgba(15, 23, 42, 0.06);
+  --shadow-strong: 0 20px 48px rgba(15, 23, 42, 0.12);
   --yes: #2e7d4f;
   --yes-soft: #ddf0e3;
   --maybe: #8a5a00;
@@ -44,6 +45,7 @@
     --text-secondary: #cdb8ae;
     --border: rgba(251, 232, 211, 0.14);
     --shadow-soft: 0 12px 32px rgba(0, 0, 0, 0.28);
+    --shadow-strong: 0 20px 48px rgba(0, 0, 0, 0.4);
     --yes: #6fcf8e;
     --yes-soft: #173b25;
     --maybe: #ffcd6e;
@@ -59,6 +61,10 @@ html, body {
   background: var(--app-bg);
   color: var(--text);
 }
+
+.app-menu { font: 400 1rem / 1.5 "Inter", system-ui, sans-serif; }
+.app-menu > :is(a, button) { min-height: 44px; padding: 10px 12px; font: inherit; cursor: pointer; }
+.app-menu > :is(a, button):not(.app-menu-logout) > svg { color: var(--text-secondary); }
 
 .card {
   background: var(--surface);

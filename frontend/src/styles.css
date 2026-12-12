@@ -73,6 +73,10 @@ a {
   text-decoration: none;
 }
 
+.app-menu { font: 400 1rem / 1.5 "Inter", system-ui, sans-serif; }
+.app-menu > :is(a, button) { min-height: 44px; padding: 10px 12px; font: inherit; cursor: pointer; }
+.app-menu > :is(a, button):not(.app-menu-logout) > svg { color: var(--text-secondary); }
+
 button,
 input,
 select,

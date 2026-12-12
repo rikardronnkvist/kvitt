@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { Cable, FolderPlus, Home, Info, KeyRound, LogOut, Menu, UserCircle2 } from 'lucide-react';
+import { Cable, FolderPlus, Home, Info, KeyRound, LogOut, Menu, Settings, UserCircle2 } from 'lucide-react';
 import Logo from './Logo.jsx';
 import ErrorText from './ErrorText.jsx';
 import { get } from '../api/client.js';
@@ -18,6 +18,8 @@ export default function Layout() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [kvittOrigin, setKvittOrigin] = useState('');
   const [settingsError, setSettingsError] = useState('');
+  const [isAdmin, setIsAdmin] = useState(null);
+  const [profileError, setProfileError] = useState('');
   const menuRef = useRef(null);
   const menuButtonRef = useRef(null);
   const isTripView = /^\/trips\/[^/]+\/?$/.test(pathname) && !/^\/trips\/new\/?$/.test(pathname);
@@ -32,6 +34,21 @@ export default function Layout() {
       })
       .catch((error) => {
         if (active) setSettingsError(error.message);
+      });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    get('/api/auth/me')
+      .then(({ user }) => {
+        if (!user || ![true, false, 0, 1].includes(user.is_admin)) {
+          throw new Error(t('common.profileLoadFailed'));
+        }
+        if (active) setIsAdmin(Boolean(user.is_admin));
+      })
+      .catch((error) => {
+        if (active) setProfileError(error.message || t('common.profileLoadFailed'));
       });
     return () => { active = false; };
   }, []);
@@ -66,8 +83,9 @@ export default function Layout() {
 
   return (
     <div className="min-h-dvh">
-      <header className="sticky top-0 z-10 border-b" style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}>
-        <div className="mx-auto flex min-h-16 max-w-[960px] items-center justify-between gap-2 px-4">
+      <header className="sticky top-0 z-50 border-b" style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}>
+        <div className="mx-auto max-w-[1280px] px-4 sm:px-6">
+        <div className="mx-auto flex h-16 max-w-[960px] items-center justify-between gap-4">
           <Link to="/" className="flex min-w-0 items-center gap-3 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-left shadow-[var(--shadow-soft)]">
             <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-lg">
               <Logo size={32} />
@@ -85,11 +103,11 @@ export default function Layout() {
               aria-label={t(menuOpen ? 'common.closeMenu' : 'common.openMenu')}
               aria-expanded={menuOpen}
               aria-controls="app-menu"
-              className="flex h-11 w-11 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--surface)]"
+              className="flex min-h-11 items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 text-left"
             >
               <Menu size={20} aria-hidden="true" />
             </button>
-            <nav id="app-menu" hidden={!menuOpen} aria-label={t('common.menu')} className="absolute right-0 top-full z-50 mt-1.5 w-56 rounded-lg border border-[var(--border)] bg-[var(--surface)] py-1 shadow-[var(--shadow-soft)]">
+            <nav id="app-menu" hidden={!menuOpen} aria-label={t('common.menu')} className="app-menu absolute right-0 top-full z-50 mt-1.5 w-52 rounded-lg border border-[var(--border)] bg-[var(--surface)] py-1 shadow-[var(--shadow-strong)]">
               <Link to="/" onClick={() => setMenuOpen(false)} className="flex min-h-11 items-center gap-3 px-3 text-sm hover:bg-[var(--accent-soft)]">
                 <Home size={16} className="text-secondary" aria-hidden="true" />{t('common.myTrips')}
               </Link>
@@ -116,6 +134,16 @@ export default function Layout() {
                 <div className="px-3 py-2 text-sm"><ErrorText message={settingsError} />{!settingsError && t('common.loading')}</div>
               )}
               <div className="my-1 border-t border-[var(--border)]" />
+              {profileError && <div className="px-3 py-2"><ErrorText message={profileError} /></div>}
+              {isAdmin && kvittOrigin && (
+                <>
+                  <a href={`${kvittOrigin}/admin`} onClick={() => setMenuOpen(false)} className="flex min-h-11 items-center gap-3 px-3 text-sm hover:bg-[var(--accent-soft)]">
+                    <Settings size={16} aria-hidden="true" />{t('account.adminPanel')}
+                    <KvittIcon origin={kvittOrigin} />
+                  </a>
+                  <div className="my-1 border-t border-[var(--border)]" />
+                </>
+              )}
               {kvittOrigin && (
                 <a href={`${kvittOrigin}/`} onClick={() => setMenuOpen(false)} className="flex min-h-11 items-center gap-3 px-3 text-sm hover:bg-[var(--accent-soft)]">
                   <img src={`${kvittOrigin}/icon-192.png`} alt="" className="h-4 w-4 shrink-0" />
@@ -125,11 +153,12 @@ export default function Layout() {
               <Link to="/about" onClick={() => setMenuOpen(false)} className="flex min-h-11 items-center gap-3 px-3 text-sm hover:bg-[var(--accent-soft)]">
                 <Info size={16} aria-hidden="true" />{t('auth.aboutLink')}
               </Link>
-              <button type="button" onClick={logout} className="flex min-h-11 w-full items-center gap-3 px-3 text-left text-sm text-[var(--no)] hover:bg-[var(--accent-soft)]">
+              <button type="button" onClick={logout} className="app-menu-logout flex min-h-11 w-full items-center gap-3 px-3 text-left text-sm text-[var(--no)] hover:bg-[var(--accent-soft)]">
                 <LogOut size={16} aria-hidden="true" />{t('common.logout')}
               </button>
             </nav>
           </div>
+        </div>
         </div>
       </header>
       <main className={`mx-auto px-4 pb-16 pt-4 ${pathname === '/' || isTripView ? 'max-w-[960px]' : 'max-w-xl'}`}>
