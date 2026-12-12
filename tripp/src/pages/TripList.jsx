@@ -34,7 +34,6 @@ export function TripRow({ trip }) {
               <p className={`mt-1 flex items-center gap-2 text-sm ${secondaryClass}`}>
                 <Users size={16} aria-hidden="true" />{t('trips.participants', { count: trip.participant_count })}
               </p>
-              {trip.area && <p className={`mt-1 text-sm ${secondaryClass}`}>{trip.area}</p>}
             </div>
           </div>
           <ArrowRight size={16} className={`shrink-0 ${secondaryClass}`} aria-hidden="true" />

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { CalendarDays, MapPin, QrCode, UserPlus } from 'lucide-react';
+import { CalendarDays, QrCode, UserPlus } from 'lucide-react';
 import Logo from '../components/Logo.jsx';
 import { get, post } from '../api/client.js';
 import { getPasskeyErrorMessage, registerWithPasskey } from '../auth/passkey.js';
@@ -100,7 +100,6 @@ export default function JoinTrip() {
           <div className="card flex flex-col gap-2 p-5">
             <p className="m-0 text-xs font-semibold uppercase tracking-wide text-secondary">{t('join.title')}</p>
             <h1 className="m-0 text-2xl font-bold">{invite.name}</h1>
-            {invite.area && <p className="m-0 flex items-center gap-1 text-sm text-secondary"><MapPin size={14} aria-hidden="true" />{invite.area}</p>}
             {invite.description && <p className="m-0 whitespace-pre-line text-sm">{invite.description}</p>}
             {invite.date_options.length > 0 && (
               <p className="m-0 flex flex-wrap items-center gap-1 text-sm">

@@ -21,6 +21,7 @@ test('trip cards show proposal and archive badges, but no badge for confirmed tr
     const confirmed = render({ status: 'confirmed' });
     assert.match(proposal, /<span[^>]*>Förslag<\/span>/);
     assert.doesNotMatch(confirmed, /Förslag|Arkiverad/);
+    assert.doesNotMatch(render({ status: 'proposal', area: 'Tidigare område' }), /Tidigare område/);
     for (const status of ['proposal', 'confirmed']) {
       const archived = render({ status, archived_at: '2026-12-12' });
       assert.match(archived, /<span[^>]*>Arkiverad<\/span>/);

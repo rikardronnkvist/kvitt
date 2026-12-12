@@ -600,7 +600,6 @@ export default function TripView() {
                   {isArchived ? t('trip.archivedStatus') : isProposal ? t('trips.statusProposal') : t('trips.statusConfirmed')}
                 </span>
               </div>
-              {trip.area && <p className="m-0 flex items-center gap-1 text-sm text-secondary"><MapPin size={14} aria-hidden="true" />{trip.area}</p>}
               {trip.description && <p className="m-0 whitespace-pre-line text-sm">{trip.description}</p>}
             </div>
             <div className="flex flex-wrap gap-2">
