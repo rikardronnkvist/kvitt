@@ -211,6 +211,9 @@ function serializeTrip(trip, userId, role) {
     ? !trip.group_archived_at && Boolean(db.prepare('SELECT 1 FROM group_members WHERE group_id = ? AND user_id = ?').get(trip.group_id, userId))
     : trip.status === 'proposal' && role === 'admin');
   const canManageArchive = role === 'admin' && (!trip.group_id || Number(trip.group_created_by) === Number(userId));
+  const canEditDetails = !trip.archived_at && (trip.group_id
+    ? role === 'admin' && !trip.group_archived_at && Number(trip.group_created_by) === Number(userId)
+    : trip.status === 'proposal' && role === 'admin');
 
   return {
     id: trip.id,
@@ -221,9 +224,8 @@ function serializeTrip(trip, userId, role) {
     theme_color: trip.group_id ? trip.group_theme_color : trip.theme_color,
     theme_reference_id: trip.group_id ?? trip.id,
     can_update_theme: canUpdateTheme,
-    can_rename: !trip.archived_at && (trip.group_id
-      ? role === 'admin' && !trip.group_archived_at && Number(trip.group_created_by) === Number(userId)
-      : trip.status === 'proposal' && role === 'admin'),
+    can_rename: canEditDetails,
+    can_edit_description: canEditDetails,
     can_manage_archive: canManageArchive,
     archived_at: trip.archived_at,
     status: trip.status,
@@ -378,7 +380,8 @@ router.patch('/:id', requireParticipant, requireTripAdmin, (req, res) => {
   }
 
   if (req.trip.status !== 'proposal') {
-    if (Object.keys(req.body ?? {}).some((key) => key !== 'name') || !parsed.data.name) {
+    if (Object.keys(req.body ?? {}).some((key) => !['name', 'description'].includes(key))
+      || (parsed.data.name === undefined && parsed.data.description === undefined)) {
       return res.status(409).json({ error: tripMessages.notProposal });
     }
     if (req.trip.group_archived_at) {
@@ -387,15 +390,21 @@ router.patch('/:id', requireParticipant, requireTripAdmin, (req, res) => {
     if (Number(req.trip.group_created_by) !== Number(req.user.id)) {
       return res.status(403).json({ error: tripMessages.groupOwnerRequired });
     }
-    if (parsed.data.name !== req.trip.name) {
-      renameGroupAndLinkedTrip(req.trip.group_id, parsed.data.name);
-      logActivity({
-        eventType: 'group.updated', action: 'update', actorUserId: req.user.id,
-        groupId: req.trip.group_id, entityType: 'group', entityId: req.trip.group_id,
-        metadata: { before: { name: req.trip.name }, after: { name: parsed.data.name }, source: 'tripp' },
-        ipAddress: resolveRequestIp(req),
-      });
-    }
+    db.transaction(() => {
+      if (parsed.data.name !== undefined && parsed.data.name !== req.trip.name) {
+        renameGroupAndLinkedTrip(req.trip.group_id, parsed.data.name);
+        logActivity({
+          eventType: 'group.updated', action: 'update', actorUserId: req.user.id,
+          groupId: req.trip.group_id, entityType: 'group', entityId: req.trip.group_id,
+          metadata: { before: { name: req.trip.name }, after: { name: parsed.data.name }, source: 'tripp' },
+          ipAddress: resolveRequestIp(req),
+        });
+      }
+      if (Object.hasOwn(parsed.data, 'description')) {
+        db.prepare('UPDATE trips SET description = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?')
+          .run(parsed.data.description ?? null, req.trip.id);
+      }
+    })();
     return res.json(serializeTrip(getTrip(req.trip.id), req.user.id, req.tripRole));
   }
 

@@ -183,6 +183,7 @@ export default function TripView() {
   const [newOption, setNewOption] = useState(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [nameDraft, setNameDraft] = useState('');
+  const [descriptionDraft, setDescriptionDraft] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -283,8 +284,12 @@ export default function TripView() {
                   <ExternalLink size={16} aria-hidden="true" />{t('trip.openInKvitt')}
                 </a>
               )}
-              {!isArchived && (trip.can_rename || trip.can_update_theme || trip.can_manage_archive) && (
-                <button type="button" className="btn-secondary flex items-center justify-center gap-2 text-sm" onClick={() => { setNameDraft(trip.name); setSettingsOpen(true); }}>
+              {!isArchived && (trip.can_rename || trip.can_edit_description || trip.can_update_theme || trip.can_manage_archive) && (
+                <button type="button" className="btn-secondary flex items-center justify-center gap-2 text-sm" onClick={() => {
+                  setNameDraft(trip.name);
+                  setDescriptionDraft(trip.description ?? '');
+                  setSettingsOpen(true);
+                }}>
                   <Settings size={16} aria-hidden="true" />{t('trip.settings')}
                 </button>
               )}
@@ -345,7 +350,7 @@ export default function TripView() {
       <ErrorText message={error} />
       {isArchived && <p className="m-0 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4 text-sm text-secondary">{t('trip.archivedNotice')}</p>}
 
-      {settingsOpen && !isArchived && (trip.can_rename || trip.can_update_theme || trip.can_manage_archive) && (
+      {settingsOpen && !isArchived && (trip.can_rename || trip.can_edit_description || trip.can_update_theme || trip.can_manage_archive) && (
         <ModalShell title={t('trip.settingsTitle')} onClose={() => setSettingsOpen(false)}>
           <div className="flex flex-col gap-5">
             <ErrorText message={error} />
@@ -357,6 +362,16 @@ export default function TripView() {
                 <label htmlFor="trip-rename" className="text-sm font-semibold">{t('trip.name')}</label>
                 <input id="trip-rename" className="field" required maxLength={100} value={nameDraft} onChange={(event) => setNameDraft(event.target.value)} disabled={busy} />
                 <button type="submit" className="btn-secondary" disabled={busy || !nameDraft.trim() || nameDraft.trim() === trip.name.trim()}>{t('trip.rename')}</button>
+              </form>
+            )}
+            {trip.can_edit_description && (
+              <form className="flex flex-col items-start gap-3" onSubmit={(event) => {
+                event.preventDefault();
+                run(() => patch(base, { description: descriptionDraft.trim() || null }), (result) => setDescriptionDraft(result.description ?? ''));
+              }}>
+                <label htmlFor="trip-description" className="text-sm font-semibold">{t('newTrip.description')}</label>
+                <textarea id="trip-description" className="field" rows={4} maxLength={1000} value={descriptionDraft} onChange={(event) => setDescriptionDraft(event.target.value)} disabled={busy} />
+                <button type="submit" className="btn-secondary" disabled={busy || descriptionDraft.trim() === (trip.description ?? '').trim()}>{t('common.save')}</button>
               </form>
             )}
             {trip.can_update_theme && (

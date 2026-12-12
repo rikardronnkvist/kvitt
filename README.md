@@ -22,6 +22,8 @@ Cleanup runs in a database transaction. Removal counts and failures are logged i
 ### Tripp API compatibility
 The `response_deadline` field is no longer part of the Tripp API: it is ignored in create/update requests and omitted from trip and invitation responses. Existing SQLite databases can retain the unused nullable column; no destructive migration is required.
 
+`PATCH /api/trips/:id` accepts a `description` of up to 1,000 characters; surrounding whitespace is trimmed, and an empty string or `null` clears it. Trip admins can edit proposals; editing a confirmed linked trip also requires ownership of its Kvitt group. Archived trips and groups remain read-only. Trip responses expose `can_edit_description` for this permission.
+
 ### Container image tags
 The **Publish Container** GitHub Actions workflow publishes images to GHCR:
 

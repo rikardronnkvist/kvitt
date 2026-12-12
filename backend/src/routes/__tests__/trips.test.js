@@ -174,6 +174,24 @@ describe('trip proposals', () => {
     expect(reversed.status).toBe(400);
   });
 
+  it('edits and clears proposal descriptions while preserving validation and permissions', async () => {
+    const trip = await createProposal({ description: 'Original' });
+    expect(trip.can_edit_description).toBe(true);
+    await inviteMember(trip.id);
+    expect((await request('GET', `/api/trips/${trip.id}`, memberId)).body.can_edit_description).toBe(false);
+    expect((await request('PATCH', `/api/trips/${trip.id}`, memberId, { description: 'Nekad' })).status).toBe(403);
+    expect((await request('PATCH', `/api/trips/${trip.id}`, outsiderId, { description: 'Nekad' })).status).toBe(404);
+    expect((await request('PATCH', `/api/trips/${trip.id}`, adminId, { description: 'x'.repeat(1001) })).status).toBe(400);
+    const updated = await request('PATCH', `/api/trips/${trip.id}`, adminId, { description: '  Rad 1\nRad 2  ' });
+    expect(updated.status).toBe(200);
+    expect(updated.body).toEqual(expect.objectContaining({ name: trip.name, slug: trip.slug, description: 'Rad 1\nRad 2' }));
+    expect((await request('GET', `/api/trips/${trip.id}`, adminId)).body.description).toBe('Rad 1\nRad 2');
+    expect((await request('PATCH', `/api/trips/${trip.id}`, adminId, { description: '' })).body.description).toBeNull();
+    await request('POST', `/api/trips/${trip.id}/archive`, adminId);
+    expect((await request('GET', `/api/trips/${trip.id}`, adminId)).body.can_edit_description).toBe(false);
+    expect((await request('PATCH', `/api/trips/${trip.id}`, adminId, { description: 'Nekad' })).status).toBe(409);
+  });
+
   it('omits the removed response deadline with both new and legacy database schemas', async () => {
     const fresh = await createProposal({ response_deadline: 'not-a-date' });
     expect(fresh).not.toHaveProperty('response_deadline');
@@ -512,6 +530,35 @@ describe('archiving trips', () => {
 });
 
 describe('confirming a trip', () => {
+  it('allows only the group owner trip admin to edit confirmed descriptions without changing the linked name', async () => {
+    const trip = await createProposal({ description: 'Original' });
+    await inviteMember(trip.id);
+    const confirmed = await request('POST', `/api/trips/${trip.id}/confirm`, adminId, {
+      option_id: trip.date_options[0].id, participant_ids: [adminId, memberId],
+    });
+    expect(confirmed.status).toBe(200);
+    expect(confirmed.body.can_edit_description).toBe(true);
+    const groupId = confirmed.body.group.id;
+    expect((await request('GET', `/api/trips/${trip.id}`, memberId)).body.can_edit_description).toBe(false);
+    expect((await request('PATCH', `/api/trips/${trip.id}`, memberId, { description: 'Nekad' })).status).toBe(403);
+    db.prepare("UPDATE trip_participants SET role = 'admin' WHERE trip_id = ? AND user_id = ?").run(trip.id, memberId);
+    expect((await request('PATCH', `/api/trips/${trip.id}`, memberId, { description: 'Nekad' })).status).toBe(403);
+    expect((await request('PATCH', `/api/trips/${trip.id}`, adminId, { description: 'x'.repeat(1001) })).status).toBe(400);
+    expect((await request('PATCH', `/api/trips/${trip.id}`, adminId, { description: 'Nekad', area: 'Nytt område' })).status).toBe(409);
+    const updated = await request('PATCH', `/api/trips/${trip.id}`, adminId, { description: '  Rad 1\nRad 2  ' });
+    expect(updated.status).toBe(200);
+    expect(updated.body).toEqual(expect.objectContaining({ name: trip.name, slug: trip.slug, description: 'Rad 1\nRad 2' }));
+    expect((await request('GET', `/api/trips/${trip.id}`, adminId)).body.description).toBe('Rad 1\nRad 2');
+    expect((await request('GET', `/api/groups/${groupId}`, adminId)).body.name).toBe(trip.name);
+    const combined = await request('PATCH', `/api/trips/${trip.id}`, adminId, { name: 'Nytt resnamn', description: null });
+    expect(combined.status).toBe(200);
+    expect(combined.body).toEqual(expect.objectContaining({ name: 'Nytt resnamn', description: null }));
+    expect((await request('GET', `/api/groups/${groupId}`, adminId)).body.name).toBe('Nytt resnamn');
+    db.prepare('UPDATE groups SET archived_at = CURRENT_TIMESTAMP WHERE id = ?').run(groupId);
+    expect((await request('GET', `/api/trips/${trip.id}`, adminId)).body.can_edit_description).toBe(false);
+    expect((await request('PATCH', `/api/trips/${trip.id}`, adminId, { description: 'Nekad' })).status).toBe(409);
+  });
+
   it('synchronizes names and slugs in both directions and preserves rename permissions', async () => {
     const trip = await createProposal({ name: 'Klätterresa' });
     await inviteMember(trip.id);
