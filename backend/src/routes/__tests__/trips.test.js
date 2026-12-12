@@ -454,6 +454,7 @@ describe('trip proposals', () => {
 describe('archiving trips', () => {
   it('archives an unlinked proposal, prevents changes and suspends invites until reactivation', async () => {
     const trip = await createProposal();
+    expect(trip.can_archive).toBe(true);
     const invite = await inviteMember(trip.id);
     expect((await request('POST', `/api/trips/${trip.id}/archive`, memberId)).status).toBe(403);
     expect((await request('POST', `/api/trips/${trip.id}/archive`, outsiderId)).status).toBe(404);
@@ -461,6 +462,7 @@ describe('archiving trips', () => {
     expect(archived.status).toBe(200);
     expect(archived.body).toEqual(expect.objectContaining({
       archived_at: expect.any(String), can_manage_archive: true, can_rename: false, can_update_theme: false, invite: null,
+      can_archive: false,
     }));
     expect((await request('GET', '/api/trips', memberId)).body[0].archived_at).toBeTruthy();
     expect((await request('GET', `/api/trip-invites/${invite.token}`)).status).toBe(410);
@@ -491,8 +493,10 @@ describe('archiving trips', () => {
       option_id: trip.date_options[0].id, participant_ids: [adminId, memberId],
     });
     const groupId = confirmed.body.group.id;
+    expect(confirmed.body.can_archive).toBe(true);
     db.prepare("UPDATE trip_participants SET role = 'admin' WHERE trip_id = ? AND user_id = ?").run(trip.id, memberId);
     expect((await request('GET', `/api/trips/${trip.id}`, memberId)).body.can_manage_archive).toBe(false);
+    expect((await request('GET', `/api/trips/${trip.id}`, memberId)).body.can_archive).toBe(false);
     expect((await request('POST', `/api/trips/${trip.id}/archive`, memberId)).status).toBe(403);
     const expenseId = db.prepare("INSERT INTO expenses (group_id, title, amount, paid_by_user_id) VALUES (?, 'Test', 100, ?)")
       .run(groupId, adminId).lastInsertRowid;
@@ -500,11 +504,20 @@ describe('archiving trips', () => {
       .run(expenseId, adminId, 50);
     db.prepare('INSERT INTO expense_splits (expense_id, user_id, amount_owed) VALUES (?, ?, ?)')
       .run(expenseId, memberId, 50);
+    const outstanding = await request('GET', `/api/trips/${trip.id}`, adminId);
+    expect(outstanding.body.group.balances).toEqual([
+      { id: adminId, full_name: 'Anna Admin', balance: 50 },
+      { id: memberId, full_name: 'Erik Medlem', balance: -50 },
+    ]);
+    expect(outstanding.body.can_archive).toBe(false);
     expect((await request('POST', `/api/trips/${trip.id}/archive`, adminId)).status).toBe(409);
     expect(db.prepare('SELECT archived_at FROM trips WHERE id = ?').get(trip.id).archived_at).toBeNull();
     expect(db.prepare('SELECT archived_at FROM groups WHERE id = ?').get(groupId).archived_at).toBeNull();
     db.prepare('INSERT INTO settlements (group_id, payer_id, receiver_id, amount) VALUES (?, ?, ?, 50)')
       .run(groupId, memberId, adminId);
+    const settled = await request('GET', `/api/trips/${trip.id}`, adminId);
+    expect(settled.body.group.balances.map((member) => member.balance)).toEqual([0, 0]);
+    expect(settled.body.can_archive).toBe(true);
     expect((await request('POST', `/api/trips/${trip.id}/archive`, adminId)).status).toBe(200);
     expect(db.prepare('SELECT archived_at FROM groups WHERE id = ?').get(groupId).archived_at).toBeTruthy();
     expect((await request('GET', `/api/groups/by-id/${groupId}/activity`, adminId)).body.archived_at).toBeTruthy();
@@ -513,6 +526,20 @@ describe('archiving trips', () => {
     expect((await request('POST', `/api/trips/${trip.id}/unarchive`, adminId)).body.archived_at).toBeNull();
     expect(db.prepare('SELECT archived_at FROM groups WHERE id = ?').get(groupId).archived_at).toBeNull();
     expect((await request('GET', `/api/groups/by-id/${groupId}/activity`, adminId)).body.archived_at).toBeNull();
+  });
+
+  it('does not expose Kvitt balances to a trip participant who is no longer a group member', async () => {
+    const trip = await createProposal();
+    await inviteMember(trip.id);
+    const confirmed = await request('POST', `/api/trips/${trip.id}/confirm`, adminId, {
+      option_id: trip.date_options[0].id, participant_ids: [adminId, memberId],
+    });
+    expect(confirmed.status).toBe(200);
+    db.prepare('DELETE FROM group_members WHERE group_id = ? AND user_id = ?').run(confirmed.body.group.id, memberId);
+    const former = await request('GET', `/api/trips/${trip.id}`, memberId);
+    expect(former.status).toBe(200);
+    expect(former.body.group.balances).toBeNull();
+    expect(former.body.can_archive).toBe(false);
   });
 
   it('reactivates a linked trip when its group is reactivated in either Kvitt interface', async () => {

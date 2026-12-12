@@ -2,12 +2,17 @@ const dayMonth = new Intl.DateTimeFormat('sv-SE', { day: 'numeric', month: 'shor
 const dayOnly = new Intl.DateTimeFormat('sv-SE', { day: 'numeric', timeZone: 'UTC' });
 const weekday = new Intl.DateTimeFormat('sv-SE', { weekday: 'short', timeZone: 'UTC' });
 const full = new Intl.DateTimeFormat('sv-SE', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+const currency = new Intl.NumberFormat('sv-SE', { style: 'currency', currency: 'SEK', minimumFractionDigits: 0, maximumFractionDigits: 0 });
 
 const toDate = (iso) => new Date(`${iso}T00:00:00Z`);
 const clean = (text) => text.replace('.', '');
 
 export function formatDate(iso) {
   return iso ? full.format(toDate(iso)) : '';
+}
+
+export function formatCurrency(amount) {
+  return currency.format(amount);
 }
 
 // The year is shown when the range is not entirely in the current year, so options in

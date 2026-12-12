@@ -6,6 +6,7 @@ import AnswerButtons from '../components/AnswerButtons.jsx';
 import Avatar from '../components/Avatar.jsx';
 import DateRangeFields from '../components/DateRangeFields.jsx';
 import ErrorText from '../components/ErrorText.jsx';
+import KvittBalancePanel from '../components/KvittBalancePanel.jsx';
 import ModalShell from '../components/ModalShell.jsx';
 import { formatRange, formatRangeDetail } from '../lib/format.js';
 import { getCurrentUserId } from '../lib/session.js';
@@ -343,6 +344,7 @@ export default function TripView() {
                   : `${formatRange(trip.start_date, trip.end_date)} · ${formatRangeDetail(trip.start_date, trip.end_date)}`}
               </p>
             </section>
+            {Array.isArray(trip.group?.balances) && <KvittBalancePanel balances={trip.group.balances} people={people} />}
           </div>
         </div>
       </section>
@@ -407,9 +409,10 @@ export default function TripView() {
                 <p className="m-0 text-sm text-secondary">{t('trip.archiveHint')}</p>
                 <button
                   type="button"
-                  className="btn-secondary flex items-center gap-2"
+                  className="btn-secondary flex items-center gap-2 disabled:cursor-not-allowed disabled:grayscale"
                   style={{ color: 'var(--no)' }}
-                  disabled={busy}
+                  disabled={busy || trip.can_archive !== true}
+                  title={trip.can_archive !== true ? t('trip.archiveHint') : undefined}
                   onClick={() => {
                     if (window.confirm(t('trip.archiveConfirm'))) {
                       run(() => post(`${base}/archive`), () => setSettingsOpen(false));

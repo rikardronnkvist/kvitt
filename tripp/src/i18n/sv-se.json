@@ -151,6 +151,7 @@
     "settings": "Inställningar",
     "settingsTitle": "Reseinställningar",
     "archive": "Arkivera resa",
+    "kvittBalance": "Kvitt-balans",
     "unarchive": "Återaktivera resa",
     "archiveHint": "En kopplad Kvitt-grupp arkiveras också. Alla balanser i gruppen måste vara 0.",
     "archiveConfirm": "Arkivera resan? En eventuell kopplad Kvitt-grupp arkiveras också.",

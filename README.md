@@ -32,6 +32,8 @@ Backend startup backfills missing trip participants from linked groups, even whe
 ### Trip deletion
 `DELETE /api/trips/:id` requires an archived trip and trip-admin permission. If the trip has a linked Kvitt group, the caller must also own that group and all member balances must be zero. The trip and group are deleted in one transaction; group memberships, invitations, expenses, expense splits and settlements are removed through SQLite foreign-key cascades. Deletion events remain in the activity log.
 
+Trip detail responses include `group.balances` for callers who are members of the linked Kvitt group (`null` otherwise), and `can_archive` combines archive permission with the same rounded per-member balance calculation used by the archive endpoint. Every member balance must be zero; a zero sum alone does not permit archiving.
+
 ### Container image tags
 The **Publish Container** GitHub Actions workflow publishes images to GHCR:
 

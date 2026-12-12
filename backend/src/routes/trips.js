@@ -207,8 +207,12 @@ function serializeTrip(trip, userId, role) {
 
   const invite = role === 'admin' && trip.status === 'proposal' && !trip.archived_at ? getActiveInvite(trip.id) : null;
   const me = participants.find((participant) => Number(participant.user_id) === Number(userId));
+  const isGroupMember = trip.group_id && Boolean(db.prepare('SELECT 1 FROM group_members WHERE group_id = ? AND user_id = ?').get(trip.group_id, userId));
+  const groupBalances = isGroupMember ? calculateMemberBalances(trip.group_id).map((member) => ({
+    id: Number(member.id), full_name: member.full_name, balance: member.balance,
+  })) : null;
   const canUpdateTheme = !trip.archived_at && (trip.group_id
-    ? !trip.group_archived_at && Boolean(db.prepare('SELECT 1 FROM group_members WHERE group_id = ? AND user_id = ?').get(trip.group_id, userId))
+    ? !trip.group_archived_at && isGroupMember
     : trip.status === 'proposal' && role === 'admin');
   const canManageArchive = role === 'admin' && (!trip.group_id || Number(trip.group_created_by) === Number(userId));
   const canEditDetails = !trip.archived_at && (trip.group_id
@@ -227,6 +231,7 @@ function serializeTrip(trip, userId, role) {
     can_rename: canEditDetails,
     can_edit_description: canEditDetails,
     can_manage_archive: canManageArchive,
+    can_archive: canManageArchive && !trip.archived_at && (!trip.group_id || (groupBalances !== null && groupBalances.every((member) => member.balance === 0))),
     archived_at: trip.archived_at,
     status: trip.status,
     start_date: trip.start_date,
@@ -241,6 +246,7 @@ function serializeTrip(trip, userId, role) {
         id: trip.group_id,
         slug: trip.group_slug,
         name: trip.group_name,
+        balances: groupBalances,
         url: trip.group_slug ? `${getFrontendPublicOrigin()}/groups/${trip.group_slug}` : null,
       }
       : null,
