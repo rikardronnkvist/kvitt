@@ -16,7 +16,8 @@
   "auth": {
     "sessionExpired": "Du har loggats ut. Logga in igen.",
     "loginTitle": "Logga in på Tripp",
-    "login": "Logga in med passkey",
+    "login": "Logga in med Passkey",
+    "aboutLink": "Om Tripp",
     "loginQr": "Logga in via QR-kod",
     "scanQr": "Scanna QR-kod",
     "loginLegacy": "Logga in med passkey från tidigare adress",
@@ -25,7 +26,7 @@
     "adminLabel": "Admin",
     "loadDevUsersFailed": "Kunde inte ladda testanvändare.",
     "loginDevUserFailed": "Kunde inte logga in testanvändare.",
-    "loginHint": "Tripp använder ditt Kvitt-konto.",
+    "loginHint": "Samma konto för Kvitt och Tripp.",
     "noAccount": "Registrering kräver en inbjudningslänk.",
     "deviceNoPasskey": "Den här enheten eller webbläsaren stöder inte passkeys.",
     "passkeyLoginFailed": "Inloggningen avbröts eller misslyckades.",
@@ -36,6 +37,17 @@
     "phoneLabel": "Telefonnummer",
     "newHere": "Ny här?",
     "alreadyHaveAccount": "Har du redan ett Kvitt-konto?"
+  },
+  "about": {
+    "title": "Om Tripp",
+    "intro": "Planera resor tillsammans – från första förslaget till en bekräftad resa.",
+    "planningHeading": "Hitta en resa som passar",
+    "planningText": "Skapa ett reseförslag och bjud in gänget med en länk. Deltagarna svarar om de är intresserade och, när det finns flera datumförslag, vilka datum som passar.",
+    "expensesHeading": "Dela kostnader i Kvitt",
+    "expensesText": "När resan bekräftas skapas en Kvitt-grupp för de valda deltagarna. Där kan ni lägga till utgifter, se balanser och bli kvitt.",
+    "accountHeading": "Ett konto för båda apparna",
+    "accountText": "Tripp använder ditt Kvitt-konto. Logga in med Passkey eller QR-kod. För att skapa ett nytt konto behöver du en inbjudningslänk.",
+    "backToLogin": "Till inloggningen"
   },
   "account": {
     "editProfile": "Redigera profil",

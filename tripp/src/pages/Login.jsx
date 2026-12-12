@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { QrCode, ScanLine } from 'lucide-react';
 import { get } from '../api/client.js';
 import Logo from '../components/Logo.jsx';
@@ -68,33 +68,38 @@ export default function Login() {
   };
 
   return (
-    <main className="flex min-h-dvh items-center justify-center px-4 py-12">
-      <section className="card w-full max-w-[420px] space-y-8 p-7 shadow-[var(--shadow-soft)] sm:p-8">
-        <div className="flex items-center gap-4">
+    <main className="auth-page">
+      <section className="card auth-card">
+        <div className="auth-header flex items-center gap-4">
           <div className="flex h-[88px] w-[88px] shrink-0 items-center justify-center overflow-hidden rounded-lg bg-[var(--accent-soft)]">
             <Logo size={64} />
           </div>
           <div className="space-y-1">
-            <h1 className="m-0 text-2xl font-semibold leading-tight">{t('auth.loginTitle')}</h1>
+            <h1 className="auth-title">{t('auth.loginTitle')}</h1>
             <p className="m-0 text-sm text-secondary">{getTagline()}</p>
           </div>
         </div>
-        <div className="flex flex-col gap-4">
+        <div className="auth-body">
           <p className="m-0 text-sm text-secondary">{t('auth.loginHint')}</p>
-          <PasskeyLogin
-            buttonClassName="btn-secondary login-passkey w-full"
-            disabled={devboxAvailable === null}
-            onOpenDevbox={devboxAvailable ? () => { setDevboxExpanded(true); devboxHeadingRef.current?.focus(); } : undefined}
-            onLoggedIn={() => navigate(consumeAfterLogin(), { replace: true })}
-          />
-          <button type="button" className="btn-secondary flex w-full items-center justify-start gap-2 text-sm" onClick={() => setQrLoginOpen(true)}>
-            <QrCode size={16} aria-hidden="true" />{t('auth.loginQr')}
-          </button>
-          <button type="button" className="btn-secondary flex w-full items-center justify-start gap-2 text-sm" onClick={() => { scannerActiveRef.current = true; setScannerOpen(true); }}>
-            <ScanLine size={16} aria-hidden="true" />{t('auth.scanQr')}
-          </button>
+          <div className="auth-actions">
+            <PasskeyLogin
+              buttonClassName="btn-secondary login-passkey w-full"
+              disabled={devboxAvailable === null}
+              onOpenDevbox={devboxAvailable ? () => { setDevboxExpanded(true); devboxHeadingRef.current?.focus(); } : undefined}
+              onLoggedIn={() => navigate(consumeAfterLogin(), { replace: true })}
+            />
+            <button type="button" className="btn-secondary w-full" onClick={() => setQrLoginOpen(true)}>
+              <QrCode size={16} aria-hidden="true" />{t('auth.loginQr')}
+            </button>
+            <button type="button" className="btn-secondary w-full" onClick={() => { scannerActiveRef.current = true; setScannerOpen(true); }}>
+              <ScanLine size={16} aria-hidden="true" />{t('auth.scanQr')}
+            </button>
+          </div>
           <DevboxLogin onAvailability={setDevboxAvailable} expanded={devboxExpanded} setExpanded={setDevboxExpanded} headingRef={devboxHeadingRef} onLoggedIn={() => navigate(consumeAfterLogin(), { replace: true })} />
-          <p className="m-0 text-center text-sm text-secondary">{t('auth.noAccount')}</p>
+          <div className="auth-footer text-secondary">
+            <p className="m-0">{t('auth.noAccount')}</p>
+            <Link to="/about">{t('auth.aboutLink')}</Link>
+          </div>
         </div>
       </section>
       {qrLoginOpen && <QrLoginModal onClose={() => setQrLoginOpen(false)} onLoggedIn={() => navigate(consumeAfterLogin(), { replace: true })} />}

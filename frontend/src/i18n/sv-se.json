@@ -42,6 +42,8 @@
     "sessionExpired": "Din session har gått ut.",
     "deviceNoPasskey": "Din enhet stödjer inte Passkeys",
     "loginTitle": "Logga in på Kvitt",
+    "loginHint": "Samma konto för Kvitt och Tripp.",
+    "aboutLink": "Om Kvitt",
     "registerClosed": "Registrering är stängd. Be en administratör om registreringslänk.",
     "registerClosedShort": "Registrering är stängd. Be admin om registreringslänk.",
     "registerLinkVerifying": "Verifierar registreringslänken...",

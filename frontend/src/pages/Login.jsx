@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { ChevronDown, ChevronUp, History, ScanLine, QrCode } from 'lucide-react';
+import { ChevronDown, ChevronUp, History, ScanLine, QrCode, Shield } from 'lucide-react';
 import { get, post } from '../api/client.js';
 import PasskeyButton from '../components/PasskeyButton.jsx';
 import ErrorMessage from '../components/ErrorMessage.jsx';
@@ -247,7 +247,7 @@ function LoginSection({
   setIsQrLoginOpen,
 }) {
   return (
-    <div className="space-y-4">
+    <div className="auth-actions">
       <PasskeyButton
         label={t('auth.loginPasskey')}
         loadingLabel={t('auth.startPasskey')}
@@ -261,11 +261,11 @@ function LoginSection({
           {t('auth.loginLegacyPasskey')}
         </button>
       ) : null}
-      <button type="button" className="btn-secondary w-full !justify-start !px-[0.9rem] !py-[0.6rem]" disabled={isBusy} onClick={() => setIsQrLoginOpen(true)}>
+      <button type="button" className="btn-secondary w-full" disabled={isBusy} onClick={() => setIsQrLoginOpen(true)}>
         <QrCode className="h-4 w-4" />
         {t('auth.loginQr')}
       </button>
-      <button type="button" className="btn-secondary w-full !justify-start !px-[0.9rem] !py-[0.6rem]" disabled={isBusy} onClick={() => setIsScannerOpen(true)}>
+      <button type="button" className="btn-secondary w-full" disabled={isBusy} onClick={() => setIsScannerOpen(true)}>
         <ScanLine className="h-4 w-4" />
         {t('auth.scanInviteQr')}
       </button>
@@ -275,28 +275,26 @@ function LoginSection({
 
 function DevboxSection({ devboxUsers, isBusy, onLogin, expanded, setExpanded, headingRef }) {
   return (
-    <div className={`fixed bottom-4 right-4 z-50 flex max-h-[60dvh] flex-col gap-2 overflow-hidden rounded-lg border border-[var(--danger)] bg-[var(--app-surface-strong)] p-3 shadow-lg ${expanded ? 'w-[min(17rem,calc(100vw-2rem))]' : 'w-40'}`}>
-      <button ref={headingRef} type="button" className="flex min-h-8 items-center justify-between gap-2 text-left text-xs font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+    <div className="devbox-panel" data-expanded={expanded}>
+      <button ref={headingRef} type="button" className="devbox-heading" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
         {t('auth.devbox')}
         {expanded ? <ChevronDown size={16} aria-hidden="true" /> : <ChevronUp size={16} aria-hidden="true" />}
       </button>
-      {expanded && <div className="space-y-1 overflow-y-auto">
+      {expanded && <div className="devbox-users">
         {devboxUsers.length ? devboxUsers.map((user) => (
           <button
             key={user.id}
             type="button"
-            className="btn-secondary devbox-user w-full items-start justify-start text-left !min-h-8 !px-2 !py-1 !text-sm"
+            className="btn-secondary devbox-user"
             onClick={() => onLogin(user.id)}
             disabled={isBusy}
           >
-            <span className="flex w-full flex-col items-start gap-0.5 leading-tight">
+            <span className="devbox-user-name">
               <span>{user.name}</span>
-              {user.subtitle ? <span className="text-xs text-[var(--text-muted)]">{user.subtitle}</span> : null}
+              {user.subtitle ? <span className="text-xs text-[var(--text-secondary)]">{user.subtitle}</span> : null}
             </span>
             {user.is_admin ? (
-              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="ml-auto size-4 shrink-0 text-[var(--text-muted)]" aria-label={t('auth.adminLabel')}>
-                <path fillRule="evenodd" d="M9.661 2.237a.531.531 0 0 1 .678 0 11.947 11.947 0 0 0 7.078 2.749.5.5 0 0 1 .479.425c.069.52.104 1.05.104 1.589 0 5.162-3.26 9.563-7.834 11.256a.48.48 0 0 1-.332 0C5.26 16.563 2 12.162 2 7c0-.538.035-1.069.104-1.589a.5.5 0 0 1 .48-.425 11.947 11.947 0 0 0 7.077-2.749Z" clipRule="evenodd" />
-              </svg>
+              <Shield size={16} className="shrink-0" aria-label={t('auth.adminLabel')} />
             ) : null}
           </button>
         )) : (
@@ -329,9 +327,9 @@ function AuthFooter({ isRegisterMode, hasRegistrationToken, registrationToken, i
   };
 
   return (
-    <div className="space-y-2 text-center text-sm text-[var(--text-secondary)]">
+    <div className="auth-footer text-[var(--text-secondary)]">
       <p className="m-0">{renderFooterContent()}</p>
-      <Link to="/about">Om Kvitt</Link>
+      <Link to="/about">{t('auth.aboutLink')}</Link>
     </div>
   );
 }
@@ -446,15 +444,15 @@ export default function Login() {
   };
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-[var(--app-bg)] px-4 py-12">
-      <section className="surface-card w-full max-w-[420px] space-y-8 p-7 sm:p-8">
+    <main className="auth-page">
+      <section className="surface-card auth-card">
         <div className="space-y-4">
-          <div className="flex items-center gap-4">
-            <div className="flex h-[88px] w-[88px] items-center justify-center overflow-hidden rounded-lg bg-[var(--app-surface-muted)]">
+          <div className="auth-header flex items-center gap-4">
+            <div className="flex h-[88px] w-[88px] shrink-0 items-center justify-center overflow-hidden rounded-lg bg-[var(--app-surface-muted)]">
               <img src="/kvitt.png" alt="Kvitt logo" className="h-16 w-16 object-contain" />
             </div>
             <div className="space-y-1">
-              <h1 className="page-title">{t('auth.loginTitle')}</h1>
+              <h1 className="auth-title">{t('auth.loginTitle')}</h1>
               <p className="m-0 text-sm text-[var(--text-secondary)]">{window.__kvittConfig?.tagline || import.meta.env.VITE_TAGLINE || t('common.defaultTagline')}</p>
             </div>
           </div>
@@ -462,7 +460,8 @@ export default function Login() {
 
         <EmbeddedBrowserNotice forceShow={passkeyFailed} />
 
-        <form className="space-y-4" onSubmit={(event) => event.preventDefault()}>
+        <form className="auth-body" onSubmit={(event) => event.preventDefault()}>
+          {!isRegisterMode && <p className="m-0 text-sm text-[var(--text-secondary)]">{t('auth.loginHint')}</p>}
           {isRegisterMode ? (
             <RegisterSection
               hasRegistrationToken={hasRegistrationToken}
