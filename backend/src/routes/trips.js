@@ -73,6 +73,20 @@ const updateTripSchema = z.object({
 const interestSchema = z.object({ interest: answerSchema.nullable() });
 const voteSchema = z.object({ answer: answerSchema.nullable() });
 const roleSchema = z.object({ role: z.enum(['admin', 'member']) });
+const placeKindSchema = z.enum(['crag', 'accommodation', 'parking', 'other']);
+const placeUrlSchema = z.string().trim().url().refine((value) => /^https:\/\//iu.test(value)).nullable().optional();
+const placeSchema = z.object({
+  kind: placeKindSchema,
+  name: z.string().trim().min(1).max(80),
+  lat: z.number().finite().min(-90).max(90),
+  lng: z.number().finite().min(-180).max(180),
+  url: placeUrlSchema,
+  notes: z.string().trim().max(500).nullable().optional(),
+  sort: z.number().int().optional(),
+  aspect: z.string().trim().max(80).nullable().optional(),
+  approach_min: z.number().int().min(0).nullable().optional(),
+});
+const updatePlaceSchema = placeSchema.partial();
 
 const confirmSchema = z.object({
   option_id: z.number().int().positive().optional(),
@@ -132,6 +146,18 @@ function requireParticipant(req, res, next) {
 function requireTripAdmin(req, res, next) {
   if (req.tripRole !== 'admin') {
     return res.status(403).json({ error: tripMessages.adminRequired });
+  }
+  return next();
+}
+
+function requireGroupMember(req, res, next) {
+  if (!req.trip.group_id) {
+    return res.status(404).json({ error: tripMessages.notFound });
+  }
+  const member = db.prepare('SELECT 1 FROM group_members WHERE group_id = ? AND user_id = ?')
+    .get(req.trip.group_id, req.user.id);
+  if (!member) {
+    return res.status(404).json({ error: tripMessages.notFound });
   }
   return next();
 }
@@ -741,6 +767,112 @@ router.post('/:id/confirm', requireParticipant, requireTripAdmin, (req, res) => 
   }
 
   return res.json(serializeTrip(getTrip(req.trip.id), req.user.id, req.tripRole));
+});
+
+function serializePlace(place) {
+  return {
+    id: Number(place.id),
+    trip_id: Number(place.trip_id),
+    kind: place.kind,
+    name: place.name,
+    lat: place.lat,
+    lng: place.lng,
+    url: place.url,
+    notes: place.notes,
+    sort: place.sort,
+    created_by: place.created_by === null ? null : Number(place.created_by),
+    aspect: place.aspect,
+    approach_min: place.approach_min,
+  };
+}
+
+router.get('/:id/places', requireParticipant, requireGroupMember, (req, res) => {
+  const places = db.prepare(`
+    SELECT id, trip_id, kind, name, lat, lng, url, notes, sort, created_by, aspect, approach_min
+    FROM trip_places
+    WHERE trip_id = ?
+    ORDER BY sort ASC, id ASC
+  `).all(req.trip.id).map(serializePlace);
+  return res.json(places);
+});
+
+router.post('/:id/places', requireParticipant, requireGroupMember, (req, res) => {
+  const parsed = placeSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return badRequest(res, parsed);
+  }
+  const user = db.prepare('SELECT is_placeholder FROM users WHERE id = ?').get(req.user.id);
+  if (user?.is_placeholder) {
+    return res.status(403).json({ error: tripMessages.invalidData });
+  }
+  const data = parsed.data;
+  const result = db.prepare(`
+    INSERT INTO trip_places (trip_id, kind, name, lat, lng, url, notes, sort, created_by, aspect, approach_min)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    req.trip.id,
+    data.kind,
+    data.name,
+    Number(data.lat.toFixed(5)),
+    Number(data.lng.toFixed(5)),
+    data.url ?? null,
+    data.notes ?? null,
+    data.sort ?? 0,
+    req.user.id,
+    data.aspect ?? null,
+    data.approach_min ?? null,
+  );
+  const place = db.prepare('SELECT * FROM trip_places WHERE id = ?').get(Number(result.lastInsertRowid));
+  touchTrip(req.trip.id);
+  return res.status(201).json(serializePlace(place));
+});
+
+router.patch('/:id/places/:placeId', requireParticipant, requireGroupMember, (req, res) => {
+  const placeId = /^\d+$/u.test(String(req.params.placeId)) ? Number(req.params.placeId) : null;
+  const place = placeId ? db.prepare('SELECT * FROM trip_places WHERE id = ? AND trip_id = ?').get(placeId, req.trip.id) : null;
+  if (!place) {
+    return res.status(404).json({ error: tripMessages.invalidData });
+  }
+  const parsed = updatePlaceSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return badRequest(res, parsed);
+  }
+  const data = parsed.data;
+  const next = {
+    kind: data.kind ?? place.kind,
+    name: data.name ?? place.name,
+    lat: data.lat === undefined ? place.lat : Number(data.lat.toFixed(5)),
+    lng: data.lng === undefined ? place.lng : Number(data.lng.toFixed(5)),
+    url: data.url === undefined ? place.url : data.url,
+    notes: data.notes === undefined ? place.notes : data.notes,
+    sort: data.sort ?? place.sort,
+    aspect: data.aspect === undefined ? place.aspect : data.aspect,
+    approach_min: data.approach_min === undefined ? place.approach_min : data.approach_min,
+  };
+  db.transaction(() => {
+    db.prepare(`
+      UPDATE trip_places
+      SET kind = ?, name = ?, lat = ?, lng = ?, url = ?, notes = ?, sort = ?, aspect = ?, approach_min = ?
+      WHERE id = ? AND trip_id = ?
+    `).run(next.kind, next.name, next.lat, next.lng, next.url, next.notes, next.sort, next.aspect, next.approach_min, place.id, req.trip.id);
+    if (next.kind !== 'crag') {
+      db.prepare('DELETE FROM trip_routes WHERE trip_id = ? AND place_id = ?').run(req.trip.id, place.id);
+    }
+  })();
+  touchTrip(req.trip.id);
+  const updated = db.prepare('SELECT * FROM trip_places WHERE id = ?').get(place.id);
+  return res.json(serializePlace(updated));
+});
+
+router.delete('/:id/places/:placeId', requireParticipant, requireGroupMember, (req, res) => {
+  const placeId = /^\d+$/u.test(String(req.params.placeId)) ? Number(req.params.placeId) : null;
+  const place = placeId ? db.prepare('SELECT id FROM trip_places WHERE id = ? AND trip_id = ?').get(placeId, req.trip.id) : null;
+  if (!place) {
+    return res.status(404).json({ error: tripMessages.invalidData });
+  }
+  db.prepare('DELETE FROM trip_places WHERE id = ? AND trip_id = ?').run(place.id, req.trip.id);
+  touchTrip(req.trip.id);
+  return res.status(204).end();
 });
 
 export default router;

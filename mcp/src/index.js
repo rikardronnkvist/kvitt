@@ -239,6 +239,44 @@ server.registerTool('get_group', {
   }
 });
 
+server.registerTool('list_places', {
+  description: 'List places for a trip where the authenticated user is a member of the trip group.',
+  annotations: { readOnlyHint: true },
+  inputSchema: { trip_id: z.coerce.number().int().positive() },
+}, async ({ trip_id: tripId }, extra) => {
+  try {
+    return textResult(await authenticatedRequest(extra, `/api/trips/${tripId}/places`));
+  } catch (error) {
+    return errorResult(error);
+  }
+});
+
+server.registerTool('add_place', {
+  description: 'Add a crag, accommodation, parking area or other place to a trip. Requires permission to write trips.',
+  annotations: { destructiveHint: false },
+  inputSchema: {
+    trip_id: z.coerce.number().int().positive(),
+    kind: z.enum(['crag', 'accommodation', 'parking', 'other']),
+    name: z.string().trim().min(1).max(80),
+    lat: z.coerce.number().finite().min(-90).max(90),
+    lng: z.coerce.number().finite().min(-180).max(180),
+    url: z.string().trim().url().optional(),
+    notes: z.string().trim().max(500).nullable().optional(),
+    sort: z.coerce.number().int().optional(),
+    aspect: z.string().trim().max(80).nullable().optional(),
+    approach_min: z.coerce.number().int().min(0).nullable().optional(),
+  },
+}, async ({ trip_id: tripId, ...place }, extra) => {
+  try {
+    return textResult(await authenticatedRequest(extra, `/api/trips/${tripId}/places`, {
+      method: 'POST',
+      body: JSON.stringify(place),
+    }));
+  } catch (error) {
+    return errorResult(error);
+  }
+});
+
 server.registerTool('create_group', {
   description: 'Create a new Kvitt group. The authenticated user becomes the creator and first member. Optionally provide member_names: unique exact matches to existing Kvitt users are added directly; other names become placeholders that members can claim when accepting an invite. Requires permission to manage groups.',
   annotations: { destructiveHint: false },

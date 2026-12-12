@@ -284,6 +284,82 @@ describe('trip proposals', () => {
     expect(cleared.body.date_options.find((entry) => entry.id === optionId).counts.maybe).toBe(0);
   });
 
+  it('supports trip place CRUD, member checks, placeholder restrictions and crag routes', async () => {
+    const trip = await createProposal();
+    await inviteMember(trip.id);
+    const confirmed = await request('POST', `/api/trips/${trip.id}/confirm`, adminId, {
+      option_id: trip.date_options[0].id,
+      participant_ids: [adminId, memberId],
+    });
+    expect(confirmed.status).toBe(200);
+
+    const created = await request('POST', `/api/trips/${trip.id}/places`, adminId, {
+      kind: 'crag',
+      name: 'Högklinten',
+      lat: 59.123456789,
+      lng: 18.123456789,
+      url: 'https://example.com/crag',
+      notes: 'Parkera vid vägen',
+      sort: 1,
+      aspect: 'south',
+      approach_min: 15,
+    });
+    expect(created.status).toBe(201);
+    expect(created.body).toEqual(expect.objectContaining({
+      kind: 'crag',
+      name: 'Högklinten',
+      lat: 59.12346,
+      lng: 18.12346,
+      url: 'https://example.com/crag',
+      notes: 'Parkera vid vägen',
+      aspect: 'south',
+      approach_min: 15,
+    }));
+
+    expect((await request('GET', `/api/trips/${trip.id}/places`, memberId)).status).toBe(200);
+    expect((await request('GET', `/api/trips/${trip.id}/places`, outsiderId)).status).toBe(404);
+
+    db.prepare('INSERT INTO users (id, full_name, user_handle, is_placeholder) VALUES (?, ?, ?, 1)')
+      .run(96004, 'Plats Placeholder', 'trip-placeholder');
+    db.prepare('INSERT INTO group_members (group_id, user_id) VALUES (?, ?)')
+      .run(confirmed.body.group.id, 96004);
+    expect((await request('POST', `/api/trips/${trip.id}/places`, 96004, {
+      kind: 'other',
+      name: 'Inte tillåtet',
+      lat: 60,
+      lng: 18,
+    })).status).toBe(401);
+
+    expect((await request('POST', `/api/trips/${trip.id}/places`, adminId, {
+      kind: 'other',
+      name: 'Fel koordinater',
+      lat: 91,
+      lng: 181,
+    })).status).toBe(400);
+    expect((await request('POST', `/api/trips/${trip.id}/places`, adminId, {
+      kind: 'other',
+      name: 'Fel URL',
+      lat: 60,
+      lng: 18,
+      url: 'http://example.com',
+    })).status).toBe(400);
+
+    db.prepare('INSERT INTO trip_routes (trip_id, place_id) VALUES (?, ?)').run(trip.id, created.body.id);
+    expect(db.prepare('SELECT COUNT(*) AS count FROM trip_routes WHERE place_id = ?').get(created.body.id).count).toBe(1);
+
+    const accommodation = await request('POST', `/api/trips/${trip.id}/places`, adminId, {
+      kind: 'accommodation',
+      name: 'Stugan',
+      lat: 59,
+      lng: 18,
+    });
+    expect(accommodation.status).toBe(201);
+    expect(() => db.prepare('INSERT INTO trip_routes (trip_id, place_id) VALUES (?, ?)').run(trip.id, accommodation.body.id)).toThrow();
+
+    expect((await request('DELETE', `/api/trips/${trip.id}/places/${created.body.id}`, adminId)).status).toBe(204);
+    expect(db.prepare('SELECT COUNT(*) AS count FROM trip_routes WHERE place_id = ?').get(created.body.id).count).toBe(0);
+  });
+
   it('rejects date voting when not interested and deletes existing votes until interest returns', async () => {
     const trip = await createProposal();
     await inviteMember(trip.id);

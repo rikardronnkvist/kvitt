@@ -633,6 +633,10 @@ function ensurePasskeyColumnsAndSeedCategories() {
 
 function createTripSchema() {
   // Tripp tables are always created so the module can be enabled later without a migration step.
+  if (db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'trip_crags'").get()
+    && !db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'trip_places'").get()) {
+    db.exec('ALTER TABLE trip_crags RENAME TO trip_places');
+  }
   db.exec(`
     CREATE TABLE IF NOT EXISTS trips (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -688,11 +692,47 @@ function createTripSchema() {
       expires_at DATETIME NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS trip_places (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      trip_id INTEGER NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+      kind TEXT NOT NULL CHECK (kind IN ('crag','accommodation','parking','other')),
+      name TEXT NOT NULL CHECK (length(trim(name)) BETWEEN 1 AND 80),
+      lat REAL NOT NULL CHECK (lat BETWEEN -90 AND 90),
+      lng REAL NOT NULL CHECK (lng BETWEEN -180 AND 180),
+      url TEXT,
+      notes TEXT CHECK (notes IS NULL OR length(notes) BETWEEN 0 AND 500),
+      sort INTEGER NOT NULL DEFAULT 0,
+      created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      aspect TEXT,
+      approach_min INTEGER,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS trip_routes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      trip_id INTEGER NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+      place_id INTEGER NOT NULL REFERENCES trip_places(id) ON DELETE CASCADE
+    );
+
     CREATE INDEX IF NOT EXISTS idx_trip_participants_user_id ON trip_participants(user_id);
     CREATE INDEX IF NOT EXISTS idx_trip_date_options_trip_id ON trip_date_options(trip_id);
     CREATE INDEX IF NOT EXISTS idx_trip_date_votes_user_id ON trip_date_votes(user_id);
     CREATE INDEX IF NOT EXISTS idx_trip_invites_trip_id ON trip_invites(trip_id);
+    CREATE INDEX IF NOT EXISTS idx_trip_places_trip_id ON trip_places(trip_id);
+    CREATE INDEX IF NOT EXISTS idx_trip_routes_place_id ON trip_routes(place_id);
   `);
+  const placeColumns = db.prepare('PRAGMA table_info(trip_places)').all();
+  if (!tableHasColumn(placeColumns, 'kind')) db.exec("ALTER TABLE trip_places ADD COLUMN kind TEXT NOT NULL DEFAULT 'crag' CHECK (kind IN ('crag','accommodation','parking','other'))");
+  if (!tableHasColumn(placeColumns, 'url')) db.exec('ALTER TABLE trip_places ADD COLUMN url TEXT');
+  if (!tableHasColumn(placeColumns, 'notes')) db.exec('ALTER TABLE trip_places ADD COLUMN notes TEXT');
+  if (!tableHasColumn(placeColumns, 'sort')) db.exec('ALTER TABLE trip_places ADD COLUMN sort INTEGER NOT NULL DEFAULT 0');
+  if (!tableHasColumn(placeColumns, 'created_by')) db.exec('ALTER TABLE trip_places ADD COLUMN created_by INTEGER REFERENCES users(id) ON DELETE SET NULL');
+  if (!tableHasColumn(placeColumns, 'aspect')) db.exec('ALTER TABLE trip_places ADD COLUMN aspect TEXT');
+  if (!tableHasColumn(placeColumns, 'approach_min')) db.exec('ALTER TABLE trip_places ADD COLUMN approach_min INTEGER');
+  const routeColumns = db.prepare('PRAGMA table_info(trip_routes)').all();
+  if (tableHasColumn(routeColumns, 'crag_id') && !tableHasColumn(routeColumns, 'place_id')) {
+    db.exec('ALTER TABLE trip_routes RENAME COLUMN crag_id TO place_id');
+  }
   if (!tableHasColumn(db.prepare('PRAGMA table_info(trips)').all(), 'theme_color')) {
     db.exec('ALTER TABLE trips ADD COLUMN theme_color TEXT');
   }
@@ -747,6 +787,34 @@ function createTripSchema() {
     JOIN group_members gm ON gm.group_id = t.group_id
     WHERE t.status = 'confirmed'
     ON CONFLICT(trip_id, user_id) DO NOTHING;
+  `);
+  db.exec(`
+    CREATE TRIGGER IF NOT EXISTS trip_routes_require_crag_insert
+    BEFORE INSERT ON trip_routes
+    BEGIN
+      SELECT RAISE(ABORT, 'route place must be a crag')
+      WHERE NOT EXISTS (
+        SELECT 1 FROM trip_places
+        WHERE id = NEW.place_id AND trip_id = NEW.trip_id AND kind = 'crag'
+      );
+    END;
+
+    CREATE TRIGGER IF NOT EXISTS trip_routes_require_crag_update
+    BEFORE UPDATE OF trip_id, place_id ON trip_routes
+    BEGIN
+      SELECT RAISE(ABORT, 'route place must be a crag')
+      WHERE NOT EXISTS (
+        SELECT 1 FROM trip_places
+        WHERE id = NEW.place_id AND trip_id = NEW.trip_id AND kind = 'crag'
+      );
+    END;
+
+    CREATE TRIGGER IF NOT EXISTS trip_places_delete_routes_on_kind_change
+    AFTER UPDATE OF kind ON trip_places
+    WHEN NEW.kind != 'crag'
+    BEGIN
+      DELETE FROM trip_routes WHERE place_id = NEW.id;
+    END;
   `);
 }
 
