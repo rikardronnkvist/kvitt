@@ -183,6 +183,266 @@ function ConfirmCard({ trip, bestOptionId, onConfirm, busy }) {
   );
 }
 
+function PlacesView({ trip, base, busy, onBusyChange, onError }) {
+  const [places, setPlaces] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [formOpen, setFormOpen] = useState(false);
+  const [editingId, setEditingId] = useState(null);
+  const [draft, setDraft] = useState({
+    kind: 'crag',
+    name: '',
+    lat: '',
+    lng: '',
+    url: '',
+    notes: '',
+    aspect: '',
+    approach_min: '',
+  });
+
+  const load = async () => {
+    setLoading(true);
+    try {
+      setPlaces(await get(`${base}/places`));
+    } catch (err) {
+      setPlaces([]);
+      onError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void load();
+  }, [base]);
+
+  const reset = () => {
+    setEditingId(null);
+    setFormOpen(false);
+    setDraft({ kind: 'crag', name: '', lat: '', lng: '', url: '', notes: '', aspect: '', approach_min: '' });
+  };
+
+  const edit = (place) => {
+    setEditingId(place.id);
+    setFormOpen(true);
+    setDraft({
+      kind: place.kind,
+      name: place.name,
+      lat: String(place.lat),
+      lng: String(place.lng),
+      url: place.url ?? '',
+      notes: place.notes ?? '',
+      aspect: place.aspect ?? '',
+      approach_min: place.approach_min == null ? '' : String(place.approach_min),
+    });
+  };
+
+  const submit = async (event) => {
+    event.preventDefault();
+    onBusyChange(true);
+    onError('');
+    try {
+      const body = {
+        kind: draft.kind,
+        name: draft.name.trim(),
+        lat: Number(draft.lat),
+        lng: Number(draft.lng),
+        url: draft.url.trim() || null,
+        notes: draft.notes.trim() || null,
+        aspect: draft.aspect.trim() || null,
+        approach_min: draft.approach_min === '' ? null : Number(draft.approach_min),
+      };
+      if (editingId) await patch(`${base}/places/${editingId}`, body);
+      else await post(`${base}/places`, body);
+      reset();
+      await load();
+    } catch (err) {
+      onError(err.message);
+    } finally {
+      onBusyChange(false);
+    }
+  };
+
+  const remove = async (place) => {
+    if (!window.confirm(t('trip.placeRemoveConfirm'))) return;
+    onBusyChange(true);
+    onError('');
+    try {
+      await del(`${base}/places/${place.id}`);
+      await load();
+    } catch (err) {
+      onError(err.message);
+    } finally {
+      onBusyChange(false);
+    }
+  };
+
+  const kindLabels = {
+    crag: t('trip.placeKindCrag'),
+    accommodation: t('trip.placeKindAccommodation'),
+    parking: t('trip.placeKindParking'),
+    other: t('trip.placeKindOther'),
+  };
+
+  if (loading) return <p className="m-0 text-sm text-secondary">{t('common.loading')}</p>;
+
+  return (
+    <section className="flex flex-col gap-3" aria-label={t('trip.places')}>
+      {!places?.length && <p className="m-0 text-sm text-secondary">{t('trip.placesEmpty')}</p>}
+      {places?.map((place) => (
+        <article key={place.id} className="card flex flex-col gap-3 p-4">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h2 className="m-0 text-base font-semibold">{place.name}</h2>
+              <p className="m-0 mt-1 text-xs text-secondary">{kindLabels[place.kind]}</p>
+            </div>
+            {!trip.archived_at && (
+              <div className="flex shrink-0 gap-1">
+                <button type="button" className="btn-secondary px-3 text-xs" disabled={busy} onClick={() => edit(place)}>
+                  {t('trip.placeEditAction')}
+                </button>
+                <button type="button" className="btn-secondary px-3 text-xs" style={{ color: 'var(--no)' }} disabled={busy} onClick={() => remove(place)}>
+                  {t('common.remove')}
+                </button>
+              </div>
+            )}
+          </div>
+          {place.notes && <p className="m-0 whitespace-pre-line text-sm">{place.notes}</p>}
+          <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-secondary">
+            {place.aspect && <span>{place.aspect}</span>}
+            {place.approach_min != null && <span>{place.approach_min} min</span>}
+            <span>{place.lat.toFixed(5)}, {place.lng.toFixed(5)}</span>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {place.url && <a className="btn-secondary text-xs" href={place.url} target="_blank" rel="noreferrer">{t('trip.placeOpenMap')}</a>}
+          </div>
+        </article>
+      ))}
+
+      {!trip.archived_at && (formOpen ? (
+        <form className="card flex flex-col gap-3 p-4" onSubmit={submit}>
+          <h2 className="m-0 text-base font-semibold">{editingId ? t('trip.placeEdit') : t('trip.placeAdd')}</h2>
+          <label className="flex flex-col gap-1 text-sm font-semibold" htmlFor="place-kind">
+            {t('trip.placeKind')}
+            <select id="place-kind" className="field" value={draft.kind} onChange={(event) => setDraft((value) => ({ ...value, kind: event.target.value }))}>
+              {Object.entries(kindLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+          </label>
+          <label className="flex flex-col gap-1 text-sm font-semibold" htmlFor="place-name">
+            {t('trip.placeName')}
+            <input id="place-name" className="field" required maxLength={80} value={draft.name} placeholder={t('trip.placeNamePlaceholder')} onChange={(event) => setDraft((value) => ({ ...value, name: event.target.value }))} />
+          </label>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="flex flex-col gap-1 text-sm font-semibold" htmlFor="place-lat">
+              {t('trip.placeLat')}
+              <input id="place-lat" className="field" type="number" required min="-90" max="90" step="0.00001" value={draft.lat} onChange={(event) => setDraft((value) => ({ ...value, lat: event.target.value }))} />
+            </label>
+            <label className="flex flex-col gap-1 text-sm font-semibold" htmlFor="place-lng">
+              {t('trip.placeLng')}
+              <input id="place-lng" className="field" type="number" required min="-180" max="180" step="0.00001" value={draft.lng} onChange={(event) => setDraft((value) => ({ ...value, lng: event.target.value }))} />
+            </label>
+          </div>
+          <label className="flex flex-col gap-1 text-sm font-semibold" htmlFor="place-url">
+            {t('trip.placeUrl')}
+            <input id="place-url" className="field" type="url" value={draft.url} onChange={(event) => setDraft((value) => ({ ...value, url: event.target.value }))} />
+          </label>
+          <label className="flex flex-col gap-1 text-sm font-semibold" htmlFor="place-notes">
+            {t('trip.placeNotes')}
+            <textarea id="place-notes" className="field" rows={3} maxLength={500} value={draft.notes} onChange={(event) => setDraft((value) => ({ ...value, notes: event.target.value }))} />
+          </label>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="flex flex-col gap-1 text-sm font-semibold" htmlFor="place-aspect">
+              {t('trip.placeAspect')}
+              <input id="place-aspect" className="field" maxLength={80} value={draft.aspect} placeholder={t('trip.placeAspectPlaceholder')} onChange={(event) => setDraft((value) => ({ ...value, aspect: event.target.value }))} />
+            </label>
+            <label className="flex flex-col gap-1 text-sm font-semibold" htmlFor="place-approach">
+              {t('trip.placeApproach')}
+              <input id="place-approach" className="field" type="number" min="0" step="1" value={draft.approach_min} placeholder={t('trip.placeApproachPlaceholder')} onChange={(event) => setDraft((value) => ({ ...value, approach_min: event.target.value }))} />
+            </label>
+          </div>
+          <div className="flex gap-2">
+            <button type="button" className="btn-secondary flex-1" disabled={busy} onClick={reset}>{t('common.cancel')}</button>
+            <button type="submit" className="btn-primary flex-1" disabled={busy || !draft.name.trim() || draft.lat === '' || draft.lng === ''}>{t('common.save')}</button>
+          </div>
+        </form>
+      ) : (
+        <button type="button" className="btn-secondary flex items-center justify-center gap-1" onClick={() => setFormOpen(true)}>
+          <Plus size={16} aria-hidden="true" />{t('trip.placeAdd')}
+        </button>
+      ))}
+    </section>
+  );
+}
+
+function WeatherView({ base, onError }) {
+  const [places, setPlaces] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [weather, setWeather] = useState({});
+
+  useEffect(() => {
+    let active = true;
+    const load = async () => {
+      setLoading(true);
+      try {
+        const loadedPlaces = await get(`${base}/places`);
+        if (!active) return;
+        setPlaces(loadedPlaces);
+        const results = await Promise.all(loadedPlaces.map(async (place) => {
+          try {
+            return [place.id, await get(`${base}/places/${place.id}/weather`)];
+          } catch (err) {
+            return [place.id, { error: err.message }];
+          }
+        }));
+        if (active) setWeather(Object.fromEntries(results));
+      } catch (err) {
+        if (active) {
+          setPlaces([]);
+          onError(err.message);
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    void load();
+    return () => { active = false; };
+  }, [base, onError]);
+
+  if (loading) return <p className="m-0 text-sm text-secondary">{t('common.loading')}</p>;
+  if (!places?.length) return <p className="m-0 text-sm text-secondary">{t('trip.weatherEmpty')}</p>;
+
+  return (
+    <section className="flex flex-col gap-4" aria-label={t('trip.weather')}>
+      {places.map((place) => {
+        const result = weather[place.id];
+        return (
+          <article key={place.id} className="card flex flex-col gap-3 p-4">
+            <div className="flex items-start justify-between gap-3">
+              <h2 className="m-0 text-base font-semibold">{place.name}</h2>
+              {result?.stale && <span className="text-xs text-secondary">{t('trip.weatherStale')}</span>}
+            </div>
+            {result?.error ? (
+              <p className="m-0 text-sm text-secondary">{result.error}</p>
+            ) : result?.forecast?.length ? (
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+                {result.forecast.map((day) => (
+                  <div key={day.date} className="rounded-lg border border-[var(--border)] p-3">
+                    <p className="m-0 text-sm font-semibold">{day.date}</p>
+                    <p className="m-0 mt-2 text-xs text-secondary">{t('trip.weatherTemp')}: {day.min_temp}–{day.max_temp} °C</p>
+                    <p className="m-0 text-xs text-secondary">{t('trip.weatherPrecipitation')}: {day.precip_mm} mm</p>
+                    <p className="m-0 text-xs text-secondary">{t('trip.weatherWind')}: {day.wind_max} m/s</p>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="m-0 text-sm text-secondary">{t('trip.weatherLoadFailed')}</p>
+            )}
+          </article>
+        );
+      })}
+    </section>
+  );
+}
+
 export default function TripView() {
   const { slug } = useParams();
   const navigate = useNavigate();
@@ -386,6 +646,26 @@ export default function TripView() {
               <ExternalLink size={16} aria-hidden="true" />{t('trip.openInKvitt')}
             </a>
           )}
+        </section>
+      )}
+
+      {isConfirmed && activeView === 'places' && (
+        <section className="flex flex-col gap-4" aria-label={t('trip.places')}>
+          <h1 className="m-0 text-2xl font-bold">{t('trip.places')}</h1>
+          <PlacesView
+            trip={trip}
+            base={base}
+            busy={busy}
+            onBusyChange={setBusy}
+            onError={setError}
+          />
+        </section>
+      )}
+
+      {isConfirmed && activeView === 'weather' && (
+        <section className="flex flex-col gap-4" aria-label={t('trip.weather')}>
+          <h1 className="m-0 text-2xl font-bold">{t('trip.weather')}</h1>
+          <WeatherView base={base} onError={setError} />
         </section>
       )}
 
