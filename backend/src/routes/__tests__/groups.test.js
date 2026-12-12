@@ -120,6 +120,47 @@ afterAll(async () => {
   }
 });
 
+describe('admin user deletion', () => {
+  it('deletes the requested user without groups and their authentication records', async () => {
+    const targetId = 93003;
+    db.prepare("INSERT INTO users (id, full_name, user_handle) VALUES (?, 'Delete User', 'delete-user')").run(targetId);
+    db.prepare(`
+      INSERT INTO passkeys (user_id, credential_id, public_key, device_type)
+      VALUES (?, 'delete-user-key', 'test-public-key', 'singleDevice')
+    `).run(targetId);
+    db.prepare(`
+      INSERT INTO user_recovery_tokens (user_id, token, expires_at)
+      VALUES (?, 'delete-user-recovery', '2027-01-01')
+    `).run(targetId);
+
+    const response = await fetch(`${baseUrl}/api/admin/users/${targetId}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${sessionToken}` },
+    });
+
+    expect(response.status).toBe(204);
+    expect(await response.text()).toBe('');
+    expect(db.prepare('SELECT id FROM users WHERE id = ?').get(targetId)).toBeUndefined();
+    expect(db.prepare('SELECT id FROM passkeys WHERE user_id = ?').all(targetId)).toEqual([]);
+    expect(db.prepare('SELECT id FROM user_recovery_tokens WHERE user_id = ?').all(targetId)).toEqual([]);
+    expect(db.prepare('SELECT id FROM users ORDER BY id').all()).toEqual([{ id: userId }, { id: otherUserId }]);
+  });
+
+  it.each([
+    [otherUserId, 400, 'Kan inte radera en användare som är med i grupper.'],
+    [999999, 404, 'Användaren hittades inte.'],
+  ])('rejects deleting user %i with status %i', async (targetId, status, error) => {
+    const response = await fetch(`${baseUrl}/api/admin/users/${targetId}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${sessionToken}` },
+    });
+
+    expect(response.status).toBe(status);
+    expect(await response.json()).toEqual({ error });
+    expect(db.prepare('SELECT id FROM users ORDER BY id').all()).toEqual([{ id: userId }, { id: otherUserId }]);
+  });
+});
+
 describe('archiving trip-linked groups', () => {
   it('marks linked and ordinary groups in the group list', async () => {
     db.prepare("INSERT INTO trips (name, status, group_id, created_by) VALUES ('Resa', 'confirmed', ?, ?)").run(groupAId, userId);

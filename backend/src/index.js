@@ -19,6 +19,7 @@ import oauthRoutes, { oauthApiRouter, oauthMetadataRouter } from './routes/oauth
 import { avatarDirectory, ensureAvatarDirectory } from './utils/avatar.js';
 import { avatarIconDirectory } from './utils/avatar-icons.js';
 import { configureTrustProxy } from './utils/trust-proxy.js';
+import errorHandler from './middleware/error-handler.js';
 
 const require = createRequire(import.meta.url);
 const { version } = require('../package.json');
@@ -185,13 +186,7 @@ app.use((req, res) => {
   res.status(404).json({ error: `Hittade ingen route för ${req.method} ${req.originalUrl}` });
 });
 
-app.use((error, _req, res, _next) => {
-  console.error(error);
-  if (error instanceof SyntaxError && 'body' in error) {
-    return res.status(400).json({ error: 'Ogiltig JSON i förfrågan.' });
-  }
-  return res.status(error.status || 500).json({ error: error.message || 'Ett internt fel uppstod.' });
-});
+app.use(errorHandler);
 
 app.listen(port, () => {
   const isDevMode = isDevboxEnabled();

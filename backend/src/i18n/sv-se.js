@@ -1,3 +1,8 @@
+export const errorMessages = {
+  invalidJson: 'Ogiltig JSON i förfrågan.',
+  internalError: 'Ett internt fel uppstod.',
+};
+
 export const notifications = {
   appName: 'Kvitt',
   unknownMember: 'Någon',

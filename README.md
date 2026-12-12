@@ -20,6 +20,9 @@ docker compose up --build
 
 The frontend is available on `http://localhost:8080` by default and proxies API calls to the backend.
 
+### Error logs
+Unhandled server errors (HTTP 5xx) are logged in the backend container and in **Admin → Activity log** as `request.failed` (filter: **Serverfel**). Details include the HTTP method, route template, status and error message. Request bodies, headers, query strings and route parameter values are not recorded. If the activity log cannot be written, the failure is still reported in the backend container log.
+
 ### Container image tags
 The **Publish Container** GitHub Actions workflow publishes images to GHCR:
 

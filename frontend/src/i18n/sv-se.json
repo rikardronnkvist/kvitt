@@ -516,6 +516,7 @@
     "cannotDeleteUserWithGroups": "Kan inte radera användare med grupper",
     "deleteUser": "Radera användare",
     "activityAllEvents": "Alla händelser",
+    "activityRequestFailed": "Serverfel",
     "activityAuthLoginSucceeded": "Inloggning lyckad",
     "activityAuthLoginFailed": "Inloggning misslyckad",
     "activityPasskeyCreated": "Passkey skapad",

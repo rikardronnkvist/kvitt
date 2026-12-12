@@ -401,7 +401,7 @@ router.delete('/users/:id', (req, res) => {
     LEFT JOIN group_members gm ON gm.user_id = u.id
     WHERE u.id = ?
     GROUP BY u.id
-  `).get(getWebAuthnConfig().rpID, userId);
+  `).get(userId);
 
   if (!user) {
     return res.status(404).json({ error: 'Användaren hittades inte.' });

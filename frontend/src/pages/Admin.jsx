@@ -27,6 +27,7 @@ const ACTIVITY_PAGE_SIZE = 25;
 
 const ACTIVITY_EVENT_OPTIONS = [
   { value: '', label: t('admin.activityAllEvents') },
+  { value: 'request.failed', label: t('admin.activityRequestFailed') },
   { value: 'auth.login.succeeded', label: t('admin.activityAuthLoginSucceeded') },
   { value: 'auth.login.failed', label: t('admin.activityAuthLoginFailed') },
   { value: 'auth.passkey.created', label: t('admin.activityPasskeyCreated') },
