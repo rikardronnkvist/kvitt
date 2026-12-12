@@ -40,14 +40,19 @@
   },
   "about": {
     "title": "Om Tripp",
-    "intro": "Planera resor tillsammans – från första förslaget till en bekräftad resa.",
-    "planningHeading": "Hitta en resa som passar",
-    "planningText": "Skapa ett reseförslag och bjud in gänget med en länk. Deltagarna svarar om de är intresserade och, när det finns flera datumförslag, vilka datum som passar.",
-    "expensesHeading": "Dela kostnader i Kvitt",
-    "expensesText": "När resan bekräftas skapas en Kvitt-grupp för de valda deltagarna. Där kan ni lägga till utgifter, se balanser och bli kvitt.",
-    "accountHeading": "Ett konto för båda apparna",
-    "accountText": "Tripp använder ditt Kvitt-konto. Logga in med Passkey eller QR-kod. För att skapa ett nytt konto behöver du en inbjudningslänk.",
-    "backToLogin": "Till inloggningen"
+    "intro": "Tripp är en app för att planera resor i grupp. Skapa reseförslag, bjud in gänget och se vilka datum som passar. När resan bekräftas skapas en Kvitt-grupp där ni kan dela utgifter och bli kvitt.",
+    "loginHeading": "Inloggning",
+    "loginIntro": "Tripp använder ditt Kvitt-konto och passkeys för inloggning – inget lösenord krävs. Passkeys är säkrade med din enhets biometri eller PIN.",
+    "loginVaultPrefix": "För att inte tappa åtkomsten till ditt konto rekommenderar vi att du sparar dina passkeys i ett lösenordsvalv, till exempel",
+    "loginVaultIcloud": "iCloud Nyckelring",
+    "loginVaultGoogle": "Google Password Manager",
+    "loginVaultOr": "eller",
+    "loginVaultBitwarden": "Bitwarden",
+    "loginVaultSuffix": "På så vis kan du logga in från flera enheter och återfå åtkomst om du byter telefon och/eller dator.",
+    "moreInfoHeading": "Mer information",
+    "moreInfoText": "Du kan installera Tripp som app på din telefon eller dator. Kvitt kan även användas via MCP för att hantera grupper och utgifter från en AI-assistent. Läs mer om installation och MCP på Kvitts informationssida.",
+    "kvittAboutLink": "Läs mer på Om Kvitt",
+    "infoLoadFailed": "Kunde inte hämta länken till Om Kvitt. Försök ladda om sidan."
   },
   "account": {
     "editProfile": "Redigera profil",

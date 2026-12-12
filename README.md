@@ -162,7 +162,7 @@ Tripp's nginx ([`tripp/nginx.conf`](tripp/nginx.conf)) proxies `/api/` and `/upl
 
 Tripp's menu links to profile, passkey and app management in Kvitt using `FRONTEND_PUBLIC_ORIGIN` (or its documented fallback). If necessary, users sign in to Kvitt before the selected view opens.
 
-Both login pages use the same layout and floating, initially collapsed Devbox picker, with each app's own branding. Tripp's login page links to its public `/about` page, which explains trip planning, shared accounts and the connection to Kvitt expenses.
+Both login pages use the same layout and floating, initially collapsed Devbox picker, with each app's own branding. Tripp's public `/about` page follows Kvitt's information-page layout, explains trip planning and passkeys, and links to Kvitt's `/about` page for app installation and MCP instructions. The link uses `tripp.kvitt_public_origin` from `/api/settings`.
 
 Tripp also supports QR login and scanning trip invitations, Kvitt group invitations and QR login links. QR login uses the shared backend: the displayed code links to Kvitt's passkey page, while codes scanned within Tripp can be confirmed there. The resulting session is stored only in Tripp on the waiting device. Camera scanning requires a secure browser context.
 

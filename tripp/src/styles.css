@@ -66,6 +66,12 @@ html, body {
   border-radius: 10px;
 }
 
+.about-card {
+  border: 0;
+  border-radius: 8px;
+  box-shadow: var(--shadow-soft);
+}
+
 .trip-summary {
   background: var(--surface);
   box-shadow: var(--shadow-soft);
