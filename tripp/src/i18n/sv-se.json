@@ -146,6 +146,12 @@
     "weekNumber": "Vecka {number}"
   },
   "trip": {
+    "navigation": "Resemeny",
+    "overview": "Översikt",
+    "lists": "Listor",
+    "places": "Platser",
+    "weather": "Väder",
+    "kvittUnavailable": "Kvitt-balansen är inte tillgänglig för dig.",
     "name": "Resans namn",
     "rename": "Byt namn",
     "settings": "Inställningar",

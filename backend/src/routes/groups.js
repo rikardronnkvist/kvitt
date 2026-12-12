@@ -467,6 +467,9 @@ router.patch('/:id', requireMembership, (req, res) => {
     return res.status(writable.status).json({ error: writable.error });
   }
   const { name, theme_color, mileage_rate } = parsed.data;
+  if (theme_color !== undefined && Number(writable.group.created_by) !== Number(req.user.id)) {
+    return res.status(403).json({ error: groupMembershipMessages.onlyOwnerCanChangeTheme });
+  }
   const ipAddress = resolveRequestIp(req);
   const before = {
     name: writable.group.name,

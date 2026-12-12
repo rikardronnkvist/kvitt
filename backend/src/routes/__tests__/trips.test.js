@@ -731,9 +731,14 @@ describe('confirming a trip', () => {
     expect(confirmed.status).toBe(200);
     const groupId = confirmed.body.group.id;
     expect(confirmed.body.theme_color).toBe('aubergine');
+    expect(confirmed.body.group.is_owner).toBe(true);
     expect((await request('GET', `/api/groups/${groupId}`, adminId)).body.theme_color).toBe('aubergine');
 
-    expect((await request('PATCH', `/api/groups/${groupId}`, memberId, { theme_color: 'terracotta' })).status).toBe(200);
+    expect((await request('GET', `/api/trips/${trip.id}`, memberId)).body.can_update_theme).toBe(false);
+    expect((await request('GET', `/api/trips/${trip.id}`, memberId)).body.group.is_owner).toBe(false);
+    expect((await request('PATCH', `/api/groups/${groupId}`, memberId, { theme_color: 'terracotta' })).status).toBe(403);
+    expect((await request('GET', `/api/groups/${groupId}`, adminId)).body.theme_color).toBe('aubergine');
+    expect((await request('PATCH', `/api/groups/${groupId}`, adminId, { theme_color: 'terracotta' })).status).toBe(200);
     expect((await request('GET', `/api/groups/${groupId}/activity`, adminId)).body.theme_color).toBe('terracotta');
     const fromKvitt = await request('GET', `/api/trips/${trip.id}`, adminId);
     expect(fromKvitt.body).toEqual(expect.objectContaining({ theme_color: 'terracotta', can_update_theme: true }));
@@ -750,6 +755,16 @@ describe('confirming a trip', () => {
     expect(reset.theme_reference_id).toBe(groupId);
     expect(getTripTheme(reset).id).toBe(getThemeForGroup({ id: groupId }).id);
     expect((await request('GET', '/api/trips', adminId)).body[0].theme_reference_id).toBe(groupId);
+
+    db.prepare("UPDATE trip_participants SET role = 'admin' WHERE trip_id = ? AND user_id = ?").run(trip.id, memberId);
+    db.prepare("UPDATE trip_participants SET role = 'member' WHERE trip_id = ? AND user_id = ?").run(trip.id, adminId);
+    const ownerWithoutTripAdmin = (await request('GET', `/api/trips/${trip.id}`, adminId)).body;
+    expect(ownerWithoutTripAdmin.group.is_owner).toBe(true);
+    expect(ownerWithoutTripAdmin.can_update_theme).toBe(true);
+    expect(ownerWithoutTripAdmin.can_manage_archive).toBe(false);
+    const nonOwnerTripAdmin = (await request('GET', `/api/trips/${trip.id}`, memberId)).body;
+    expect(nonOwnerTripAdmin.group.is_owner).toBe(false);
+    expect(nonOwnerTripAdmin.can_update_theme).toBe(false);
 
     db.prepare('DELETE FROM group_members WHERE group_id = ? AND user_id = ?').run(groupId, memberId);
     expect((await request('GET', `/api/trips/${trip.id}`, memberId)).body.can_update_theme).toBe(false);

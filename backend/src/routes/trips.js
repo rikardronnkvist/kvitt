@@ -212,7 +212,7 @@ function serializeTrip(trip, userId, role) {
     id: Number(member.id), full_name: member.full_name, balance: member.balance,
   })) : null;
   const canUpdateTheme = !trip.archived_at && (trip.group_id
-    ? !trip.group_archived_at && isGroupMember
+    ? !trip.group_archived_at && isGroupMember && Number(trip.group_created_by) === Number(userId)
     : trip.status === 'proposal' && role === 'admin');
   const canManageArchive = role === 'admin' && (!trip.group_id || Number(trip.group_created_by) === Number(userId));
   const canEditDetails = !trip.archived_at && (trip.group_id
@@ -246,6 +246,7 @@ function serializeTrip(trip, userId, role) {
         id: trip.group_id,
         slug: trip.group_slug,
         name: trip.group_name,
+        is_owner: Number(trip.group_created_by) === Number(userId),
         balances: groupBalances,
         url: trip.group_slug ? `${getFrontendPublicOrigin()}/groups/${trip.group_slug}` : null,
       }

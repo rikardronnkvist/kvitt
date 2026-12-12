@@ -105,6 +105,48 @@ html, body {
   border-left: 4px solid var(--trip-color);
 }
 
+.trip-view-with-navigation {
+  padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
+}
+
+.trip-bottom-nav {
+  position: fixed;
+  inset-inline: 0;
+  bottom: 0;
+  z-index: 40;
+  border-top: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface) 86%, transparent);
+  backdrop-filter: blur(18px);
+}
+
+.trip-bottom-nav-grid {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(min-content, 1fr);
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 0.55rem 0.5rem calc(0.55rem + env(safe-area-inset-bottom));
+}
+
+.trip-bottom-nav-item {
+  display: flex;
+  min-height: 52px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  border-radius: 8px;
+  color: var(--text-secondary);
+  font-size: clamp(0.625rem, 2.8vw, 0.75rem);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.trip-bottom-nav-item:is(:hover, [aria-current="page"]) {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
 .field {
   width: 100%;
   border: 1px solid var(--border);

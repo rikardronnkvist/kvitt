@@ -24,6 +24,8 @@ The `response_deadline` field is no longer part of the Tripp API: it is ignored 
 
 `PATCH /api/trips/:id` accepts a `description` of up to 1,000 characters; surrounding whitespace is trimmed, and an empty string or `null` clears it. Trip admins can edit proposals; editing a confirmed linked trip also requires ownership of its Kvitt group. Archived trips and groups remain read-only. Trip responses expose `can_edit_description` for this permission.
 
+Changing or clearing `theme_color` through `PATCH /api/groups/:id` requires group ownership. Linked trip responses include `group.is_owner` for the caller and expose `can_update_theme` only for the group's owner; proposal themes remain editable by trip admins.
+
 ### Linked trip membership
 Adding a Kvitt group member also adds them to its confirmed Tripp trip, including group invitation joins and placeholders. SQLite's `sync_group_member_to_trip` trigger makes the two inserts atomic. New trip participants receive the `member` role, without assigning an interest response.
 

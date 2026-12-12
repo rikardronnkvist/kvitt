@@ -161,6 +161,33 @@ describe('admin user deletion', () => {
   });
 });
 
+describe('group theme ownership', () => {
+  it.each(['slate-blue', null])('rejects a member theme update (%s) without changing other fields', async (themeColor) => {
+    const memberToken = signToken(db.prepare('SELECT * FROM users WHERE id = ?').get(otherUserId));
+    const before = db.prepare('SELECT theme_color, mileage_rate FROM groups WHERE id = ?').get(groupAId);
+    const response = await fetch(`${baseUrl}/api/groups/${groupAId}`, {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${memberToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ theme_color: themeColor, mileage_rate: 99 }),
+    });
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: groupMembershipMessages.onlyOwnerCanChangeTheme });
+    expect(db.prepare('SELECT theme_color, mileage_rate FROM groups WHERE id = ?').get(groupAId)).toEqual(before);
+  });
+
+  it('allows the owner to change and clear the group theme', async () => {
+    for (const themeColor of ['slate-blue', null]) {
+      const response = await fetch(`${baseUrl}/api/groups/${groupAId}`, {
+        method: 'PATCH',
+        headers: { Authorization: `Bearer ${sessionToken}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ theme_color: themeColor }),
+      });
+      expect(response.status).toBe(200);
+      expect((await response.json()).theme_color).toBe(themeColor);
+    }
+  });
+});
+
 describe('archiving trip-linked groups', () => {
   it('marks linked and ordinary groups in the group list', async () => {
     db.prepare("INSERT INTO trips (name, status, group_id, created_by) VALUES ('Resa', 'confirmed', ?, ?)").run(groupAId, userId);

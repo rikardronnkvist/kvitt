@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Archive, CalendarDays, Check, Copy, ExternalLink, MapPin, Plus, RotateCcw, Settings, Share2, Trash2, X } from 'lucide-react';
+import { Archive, CalendarDays, Check, CloudSun, Copy, ExternalLink, LayoutDashboard, ListChecks, MapPin, Plus, RotateCcw, Settings, Share2, Trash2, Wallet, X } from 'lucide-react';
 import { del, get, patch, post, put } from '../api/client.js';
 import AnswerButtons from '../components/AnswerButtons.jsx';
 import Avatar from '../components/Avatar.jsx';
@@ -16,6 +16,14 @@ import { getTripTheme, TRIP_THEMES } from '../lib/tripTheme.js';
 const answerLabels = { yes: t('trip.answers.yes'), maybe: t('trip.answers.maybe'), no: t('trip.answers.no') };
 const interestLabels = { yes: t('trip.interest.yes'), maybe: t('trip.interest.maybe'), no: t('trip.interest.no') };
 const answerColor = { yes: 'var(--yes)', maybe: 'var(--maybe)', no: 'var(--no)' };
+const tripViews = [
+  { id: 'overview', label: 'trip.overview', Icon: LayoutDashboard },
+  { id: 'lists', label: 'trip.lists', Icon: ListChecks },
+  { id: 'places', label: 'trip.places', Icon: MapPin },
+  { id: 'weather', label: 'trip.weather', Icon: CloudSun },
+  { id: 'kvitt', label: 'account.kvittLink', Icon: Wallet },
+  { id: 'settings', label: 'trip.settings', Icon: Settings },
+];
 
 function Section({ title, children }) {
   return (
@@ -183,13 +191,25 @@ export default function TripView() {
   const [busy, setBusy] = useState(false);
   const [newOption, setNewOption] = useState(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [selectedView, setSelectedView] = useState('overview');
   const [nameDraft, setNameDraft] = useState('');
   const [descriptionDraft, setDescriptionDraft] = useState('');
+  const draftTripId = useRef(null);
 
   useEffect(() => {
     let active = true;
     get(`/api/trips/by-slug/${encodeURIComponent(slug)}`)
-      .then((result) => { if (active) { setTrip(result); setError(''); } })
+      .then((result) => {
+        if (active) {
+          setTrip(result);
+          if (draftTripId.current !== result.id) {
+            setNameDraft(result.name);
+            setDescriptionDraft(result.description ?? '');
+            draftTripId.current = result.id;
+          }
+          setError('');
+        }
+      })
       .catch((err) => { if (active) { setTrip(null); setError(err.message); } });
     return () => { active = false; };
   }, [slug]);
@@ -223,6 +243,10 @@ export default function TripView() {
     if (trip?.archived_at) setSettingsOpen(false);
   }, [trip?.archived_at]);
 
+  useEffect(() => {
+    setSelectedView('overview');
+  }, [trip?.id]);
+
   const run = async (action, after) => {
     setBusy(true);
     setError('');
@@ -253,7 +277,11 @@ export default function TripView() {
 
   const isAdmin = trip.my_role === 'admin';
   const isProposal = trip.status === 'proposal';
+  const isConfirmed = trip.status === 'confirmed';
   const isArchived = Boolean(trip.archived_at);
+  const canEditSettings = trip.can_rename || trip.can_edit_description || trip.can_update_theme || trip.can_manage_archive;
+  const isGroupOwner = trip.group?.is_owner === true;
+  const activeView = selectedView === 'settings' && !isGroupOwner ? 'overview' : selectedView;
   const base = `/api/trips/${trip.id}`;
   const theme = getTripTheme(trip);
 
@@ -263,9 +291,26 @@ export default function TripView() {
     return get(base);
   });
 
+  const archivedActions = isArchived && trip.can_manage_archive && (
+    <div className="flex flex-wrap gap-2">
+      <button type="button" className="btn-secondary flex items-center justify-center gap-2 text-sm" disabled={busy} onClick={() => {
+        if (window.confirm(t('trip.unarchiveConfirm'))) run(() => post(`${base}/unarchive`));
+      }}>
+        <RotateCcw size={16} aria-hidden="true" />{t('trip.unarchive')}
+      </button>
+      <button type="button" className="btn-secondary flex items-center justify-center gap-2 text-sm" style={{ color: 'var(--no)' }} disabled={busy} onClick={() => {
+        if (window.confirm(t(trip.group ? 'trip.deleteLinkedConfirm' : 'trip.deleteConfirm'))) {
+          run(() => del(base), () => navigate('/', { replace: true }));
+        }
+      }}>
+        <Trash2 size={16} aria-hidden="true" />{t('trip.delete')}
+      </button>
+    </div>
+  );
+
   return (
-    <div className="trip-view flex flex-col gap-6" style={{ '--trip-color': theme.base }}>
-      <section className="trip-summary overflow-hidden rounded-xl border border-[var(--border)]">
+    <div className={`trip-view flex flex-col gap-6${isConfirmed ? ' trip-view-with-navigation' : ''}`} style={{ '--trip-color': theme.base }}>
+      {(!isConfirmed || activeView === 'overview') && <section className="trip-summary overflow-hidden rounded-xl border border-[var(--border)]">
         <div className="h-1.5 w-full" style={{ background: theme.base }} />
         <div className="flex flex-col gap-6 p-5 sm:p-7">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
@@ -280,12 +325,7 @@ export default function TripView() {
               {trip.description && <p className="m-0 whitespace-pre-line text-sm">{trip.description}</p>}
             </div>
             <div className="flex flex-wrap gap-2">
-              {!isProposal && trip.group?.url && (
-                <a href={trip.group.url} className="btn-primary flex items-center justify-center gap-2 text-sm">
-                  <ExternalLink size={16} aria-hidden="true" />{t('trip.openInKvitt')}
-                </a>
-              )}
-              {!isArchived && (trip.can_rename || trip.can_edit_description || trip.can_update_theme || trip.can_manage_archive) && (
+              {isProposal && !isArchived && canEditSettings && (
                 <button type="button" className="btn-secondary flex items-center justify-center gap-2 text-sm" onClick={() => {
                   setNameDraft(trip.name);
                   setDescriptionDraft(trip.description ?? '');
@@ -294,22 +334,7 @@ export default function TripView() {
                   <Settings size={16} aria-hidden="true" />{t('trip.settings')}
                 </button>
               )}
-              {isArchived && trip.can_manage_archive && (
-                <>
-                  <button type="button" className="btn-secondary flex items-center justify-center gap-2 text-sm" disabled={busy} onClick={() => {
-                    if (window.confirm(t('trip.unarchiveConfirm'))) run(() => post(`${base}/unarchive`));
-                  }}>
-                    <RotateCcw size={16} aria-hidden="true" />{t('trip.unarchive')}
-                  </button>
-                  <button type="button" className="btn-secondary flex items-center justify-center gap-2 text-sm" style={{ color: 'var(--no)' }} disabled={busy} onClick={() => {
-                    if (window.confirm(t(trip.group ? 'trip.deleteLinkedConfirm' : 'trip.deleteConfirm'))) {
-                      run(() => del(base), () => navigate('/', { replace: true }));
-                    }
-                  }}>
-                    <Trash2 size={16} aria-hidden="true" />{t('trip.delete')}
-                  </button>
-                </>
-              )}
+              {isProposal && archivedActions}
             </div>
           </div>
           <div className="grid gap-4 md:grid-cols-[minmax(0,1.2fr)_minmax(18rem,0.8fr)]">
@@ -344,16 +369,39 @@ export default function TripView() {
                   : `${formatRange(trip.start_date, trip.end_date)} · ${formatRangeDetail(trip.start_date, trip.end_date)}`}
               </p>
             </section>
-            {Array.isArray(trip.group?.balances) && <KvittBalancePanel balances={trip.group.balances} people={people} />}
           </div>
         </div>
-      </section>
+      </section>}
+
+      {isConfirmed && activeView === 'kvitt' && (
+        <section className="flex flex-col items-start gap-4" aria-label={t('account.kvittLink')}>
+          <h1 className="m-0 text-2xl font-bold">{t('account.kvittLink')}</h1>
+          <div className="w-full">
+            {Array.isArray(trip.group?.balances)
+              ? <KvittBalancePanel balances={trip.group.balances} people={people} />
+              : <p className="m-0 text-sm text-secondary">{t('trip.kvittUnavailable')}</p>}
+          </div>
+          {trip.group?.url && (
+            <a href={trip.group.url} className="btn-primary flex items-center justify-center gap-2 text-sm">
+              <ExternalLink size={16} aria-hidden="true" />{t('trip.openInKvitt')}
+            </a>
+          )}
+        </section>
+      )}
 
       <ErrorText message={error} />
-      {isArchived && <p className="m-0 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4 text-sm text-secondary">{t('trip.archivedNotice')}</p>}
+      {isArchived && (!isConfirmed || activeView === 'overview' || activeView === 'settings') && <p className="m-0 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4 text-sm text-secondary">{t('trip.archivedNotice')}</p>}
 
-      {settingsOpen && !isArchived && (trip.can_rename || trip.can_edit_description || trip.can_update_theme || trip.can_manage_archive) && (
-        <ModalShell title={t('trip.settingsTitle')} onClose={() => setSettingsOpen(false)}>
+      {isConfirmed && activeView === 'settings' && (
+        <h1 className="m-0 text-2xl font-bold">{t('trip.settingsTitle')}</h1>
+      )}
+      {isConfirmed && activeView === 'settings' && archivedActions}
+      {!isArchived && canEditSettings && (isConfirmed ? isGroupOwner : settingsOpen) && (
+        <SettingsContainer
+          inline={isConfirmed}
+          hidden={isConfirmed && activeView !== 'settings'}
+          onClose={() => setSettingsOpen(false)}
+        >
           <div className="flex flex-col gap-5">
             <ErrorText message={error} />
             {trip.can_rename && (
@@ -424,7 +472,7 @@ export default function TripView() {
               </div>
             )}
           </div>
-        </ModalShell>
+        </SettingsContainer>
       )}
 
       {isProposal && !isArchived && !trip.is_creator && (
@@ -500,6 +548,33 @@ export default function TripView() {
           </Section>
         </>
       )}
+      {isConfirmed && (
+        <nav className="trip-bottom-nav" aria-label={t('trip.navigation')}>
+          <div className="trip-bottom-nav-grid">
+            {tripViews.filter(({ id }) => id !== 'settings' || isGroupOwner).map(({ id, label, Icon }) => (
+              <button
+                key={id}
+                type="button"
+                className="trip-bottom-nav-item"
+                aria-current={activeView === id ? 'page' : undefined}
+                onClick={() => {
+                  setSelectedView(id);
+                  window.scrollTo({ top: 0 });
+                }}
+              >
+                <Icon size={20} aria-hidden="true" />
+                {t(label)}
+              </button>
+            ))}
+          </div>
+        </nav>
+      )}
     </div>
   );
+}
+
+function SettingsContainer({ inline, hidden, onClose, children }) {
+  return inline
+    ? <div hidden={hidden} className="card p-4 sm:p-6">{children}</div>
+    : <ModalShell title={t('trip.settingsTitle')} onClose={onClose}>{children}</ModalShell>;
 }

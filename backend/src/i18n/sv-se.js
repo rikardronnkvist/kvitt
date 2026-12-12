@@ -64,6 +64,7 @@ export const groupMembershipMessages = {
   noGroupAccess: 'Du har inte åtkomst till den här gruppen.',
   authenticationRequired: 'Saknar giltig autentisering.',
   onlyOwnerCanRemoveMembers: 'Endast gruppens ägare kan ta bort medlemmar.',
+  onlyOwnerCanChangeTheme: 'Endast gruppens ägare kan ändra färgtema.',
   ownerCannotBeRemoved: 'Gruppens ägare kan inte tas bort.',
   ownerCannotLeave: 'Gruppens ägare kan inte lämna gruppen.',
   membershipNotFound: 'Medlemskapet hittades inte.',
