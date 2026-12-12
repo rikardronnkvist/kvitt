@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+## 1.4.5 - 2026-12-12
+
+### Added
+- Places and weather forecasts for confirmed trips. Google Maps links and decimal coordinates can prefill a new place without using the Google Places API.
+- Kvitt balances and group settings in Tripp, and editing trip descriptions in settings.
+- Week-number calendars and a placeholder for the upcoming trip lists feature.
+
+### Changed
+- Adding a member to a linked Kvitt group also adds them to the confirmed trip; existing missing participants are backfilled at startup.
+- Deleting an archived linked trip also deletes its Kvitt group and associated data, provided all member balances are zero.
+- Trip response deadlines are no longer used. Participants marked not interested cannot vote on dates.
+- Refined confirmed-trip navigation, linked group controls, profile icon picker and mobile invitation actions.
+- Expired invitations and passkey recovery links are cleaned up at startup and hourly.
+
+### Fixed
+- Excluded participants who are not interested from unanswered trip counts.
+
 ## 1.4.4 - 2026-12-12
 
 ### Added
