@@ -301,8 +301,6 @@ describe('trip proposals', () => {
       url: 'https://example.com/crag',
       notes: 'Parkera vid vägen',
       sort: 1,
-      aspect: 'south',
-      approach_min: 15,
     });
     expect(created.status).toBe(201);
     expect(created.body).toEqual(expect.objectContaining({
@@ -312,8 +310,6 @@ describe('trip proposals', () => {
       lng: 18.12346,
       url: 'https://example.com/crag',
       notes: 'Parkera vid vägen',
-      aspect: 'south',
-      approach_min: 15,
     }));
 
     expect((await request('GET', `/api/trips/${trip.id}/places`, memberId)).status).toBe(200);

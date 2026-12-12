@@ -195,8 +195,6 @@ function PlacesView({ trip, base, busy, onBusyChange, onError }) {
     lng: '',
     url: '',
     notes: '',
-    aspect: '',
-    approach_min: '',
   });
 
   const load = async () => {
@@ -218,7 +216,7 @@ function PlacesView({ trip, base, busy, onBusyChange, onError }) {
   const reset = () => {
     setEditingId(null);
     setFormOpen(false);
-    setDraft({ kind: 'crag', name: '', lat: '', lng: '', url: '', notes: '', aspect: '', approach_min: '' });
+    setDraft({ kind: 'crag', name: '', lat: '', lng: '', url: '', notes: '' });
   };
 
   const edit = (place) => {
@@ -231,8 +229,6 @@ function PlacesView({ trip, base, busy, onBusyChange, onError }) {
       lng: String(place.lng),
       url: place.url ?? '',
       notes: place.notes ?? '',
-      aspect: place.aspect ?? '',
-      approach_min: place.approach_min == null ? '' : String(place.approach_min),
     });
   };
 
@@ -248,8 +244,6 @@ function PlacesView({ trip, base, busy, onBusyChange, onError }) {
         lng: Number(draft.lng),
         url: draft.url.trim() || null,
         notes: draft.notes.trim() || null,
-        aspect: draft.aspect.trim() || null,
-        approach_min: draft.approach_min === '' ? null : Number(draft.approach_min),
       };
       if (editingId) await patch(`${base}/places/${editingId}`, body);
       else await post(`${base}/places`, body);
@@ -308,8 +302,6 @@ function PlacesView({ trip, base, busy, onBusyChange, onError }) {
           </div>
           {place.notes && <p className="m-0 whitespace-pre-line text-sm">{place.notes}</p>}
           <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-secondary">
-            {place.aspect && <span>{place.aspect}</span>}
-            {place.approach_min != null && <span>{place.approach_min} min</span>}
             <span>{place.lat.toFixed(5)}, {place.lng.toFixed(5)}</span>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -349,16 +341,6 @@ function PlacesView({ trip, base, busy, onBusyChange, onError }) {
             {t('trip.placeNotes')}
             <textarea id="place-notes" className="field" rows={3} maxLength={500} value={draft.notes} onChange={(event) => setDraft((value) => ({ ...value, notes: event.target.value }))} />
           </label>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="flex flex-col gap-1 text-sm font-semibold" htmlFor="place-aspect">
-              {t('trip.placeAspect')}
-              <input id="place-aspect" className="field" maxLength={80} value={draft.aspect} placeholder={t('trip.placeAspectPlaceholder')} onChange={(event) => setDraft((value) => ({ ...value, aspect: event.target.value }))} />
-            </label>
-            <label className="flex flex-col gap-1 text-sm font-semibold" htmlFor="place-approach">
-              {t('trip.placeApproach')}
-              <input id="place-approach" className="field" type="number" min="0" step="1" value={draft.approach_min} placeholder={t('trip.placeApproachPlaceholder')} onChange={(event) => setDraft((value) => ({ ...value, approach_min: event.target.value }))} />
-            </label>
-          </div>
           <div className="flex gap-2">
             <button type="button" className="btn-secondary flex-1" disabled={busy} onClick={reset}>{t('common.cancel')}</button>
             <button type="submit" className="btn-primary flex-1" disabled={busy || !draft.name.trim() || draft.lat === '' || draft.lng === ''}>{t('common.save')}</button>

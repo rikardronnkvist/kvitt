@@ -263,8 +263,6 @@ server.registerTool('add_place', {
     url: z.string().trim().url().optional(),
     notes: z.string().trim().max(500).nullable().optional(),
     sort: z.coerce.number().int().optional(),
-    aspect: z.string().trim().max(80).nullable().optional(),
-    approach_min: z.coerce.number().int().min(0).nullable().optional(),
   },
 }, async ({ trip_id: tripId, ...place }, extra) => {
   try {

@@ -84,8 +84,6 @@ const placeSchema = z.object({
   url: placeUrlSchema,
   notes: z.string().trim().max(500).nullable().optional(),
   sort: z.number().int().optional(),
-  aspect: z.string().trim().max(80).nullable().optional(),
-  approach_min: z.number().int().min(0).nullable().optional(),
 });
 const updatePlaceSchema = placeSchema.partial();
 
@@ -782,14 +780,12 @@ function serializePlace(place) {
     notes: place.notes,
     sort: place.sort,
     created_by: place.created_by === null ? null : Number(place.created_by),
-    aspect: place.aspect,
-    approach_min: place.approach_min,
   };
 }
 
 router.get('/:id/places', requireParticipant, requireGroupMember, (req, res) => {
   const places = db.prepare(`
-    SELECT id, trip_id, kind, name, lat, lng, url, notes, sort, created_by, aspect, approach_min
+    SELECT id, trip_id, kind, name, lat, lng, url, notes, sort, created_by
     FROM trip_places
     WHERE trip_id = ?
     ORDER BY sort ASC, id ASC
@@ -808,8 +804,8 @@ router.post('/:id/places', requireParticipant, requireGroupMember, (req, res) =>
   }
   const data = parsed.data;
   const result = db.prepare(`
-    INSERT INTO trip_places (trip_id, kind, name, lat, lng, url, notes, sort, created_by, aspect, approach_min)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO trip_places (trip_id, kind, name, lat, lng, url, notes, sort, created_by)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     req.trip.id,
     data.kind,
@@ -820,8 +816,6 @@ router.post('/:id/places', requireParticipant, requireGroupMember, (req, res) =>
     data.notes ?? null,
     data.sort ?? 0,
     req.user.id,
-    data.aspect ?? null,
-    data.approach_min ?? null,
   );
   const place = db.prepare('SELECT * FROM trip_places WHERE id = ?').get(Number(result.lastInsertRowid));
   touchTrip(req.trip.id);
@@ -847,14 +841,12 @@ router.patch('/:id/places/:placeId', requireParticipant, requireGroupMember, (re
     url: data.url === undefined ? place.url : data.url,
     notes: data.notes === undefined ? place.notes : data.notes,
     sort: data.sort ?? place.sort,
-    aspect: data.aspect === undefined ? place.aspect : data.aspect,
-    approach_min: data.approach_min === undefined ? place.approach_min : data.approach_min,
   };
   db.prepare(`
     UPDATE trip_places
-    SET kind = ?, name = ?, lat = ?, lng = ?, url = ?, notes = ?, sort = ?, aspect = ?, approach_min = ?
+    SET kind = ?, name = ?, lat = ?, lng = ?, url = ?, notes = ?, sort = ?
     WHERE id = ? AND trip_id = ?
-  `).run(next.kind, next.name, next.lat, next.lng, next.url, next.notes, next.sort, next.aspect, next.approach_min, place.id, req.trip.id);
+  `).run(next.kind, next.name, next.lat, next.lng, next.url, next.notes, next.sort, place.id, req.trip.id);
   touchTrip(req.trip.id);
   const updated = db.prepare('SELECT * FROM trip_places WHERE id = ?').get(place.id);
   return res.json(serializePlace(updated));

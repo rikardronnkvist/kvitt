@@ -699,8 +699,6 @@ function createTripSchema() {
       notes TEXT CHECK (notes IS NULL OR length(notes) BETWEEN 0 AND 500),
       sort INTEGER NOT NULL DEFAULT 0,
       created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
-      aspect TEXT,
-      approach_min INTEGER,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
 
@@ -719,6 +717,13 @@ function createTripSchema() {
     CREATE INDEX IF NOT EXISTS idx_trip_invites_trip_id ON trip_invites(trip_id);
     CREATE INDEX IF NOT EXISTS idx_trip_places_trip_id ON trip_places(trip_id);
   `);
+  const tripPlaceColumns = db.prepare('PRAGMA table_info(trip_places)').all();
+  if (tableHasColumn(tripPlaceColumns, 'aspect')) {
+    db.exec('ALTER TABLE trip_places DROP COLUMN aspect');
+  }
+  if (tableHasColumn(db.prepare('PRAGMA table_info(trip_places)').all(), 'approach_min')) {
+    db.exec('ALTER TABLE trip_places DROP COLUMN approach_min');
+  }
   if (!tableHasColumn(db.prepare('PRAGMA table_info(trips)').all(), 'theme_color')) {
     db.exec('ALTER TABLE trips ADD COLUMN theme_color TEXT');
   }
