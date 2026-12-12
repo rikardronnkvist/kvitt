@@ -708,13 +708,14 @@ function GroupSettingsModal({
     >
       <div className="divide-y divide-[var(--border-subtle)]">
         <div className="space-y-4 pb-6">
-          <h3 className="text-sm font-semibold uppercase tracking-wide text-[var(--text-muted)]">Inställningar</h3>
           {hasLinkedTrip ? (
             <div className="flex items-center gap-2 text-lg font-semibold" title={t('groupView.tripGroupNameReadOnly')}>
               <TrippIcon />
               <span className="min-w-0 break-words">{group.name}</span>
             </div>
-          ) : (
+          ) : null}
+          <h3 className="text-sm font-semibold uppercase tracking-wide text-[var(--text-muted)]">{t('groupView.settings')}</h3>
+          {!hasLinkedTrip ? (
             <div className="space-y-3">
               <label className="field-label">
                 <span>Gruppnamn</span>
@@ -740,49 +741,53 @@ function GroupSettingsModal({
                 Byt gruppnamn
               </button>
             </div>
-          )}
-          <div className="space-y-3">
-            {!hasLinkedTrip ? <p className="field-label">Färgtema</p> : null}
-            <div className="flex flex-wrap gap-2">
-              {GROUP_THEMES.map((themeOption) => {
-                const isActive = (group?.theme_color ?? null) === themeOption.id
-                  || (!group?.theme_color && getThemeForGroup(group).id === themeOption.id);
-                return (
-                  <button
-                    key={themeOption.id}
-                    type="button"
-                    title={themeOption.name}
-                    onClick={() => handleUpdateTheme(themeOption.id)}
-                    disabled={isArchived}
-                    className="h-7 w-7 rounded-full transition hover:scale-110 focus:outline-none focus-visible:ring-2"
-                    style={{
-                      background: themeOption.base,
-                      outline: isActive ? `2px solid ${themeOption.base}` : undefined,
-                      outlineOffset: isActive ? '2px' : undefined,
-                      boxShadow: isActive ? `0 0 0 3px rgba(255,255,255,0.9), 0 0 0 5px ${themeOption.base}` : undefined,
-                    }}
-                    aria-pressed={isActive}
-                    aria-label={themeOption.name}
-                  />
-                );
-              })}
+          ) : null}
+          {!hasLinkedTrip ? (
+            <div className="space-y-3">
+              <p className="field-label">Färgtema</p>
+              <div className="flex flex-wrap gap-2">
+                {GROUP_THEMES.map((themeOption) => {
+                  const isActive = (group?.theme_color ?? null) === themeOption.id
+                    || (!group?.theme_color && getThemeForGroup(group).id === themeOption.id);
+                  return (
+                    <button
+                      key={themeOption.id}
+                      type="button"
+                      title={themeOption.name}
+                      onClick={() => handleUpdateTheme(themeOption.id)}
+                      disabled={isArchived}
+                      className="h-7 w-7 rounded-full transition hover:scale-110 focus:outline-none focus-visible:ring-2"
+                      style={{
+                        background: themeOption.base,
+                        outline: isActive ? `2px solid ${themeOption.base}` : undefined,
+                        outlineOffset: isActive ? '2px' : undefined,
+                        boxShadow: isActive ? `0 0 0 3px rgba(255,255,255,0.9), 0 0 0 5px ${themeOption.base}` : undefined,
+                      }}
+                      aria-pressed={isActive}
+                      aria-label={themeOption.name}
+                    />
+                  );
+                })}
+              </div>
             </div>
-          </div>
+          ) : null}
           <div className="space-y-3">
-            <label className="field-label">
-                <span>Milkostnad för Bil (kr/mil)</span>
+            <label className="field-label" htmlFor="group-mileage-rate">{t('groupView.mileageRateLabel')}</label>
+            <div className="flex items-center gap-3">
               <input
+                id="group-mileage-rate"
                 type="text"
                 inputMode="numeric"
                 pattern="[0-9]*"
+                style={{ width: 'calc(3ch + 1.9rem + 2px)' }}
                 value={mileageRateDraft}
                 onChange={(event) => setMileageRateDraft(sanitizeIntegerInput(event.target.value))}
                 disabled={isArchived}
               />
-            </label>
-            <button type="button" className="btn-secondary" onClick={handleUpdateMileageRate} disabled={isArchived}>
-              Spara milkostnad
-            </button>
+              <button type="button" className="btn-secondary" onClick={handleUpdateMileageRate} disabled={isArchived}>
+                {t('groupView.saveMileageRate')}
+              </button>
+            </div>
           </div>
         </div>
 
@@ -829,7 +834,7 @@ function GroupSettingsModal({
               <p className="m-0 text-sm text-[var(--text-secondary)]">
                 Skapa en länk att dela. Alla med länken kan gå med i gruppen. Länken gäller i 30 dagar.
               </p>
-              <div className="flex flex-wrap gap-2">
+              <div className="mx-auto grid w-fit max-w-full gap-2 sm:mx-0">
                 <button type="button" className="btn-primary" onClick={handleGenerateInvite} disabled={inviteLoading || isArchived}>
                   <Link2 className="h-4 w-4" />
                   Skapa inbjudningslänk

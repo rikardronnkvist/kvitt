@@ -134,11 +134,11 @@ Flow in the current MVP:
 2. The admin shares an invite link (`TRIPP_PUBLIC_ORIGIN/join/<token>`). Invitees select their interest and log in with their Kvitt passkey or create a Kvitt account. When there are multiple date options, participants can answer each one (Passar / Kanske / Passar inte). The selected interest is saved when they join. The trip creator is always interested.
 3. An admin **confirms** the trip: picks the dates and who is going. This creates one Kvitt group with the trip's name and those participants, which is where expenses are shared. Only archived trips can be deleted; deleting a trip leaves any linked Kvitt group and its expenses and settlements archived.
 
-Trip admins can choose a proposal's color theme. On confirmation, the theme carries over to the Kvitt group; subsequent changes in either app use the group's shared theme. Group members can change it unless the group is archived. Open views refresh on return to the tab and periodically while visible.
+Trip admins can choose a proposal's color theme. On confirmation, the theme carries over to the Kvitt group; subsequent changes use the group's shared theme. Linked groups' colors are managed in Tripp unless the group is archived. Open views refresh on return to the tab and periodically while visible.
 
 Kvitt's group cards use the same theme tinting as Tripp's trip cards: 18% theme color mixed with the app's solid surface, with 45% theme-colored borders. Archived cards remain gray.
 
-Trip URLs use name-based slugs. Renaming a trip in Tripp updates its linked Kvitt group's name and slug. Kvitt's settings show the linked group's name and Tripp icon instead of the rename controls, and hide the color theme label while keeping color choices and other group settings available. A rename changes the URL, and old Tripp URLs may no longer work.
+Trip URLs use name-based slugs. Renaming a trip in Tripp updates its linked Kvitt group's name and slug. Kvitt's settings show the linked group's name and Tripp icon above the settings heading instead of the rename controls, and hide the color theme controls while keeping other group settings available. The mileage rate uses a compact input next to its save button, and the three create-invitation buttons have equal widths and are centered on mobile. A rename changes the URL, and old Tripp URLs may no longer work.
 
 The trip overview shows confirmed trips first, followed by proposals and archived trips, with each category starting a new row and no section headings. Proposals carry a "Förslag" badge; archived cards use Kvitt's gray archive styling and an "Arkiverad" badge. Confirmed trips have no status badge.
 
