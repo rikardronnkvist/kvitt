@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { get } from '../api/client.js';
+import { t } from '../lib/i18n.js';
 
 function toBoolean(value, fallback) {
   if (typeof value === 'boolean') return value;
@@ -34,6 +35,8 @@ export const DEFAULT_APP_SETTINGS = {
 export function useAppSettings() {
   const [settings, setSettings] = useState(() => readRuntimeSettings());
   const [loading, setLoading] = useState(true);
+  const [tripp, setTripp] = useState(null);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -41,14 +44,16 @@ export function useAppSettings() {
     get('/api/settings')
       .then((data) => {
         if (!active) return;
+        setTripp(data?.tripp ?? null);
         setSettings({
           phone_enabled: data?.phone_enabled !== false,
           phone_format: normalizePhoneFormat(data?.phone_format),
         });
       })
-      .catch(() => {
+      .catch((requestError) => {
         if (!active) return;
         setSettings(readRuntimeSettings());
+        setError(requestError.message || t('common.genericError'));
       })
       .finally(() => {
         if (active) {
@@ -61,5 +66,5 @@ export function useAppSettings() {
     };
   }, []);
 
-  return { settings, loading };
+  return { settings, loading, tripp, error };
 }

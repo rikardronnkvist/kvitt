@@ -116,6 +116,12 @@ export default function Layout() {
                 <div className="px-3 py-2 text-sm"><ErrorText message={settingsError} />{!settingsError && t('common.loading')}</div>
               )}
               <div className="my-1 border-t border-[var(--border)]" />
+              {kvittOrigin && (
+                <a href={`${kvittOrigin}/`} onClick={() => setMenuOpen(false)} className="flex min-h-11 items-center gap-3 px-3 text-sm hover:bg-[var(--accent-soft)]">
+                  <img src={`${kvittOrigin}/icon-192.png`} alt="" className="h-4 w-4 shrink-0" />
+                  {t('account.kvittLink')}
+                </a>
+              )}
               <Link to="/about" onClick={() => setMenuOpen(false)} className="flex min-h-11 items-center gap-3 px-3 text-sm hover:bg-[var(--accent-soft)]">
                 <Info size={16} aria-hidden="true" />{t('auth.aboutLink')}
               </Link>

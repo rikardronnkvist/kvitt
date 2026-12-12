@@ -112,6 +112,8 @@ function NotificationsMenuItem({ notifState, onDisableNotifications, onPrepareEn
 
 function AppMenuDropdown({
   dropdownOpen,
+  tripp,
+  settingsError,
   user,
   hasNotificationsMenuItem,
   notifState,
@@ -216,6 +218,17 @@ function AppMenuDropdown({
         </button>
       ) : null}
       {user?.is_admin ? <div className="my-1 border-t border-[var(--border-subtle)]" /> : null}
+      {tripp?.enabled === true && tripp.public_origin ? (
+        <a
+          href={`${tripp.public_origin}/`}
+          className="flex w-full items-center gap-3 px-3 py-2.5 text-sm text-[var(--text-primary)] hover:bg-[var(--app-surface-muted)]"
+          onClick={() => setDropdownOpen(false)}
+        >
+          <img src={`${tripp.public_origin}/android-chrome-192x192.png`} alt="" className="h-4 w-4 shrink-0" />
+          {t('shell.trippLink')}
+        </a>
+      ) : null}
+      {settingsError ? <div className="px-3 py-2.5"><ErrorMessage message={settingsError} /></div> : null}
       <button
         type="button"
         className="flex w-full items-center gap-3 px-3 py-2.5 text-sm text-[var(--text-primary)] hover:bg-[var(--app-surface-muted)]"
@@ -718,7 +731,7 @@ function PasskeyMigrationModal({ open, saving, error, onCreate, onLogout }) {
 export default function AppShell() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { settings: appSettings, loading: settingsLoading } = useAppSettings();
+  const { settings: appSettings, loading: settingsLoading, tripp, error: settingsError } = useAppSettings();
   const { themePreference, setThemePreference } = useThemePreference();
   const { pullDistance, refreshing, threshold } = usePullToRefresh();
   const [dropdownOpen, setDropdownOpen] = useState(false);
@@ -1130,6 +1143,8 @@ export default function AppShell() {
                 </button>
                 <AppMenuDropdown
                   dropdownOpen={dropdownOpen}
+                  tripp={tripp}
+                  settingsError={settingsError}
                   user={user}
                   hasNotificationsMenuItem={hasNotificationsMenuItem}
                   notifState={notifState}

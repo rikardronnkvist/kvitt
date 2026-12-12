@@ -55,6 +55,7 @@
     "infoLoadFailed": "Kunde inte hämta länken till Om Kvitt. Försök ladda om sidan."
   },
   "account": {
+    "kvittLink": "Kvitt",
     "editProfile": "Redigera profil",
     "myPasskeys": "Mina Passkeys",
     "myApplications": "Mina appar"
