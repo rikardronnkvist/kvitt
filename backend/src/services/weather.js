@@ -69,6 +69,11 @@ function parseExpires(value, now) {
   return new Date(now.getTime() + DEFAULT_CACHE_SECONDS * 1000).toISOString();
 }
 
+function selectForecast(forecast, startDate, endDate) {
+  const filtered = forecast.filter((day) => (!startDate || day.date >= startDate) && (!endDate || day.date <= endDate));
+  return startDate && endDate ? filtered : filtered.slice(0, 7);
+}
+
 export class WeatherUnavailableError extends Error {
   constructor() {
     super('Weather provider unavailable');
@@ -87,19 +92,25 @@ export async function getWeatherForecast({
   userAgent = process.env.WEATHER_USER_AGENT,
 }) {
   const coordinates = roundCacheCoordinates(lat, lng);
-  const cache = dbInstance.prepare(`
+  const stored = dbInstance.prepare(`
     SELECT lat, lng, payload, expires_at, last_modified
     FROM weather_cache
     WHERE lat = ? AND lng = ?
   `).get(coordinates.lat, coordinates.lng);
 
+  const cachedPayload = stored ? JSON.parse(stored.payload) : null;
+  const cache = cachedPayload?.version === 2 && Array.isArray(cachedPayload.forecast) ? stored : null;
+  const cachedResult = (stale) => ({
+    forecast: selectForecast(cachedPayload.forecast, startDate, endDate),
+    stale,
+  });
   const cacheValid = cache && new Date(cache.expires_at).getTime() > now.getTime();
   if (cacheValid) {
-    return { forecast: JSON.parse(cache.payload), stale: false };
+    return cachedResult(false);
   }
 
   if (!userAgent) {
-    if (cache) return { forecast: JSON.parse(cache.payload), stale: true };
+    if (cache) return cachedResult(true);
     throw new WeatherUnavailableError();
   }
 
@@ -113,7 +124,7 @@ export async function getWeatherForecast({
     url.searchParams.set('lon', String(coordinates.lng));
     response = await fetchImpl(url, { headers });
   } catch {
-    if (cache) return { forecast: JSON.parse(cache.payload), stale: true };
+    if (cache) return cachedResult(true);
     throw new WeatherUnavailableError();
   }
 
@@ -122,11 +133,11 @@ export async function getWeatherForecast({
     const expiresAt = parseExpires(response.headers?.get?.('Expires'), now);
     dbInstance.prepare('UPDATE weather_cache SET expires_at = ?, last_modified = COALESCE(?, last_modified) WHERE lat = ? AND lng = ?')
       .run(expiresAt, response.headers?.get?.('Last-Modified') ?? null, coordinates.lat, coordinates.lng);
-    return { forecast: JSON.parse(cache.payload), stale: false };
+    return cachedResult(false);
   }
 
   if (!response.ok) {
-    if (cache) return { forecast: JSON.parse(cache.payload), stale: true };
+    if (cache) return cachedResult(true);
     throw new WeatherUnavailableError();
   }
 
@@ -134,7 +145,7 @@ export async function getWeatherForecast({
   try {
     payload = await response.json();
   } catch {
-    if (cache) return { forecast: JSON.parse(cache.payload), stale: true };
+    if (cache) return cachedResult(true);
     throw new WeatherUnavailableError();
   }
 
@@ -142,16 +153,9 @@ export async function getWeatherForecast({
   try {
     forecast = normalizeWeatherForecast(payload);
   } catch {
-    if (cache) return { forecast: JSON.parse(cache.payload), stale: true };
+    if (cache) return cachedResult(true);
     throw new WeatherUnavailableError();
   }
-
-  const filtered = forecast.filter((day) => {
-    if (startDate && endDate) return day.date >= startDate && day.date <= endDate;
-    if (endDate) return day.date <= endDate;
-    return day.date >= startDate;
-  });
-  const result = startDate && endDate ? filtered : (filtered.length ? filtered.slice(0, 7) : []);
 
   const expiresAt = parseExpires(response.headers?.get?.('Expires'), now);
   const lastModified = response.headers?.get?.('Last-Modified') ?? null;
@@ -162,7 +166,7 @@ export async function getWeatherForecast({
       payload = excluded.payload,
       expires_at = excluded.expires_at,
       last_modified = excluded.last_modified
-  `).run(coordinates.lat, coordinates.lng, JSON.stringify(result), expiresAt, lastModified);
+  `).run(coordinates.lat, coordinates.lng, JSON.stringify({ version: 2, forecast }), expiresAt, lastModified);
 
-  return { forecast: result, stale: false };
+  return { forecast: selectForecast(forecast, startDate, endDate), stale: false };
 }

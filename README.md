@@ -28,6 +28,8 @@ Changing or clearing `theme_color` through `PATCH /api/groups/:id` requires grou
 
 For confirmed trips, `POST /api/trips/:id/places/resolve` accepts `{ "input": "..." }` containing decimal coordinates or a Google Maps link and returns coordinates and, when available, a name and URL without saving a place. Short links are followed manually over HTTPS, with at most three redirects and a five-second timeout; page contents are never fetched. Place create/update requests also accept `kind`: `crag`, `accommodation`, `parking`, or `other` (the default for existing places).
 
+The trip weather view shows available forecasts from today through seven days ahead, independently of the trip dates. Places within 1,000 metres are grouped transitively, and each group shares one forecast using the first place's coordinates. Forecasts are cached by rounded coordinates; old date-filtered cache entries are refreshed when requested.
+
 ### Linked trip membership
 Adding a Kvitt group member also adds them to its confirmed Tripp trip, including group invitation joins and placeholders. SQLite's `sync_group_member_to_trip` trigger makes the two inserts atomic. New trip participants receive the `member` role, without assigning an interest response.
 

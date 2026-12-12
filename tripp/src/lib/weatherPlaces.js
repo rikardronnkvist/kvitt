@@ -1,0 +1,33 @@
+const EARTH_RADIUS_METERS = 6_371_008.8;
+const MAX_DISTANCE_METERS = 1_000;
+const radians = (degrees) => degrees * Math.PI / 180;
+
+function distanceMeters(a, b) {
+  const lat1 = radians(a.lat);
+  const lat2 = radians(b.lat);
+  const deltaLat = lat2 - lat1;
+  const deltaLng = radians(b.lng - a.lng);
+  const haversine = Math.sin(deltaLat / 2) ** 2
+    + Math.cos(lat1) * Math.cos(lat2) * Math.sin(deltaLng / 2) ** 2;
+  return 2 * EARTH_RADIUS_METERS * Math.asin(Math.sqrt(Math.min(1, haversine)));
+}
+
+export function groupWeatherPlaces(places) {
+  const visited = new Set();
+  const groups = [];
+  for (let i = 0; i < places.length; i += 1) {
+    if (visited.has(i)) continue;
+    const members = [i];
+    visited.add(i);
+    for (let current = 0; current < members.length; current += 1) {
+      for (let candidate = 0; candidate < places.length; candidate += 1) {
+        if (!visited.has(candidate) && distanceMeters(places[members[current]], places[candidate]) <= MAX_DISTANCE_METERS) {
+          visited.add(candidate);
+          members.push(candidate);
+        }
+      }
+    }
+    groups.push(members.sort((a, b) => a - b).map((index) => places[index]));
+  }
+  return groups;
+}

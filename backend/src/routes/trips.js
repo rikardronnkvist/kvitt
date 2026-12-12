@@ -885,15 +885,15 @@ router.get('/:id/places/:placeId/weather', requireParticipant, requireGroupMembe
     const result = await getWeatherForecast({
       lat: place.lat,
       lng: place.lng,
-      startDate: req.trip.start_date ?? today,
-      endDate: req.trip.end_date ?? endInSevenDays,
+      startDate: today,
+      endDate: endInSevenDays,
     });
     return res.json({ ...result, forecast: result.forecast });
   } catch (error) {
     if (error instanceof WeatherUnavailableError) {
       return res.status(503).json({ error: tripMessages.weatherUnavailable });
     }
-    return res.status(503).json({ error: tripMessages.weatherUnavailable });
+    throw error;
   }
 });
 

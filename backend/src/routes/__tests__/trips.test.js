@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import express from 'express';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getThemeForGroup, GROUP_THEMES } from '../../../../frontend/src/lib/groupTheme.js';
 import { getTripTheme } from '../../../../tripp/src/lib/tripTheme.js';
 
@@ -356,6 +356,35 @@ describe('trip proposals', () => {
     const missing = await request('PATCH', `/api/trips/${trip.id}/places/${created.body.id}`, adminId, { name: 'Borta' });
     expect(missing.status).toBe(404);
     expect(missing.body.error).toBe('Platsen hittades inte.');
+  });
+
+  it('shows current forecasts even when the trip is far in the future', async () => {
+    const futureDate = new Date(Date.now() + 180 * 86_400_000).toISOString().slice(0, 10);
+    const today = new Date().toISOString().slice(0, 10);
+    const trip = await createProposal({ date_options: [{ start_date: futureDate, end_date: futureDate }] });
+    await request('POST', `/api/trips/${trip.id}/confirm`, adminId, {
+      option_id: trip.date_options[0].id, participant_ids: [adminId],
+    });
+    const place = await request('POST', `/api/trips/${trip.id}/places`, adminId, {
+      name: 'Test', lat: 27.123, lng: 84.456,
+    });
+    vi.stubEnv('WEATHER_USER_AGENT', 'Kvitt test');
+    const originalFetch = globalThis.fetch;
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation((input, options) => {
+      if (!String(input).startsWith('https://api.met.no/')) return originalFetch(input, options);
+      return Promise.resolve(new Response(JSON.stringify({
+        properties: { timeseries: [{ time: `${today}T12:00:00Z`, data: { instant: { details: { air_temperature: 10, wind_speed: 3 } } } }] },
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    });
+    try {
+      const response = await request('GET', `/api/trips/${trip.id}/places/${place.body.id}/weather`, adminId);
+      expect(response.status).toBe(200);
+      expect(response.body.forecast.map((day) => day.date)).toEqual([today]);
+      expect(fetchSpy).toHaveBeenCalled();
+    } finally {
+      fetchSpy.mockRestore();
+      vi.unstubAllEnvs();
+    }
   });
 
   it('rejects date voting when not interested and deletes existing votes until interest returns', async () => {

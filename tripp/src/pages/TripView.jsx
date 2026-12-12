@@ -12,10 +12,12 @@ import { formatRange, formatRangeDetail } from '../lib/format.js';
 import { getCurrentUserId } from '../lib/session.js';
 import { t } from '../lib/i18n.js';
 import { getTripTheme, TRIP_THEMES } from '../lib/tripTheme.js';
+import { groupWeatherPlaces } from '../lib/weatherPlaces.js';
 
 const answerLabels = { yes: t('trip.answers.yes'), maybe: t('trip.answers.maybe'), no: t('trip.answers.no') };
 const interestLabels = { yes: t('trip.interest.yes'), maybe: t('trip.interest.maybe'), no: t('trip.interest.no') };
 const answerColor = { yes: 'var(--yes)', maybe: 'var(--maybe)', no: 'var(--no)' };
+const placeNames = new Intl.ListFormat('sv-SE', { style: 'long', type: 'conjunction' });
 const tripViews = [
   { id: 'overview', label: 'trip.overview', Icon: LayoutDashboard },
   { id: 'lists', label: 'trip.lists', Icon: ListChecks },
@@ -389,7 +391,7 @@ function PlacesView({ trip, base, busy, onBusyChange, onError }) {
 }
 
 function WeatherView({ base, onError }) {
-  const [places, setPlaces] = useState(null);
+  const [groups, setGroups] = useState(null);
   const [loading, setLoading] = useState(true);
   const [weather, setWeather] = useState({});
 
@@ -400,8 +402,9 @@ function WeatherView({ base, onError }) {
       try {
         const loadedPlaces = await get(`${base}/places`);
         if (!active) return;
-        setPlaces(loadedPlaces);
-        const results = await Promise.all(loadedPlaces.map(async (place) => {
+        const groupedPlaces = groupWeatherPlaces(loadedPlaces);
+        setGroups(groupedPlaces);
+        const results = await Promise.all(groupedPlaces.map(async ([place]) => {
           try {
             return [place.id, await get(`${base}/places/${place.id}/weather`)];
           } catch (err) {
@@ -411,7 +414,7 @@ function WeatherView({ base, onError }) {
         if (active) setWeather(Object.fromEntries(results));
       } catch (err) {
         if (active) {
-          setPlaces([]);
+          setGroups([]);
           onError(err.message);
         }
       } finally {
@@ -423,16 +426,17 @@ function WeatherView({ base, onError }) {
   }, [base, onError]);
 
   if (loading) return <p className="m-0 text-sm text-secondary">{t('common.loading')}</p>;
-  if (!places?.length) return <p className="m-0 text-sm text-secondary">{t('trip.weatherEmpty')}</p>;
+  if (!groups?.length) return <p className="m-0 text-sm text-secondary">{t('trip.weatherEmpty')}</p>;
 
   return (
     <section className="flex flex-col gap-4" aria-label={t('trip.weather')}>
-      {places.map((place) => {
-        const result = weather[place.id];
+      <p className="m-0 text-sm text-secondary">{t('trip.weatherForecastPeriod')}</p>
+      {groups.map((group) => {
+        const result = weather[group[0].id];
         return (
-          <article key={place.id} className="card flex flex-col gap-3 p-4">
+          <article key={group[0].id} className="card flex flex-col gap-3 p-4">
             <div className="flex items-start justify-between gap-3">
-              <h2 className="m-0 text-base font-semibold">{place.name}</h2>
+              <h2 className="m-0 text-base font-semibold">{placeNames.format(group.map((place) => place.name))}</h2>
               {result?.stale && <span className="text-xs text-secondary">{t('trip.weatherStale')}</span>}
             </div>
             {result?.error ? (
@@ -449,7 +453,7 @@ function WeatherView({ base, onError }) {
                 ))}
               </div>
             ) : (
-              <p className="m-0 text-sm text-secondary">{t('trip.weatherLoadFailed')}</p>
+              <p className="m-0 text-sm text-secondary">{t('trip.weatherNoForecast')}</p>
             )}
           </article>
         );
