@@ -839,14 +839,6 @@ function GroupSettingsModal({
                   <Link2 className="h-4 w-4" />
                   Skapa inbjudningslänk
                 </button>
-                <button type="button" className="btn-secondary" onClick={handleShareInvite} disabled={inviteSharing || inviteLoading || isArchived}>
-                  <SendHorizontal className="h-4 w-4" />
-                  {inviteSharing ? 'Delar...' : 'Skapa och dela'}
-                </button>
-                <button type="button" className="btn-secondary" onClick={handleOpenInviteQr} disabled={inviteLoading || isArchived}>
-                  <Link2 className="h-4 w-4" />
-                  Skapa och visa QR
-                </button>
               </div>
             </>
           )}
