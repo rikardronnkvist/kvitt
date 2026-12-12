@@ -86,7 +86,7 @@ export default function Layout() {
 
   return (
     <div className="min-h-dvh">
-      <header className="sticky top-0 z-50 border-b" style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}>
+      <header className="sticky top-0 z-50 border-b bg-transparent backdrop-blur-xl" style={{ borderColor: 'var(--border)' }}>
         <div className="mx-auto max-w-[1280px] px-4 sm:px-6">
         <div className="mx-auto flex h-16 max-w-[960px] items-center justify-between gap-4">
           <Link to="/" className="flex min-w-0 items-center gap-3 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-left shadow-[var(--shadow-soft)]">

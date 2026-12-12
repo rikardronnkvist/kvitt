@@ -166,7 +166,7 @@ Tripp's nginx ([`tripp/nginx.conf`](tripp/nginx.conf)) proxies `/api/` and `/upl
 
 Tripp's menu links to profile, passkey and app management in Kvitt using `FRONTEND_PUBLIC_ORIGIN` (or its documented fallback). If necessary, users sign in to Kvitt before the selected view opens.
 
-Both hamburger menus use the same sizing, typography and spacing. Tripp also links administrators to Kvitt's `/admin` page; visibility is based on `/api/auth/me`, and Kvitt's backend still enforces admin authorization.
+Both hamburger menus use the same sizing, typography and spacing. Their sticky headers have transparent backgrounds and the same backdrop blur when content scrolls underneath. Tripp also links administrators to Kvitt's `/admin` page; visibility is based on `/api/auth/me`, and Kvitt's backend still enforces admin authorization.
 
 Each app menu links to the other app directly above its About item, using the public origins returned by `/api/settings`. Kvitt only shows the Tripp link when Tripp is enabled and its public origin is configured.
 
