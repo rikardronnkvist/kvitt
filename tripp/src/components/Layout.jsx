@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { Cable, Home, Info, KeyRound, LogOut, Menu, Plus, UserCircle2 } from 'lucide-react';
+import { Cable, FolderPlus, Home, Info, KeyRound, LogOut, Menu, UserCircle2 } from 'lucide-react';
 import Logo from './Logo.jsx';
 import ErrorText from './ErrorText.jsx';
 import { get } from '../api/client.js';
@@ -91,10 +91,10 @@ export default function Layout() {
             </button>
             <nav id="app-menu" hidden={!menuOpen} aria-label={t('common.menu')} className="absolute right-0 top-full z-50 mt-1.5 w-56 rounded-lg border border-[var(--border)] bg-[var(--surface)] py-1 shadow-[var(--shadow-soft)]">
               <Link to="/" onClick={() => setMenuOpen(false)} className="flex min-h-11 items-center gap-3 px-3 text-sm hover:bg-[var(--accent-soft)]">
-                <Home size={16} aria-hidden="true" />{t('trips.title')}
+                <Home size={16} className="text-secondary" aria-hidden="true" />{t('common.myTrips')}
               </Link>
               <Link to="/trips/new" onClick={() => setMenuOpen(false)} className="flex min-h-11 items-center gap-3 px-3 text-sm hover:bg-[var(--accent-soft)]">
-                <Plus size={16} aria-hidden="true" />{t('trips.newProposal')}
+                <FolderPlus size={16} className="text-secondary" aria-hidden="true" />{t('common.createTrip')}
               </Link>
               <div className="my-1 border-t border-[var(--border)]" />
               {kvittOrigin ? (
