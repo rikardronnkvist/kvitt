@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+## 1.4.6 - 2026-12-12
+
+### Added
+- Choose which trip places show weather forecasts, with the first three selected by default.
+- Local sunrise and sunset for the first forecast day.
+
+### Changed
+- Group selected places within 1,000 metres and show a shared forecast.
+- Redesign forecasts with local-time weather symbols for each part of the day.
+- Remove the trip area field from Tripp views.
+- Document `WEATHER_USER_AGENT` configuration.
+
+### Fixed
+- Show current forecasts independently of trip dates.
+
 ## 1.4.5 - 2026-12-12
 
 ### Added
