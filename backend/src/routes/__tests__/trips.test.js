@@ -294,7 +294,6 @@ describe('trip proposals', () => {
     expect(confirmed.status).toBe(200);
 
     const created = await request('POST', `/api/trips/${trip.id}/places`, adminId, {
-      kind: 'crag',
       name: 'Högklinten',
       lat: 59.123456789,
       lng: 18.123456789,
@@ -304,7 +303,6 @@ describe('trip proposals', () => {
     });
     expect(created.status).toBe(201);
     expect(created.body).toEqual(expect.objectContaining({
-      kind: 'crag',
       name: 'Högklinten',
       lat: 59.12346,
       lng: 18.12346,
@@ -320,20 +318,17 @@ describe('trip proposals', () => {
     db.prepare('INSERT INTO group_members (group_id, user_id) VALUES (?, ?)')
       .run(confirmed.body.group.id, 96004);
     expect((await request('POST', `/api/trips/${trip.id}/places`, 96004, {
-      kind: 'other',
       name: 'Inte tillåtet',
       lat: 60,
       lng: 18,
     })).status).toBe(401);
 
     expect((await request('POST', `/api/trips/${trip.id}/places`, adminId, {
-      kind: 'other',
       name: 'Fel koordinater',
       lat: 91,
       lng: 181,
     })).status).toBe(400);
     expect((await request('POST', `/api/trips/${trip.id}/places`, adminId, {
-      kind: 'other',
       name: 'Fel URL',
       lat: 60,
       lng: 18,

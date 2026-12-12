@@ -189,7 +189,6 @@ function PlacesView({ trip, base, busy, onBusyChange, onError }) {
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [draft, setDraft] = useState({
-    kind: 'crag',
     name: '',
     lat: '',
     lng: '',
@@ -216,14 +215,13 @@ function PlacesView({ trip, base, busy, onBusyChange, onError }) {
   const reset = () => {
     setEditingId(null);
     setFormOpen(false);
-    setDraft({ kind: 'crag', name: '', lat: '', lng: '', url: '', notes: '' });
+    setDraft({ name: '', lat: '', lng: '', url: '', notes: '' });
   };
 
   const edit = (place) => {
     setEditingId(place.id);
     setFormOpen(true);
     setDraft({
-      kind: place.kind,
       name: place.name,
       lat: String(place.lat),
       lng: String(place.lng),
@@ -238,7 +236,6 @@ function PlacesView({ trip, base, busy, onBusyChange, onError }) {
     onError('');
     try {
       const body = {
-        kind: draft.kind,
         name: draft.name.trim(),
         lat: Number(draft.lat),
         lng: Number(draft.lng),
@@ -270,13 +267,6 @@ function PlacesView({ trip, base, busy, onBusyChange, onError }) {
     }
   };
 
-  const kindLabels = {
-    crag: t('trip.placeKindCrag'),
-    accommodation: t('trip.placeKindAccommodation'),
-    parking: t('trip.placeKindParking'),
-    other: t('trip.placeKindOther'),
-  };
-
   if (loading) return <p className="m-0 text-sm text-secondary">{t('common.loading')}</p>;
 
   return (
@@ -287,7 +277,6 @@ function PlacesView({ trip, base, busy, onBusyChange, onError }) {
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <h2 className="m-0 text-base font-semibold">{place.name}</h2>
-              <p className="m-0 mt-1 text-xs text-secondary">{kindLabels[place.kind]}</p>
             </div>
             {!trip.archived_at && (
               <div className="flex shrink-0 gap-1">
@@ -313,12 +302,6 @@ function PlacesView({ trip, base, busy, onBusyChange, onError }) {
       {!trip.archived_at && (formOpen ? (
         <form className="card flex flex-col gap-3 p-4" onSubmit={submit}>
           <h2 className="m-0 text-base font-semibold">{editingId ? t('trip.placeEdit') : t('trip.placeAdd')}</h2>
-          <label className="flex flex-col gap-1 text-sm font-semibold" htmlFor="place-kind">
-            {t('trip.placeKind')}
-            <select id="place-kind" className="field" value={draft.kind} onChange={(event) => setDraft((value) => ({ ...value, kind: event.target.value }))}>
-              {Object.entries(kindLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-            </select>
-          </label>
           <label className="flex flex-col gap-1 text-sm font-semibold" htmlFor="place-name">
             {t('trip.placeName')}
             <input id="place-name" className="field" required maxLength={80} value={draft.name} placeholder={t('trip.placeNamePlaceholder')} onChange={(event) => setDraft((value) => ({ ...value, name: event.target.value }))} />

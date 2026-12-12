@@ -691,7 +691,6 @@ function createTripSchema() {
     CREATE TABLE IF NOT EXISTS trip_places (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       trip_id INTEGER NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
-      kind TEXT NOT NULL CHECK (kind IN ('crag','accommodation','parking','other')),
       name TEXT NOT NULL CHECK (length(trim(name)) BETWEEN 1 AND 80),
       lat REAL NOT NULL CHECK (lat BETWEEN -90 AND 90),
       lng REAL NOT NULL CHECK (lng BETWEEN -180 AND 180),
@@ -723,6 +722,9 @@ function createTripSchema() {
   }
   if (tableHasColumn(db.prepare('PRAGMA table_info(trip_places)').all(), 'approach_min')) {
     db.exec('ALTER TABLE trip_places DROP COLUMN approach_min');
+  }
+  if (tableHasColumn(db.prepare('PRAGMA table_info(trip_places)').all(), 'kind')) {
+    db.exec('ALTER TABLE trip_places DROP COLUMN kind');
   }
   if (!tableHasColumn(db.prepare('PRAGMA table_info(trips)').all(), 'theme_color')) {
     db.exec('ALTER TABLE trips ADD COLUMN theme_color TEXT');

@@ -256,7 +256,6 @@ server.registerTool('add_place', {
   annotations: { destructiveHint: false },
   inputSchema: {
     trip_id: z.coerce.number().int().positive(),
-    kind: z.enum(['crag', 'accommodation', 'parking', 'other']),
     name: z.string().trim().min(1).max(80),
     lat: z.coerce.number().finite().min(-90).max(90),
     lng: z.coerce.number().finite().min(-180).max(180),

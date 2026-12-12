@@ -74,10 +74,8 @@ const updateTripSchema = z.object({
 const interestSchema = z.object({ interest: answerSchema.nullable() });
 const voteSchema = z.object({ answer: answerSchema.nullable() });
 const roleSchema = z.object({ role: z.enum(['admin', 'member']) });
-const placeKindSchema = z.enum(['crag', 'accommodation', 'parking', 'other']);
 const placeUrlSchema = z.string().trim().url().refine((value) => /^https:\/\//iu.test(value)).nullable().optional();
 const placeSchema = z.object({
-  kind: placeKindSchema,
   name: z.string().trim().min(1).max(80),
   lat: z.number().finite().min(-90).max(90),
   lng: z.number().finite().min(-180).max(180),
@@ -772,7 +770,6 @@ function serializePlace(place) {
   return {
     id: Number(place.id),
     trip_id: Number(place.trip_id),
-    kind: place.kind,
     name: place.name,
     lat: place.lat,
     lng: place.lng,
@@ -785,7 +782,7 @@ function serializePlace(place) {
 
 router.get('/:id/places', requireParticipant, requireGroupMember, (req, res) => {
   const places = db.prepare(`
-    SELECT id, trip_id, kind, name, lat, lng, url, notes, sort, created_by
+    SELECT id, trip_id, name, lat, lng, url, notes, sort, created_by
     FROM trip_places
     WHERE trip_id = ?
     ORDER BY sort ASC, id ASC
@@ -804,11 +801,10 @@ router.post('/:id/places', requireParticipant, requireGroupMember, (req, res) =>
   }
   const data = parsed.data;
   const result = db.prepare(`
-    INSERT INTO trip_places (trip_id, kind, name, lat, lng, url, notes, sort, created_by)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO trip_places (trip_id, name, lat, lng, url, notes, sort, created_by)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     req.trip.id,
-    data.kind,
     data.name,
     Number(data.lat.toFixed(5)),
     Number(data.lng.toFixed(5)),
@@ -834,7 +830,6 @@ router.patch('/:id/places/:placeId', requireParticipant, requireGroupMember, (re
   }
   const data = parsed.data;
   const next = {
-    kind: data.kind ?? place.kind,
     name: data.name ?? place.name,
     lat: data.lat === undefined ? place.lat : Number(data.lat.toFixed(5)),
     lng: data.lng === undefined ? place.lng : Number(data.lng.toFixed(5)),
@@ -844,9 +839,9 @@ router.patch('/:id/places/:placeId', requireParticipant, requireGroupMember, (re
   };
   db.prepare(`
     UPDATE trip_places
-    SET kind = ?, name = ?, lat = ?, lng = ?, url = ?, notes = ?, sort = ?
+    SET name = ?, lat = ?, lng = ?, url = ?, notes = ?, sort = ?
     WHERE id = ? AND trip_id = ?
-  `).run(next.kind, next.name, next.lat, next.lng, next.url, next.notes, next.sort, place.id, req.trip.id);
+  `).run(next.name, next.lat, next.lng, next.url, next.notes, next.sort, place.id, req.trip.id);
   touchTrip(req.trip.id);
   const updated = db.prepare('SELECT * FROM trip_places WHERE id = ?').get(place.id);
   return res.json(serializePlace(updated));
