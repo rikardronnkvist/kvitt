@@ -17,7 +17,7 @@ export default function Login() {
   const [qrLoginOpen, setQrLoginOpen] = useState(false);
   const [scannerOpen, setScannerOpen] = useState(false);
   const [devboxAvailable, setDevboxAvailable] = useState(null);
-  const [devboxExpanded, setDevboxExpanded] = useState(true);
+  const [devboxExpanded, setDevboxExpanded] = useState(false);
   const devboxHeadingRef = useRef(null);
   const scannerActiveRef = useRef(false);
 

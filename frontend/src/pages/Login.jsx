@@ -345,7 +345,7 @@ export default function Login() {
   const inviteToken = getInviteTokenFromSearch(location.search);
   const [registerForm, setRegisterForm] = useState(registerInitialState);
   const [devboxLoginLoading, setDevboxLoginLoading] = useState(false);
-  const [devboxExpanded, setDevboxExpanded] = useState(true);
+  const [devboxExpanded, setDevboxExpanded] = useState(false);
   const devboxHeadingRef = useRef(null);
   const [isScannerOpen, setIsScannerOpen] = useState(false);
   const [isQrLoginOpen, setIsQrLoginOpen] = useState(false);

@@ -26,7 +26,7 @@ export default function JoinTrip() {
   const [settings, setSettings] = useState(null);
   const [settingsError, setSettingsError] = useState('');
   const [devboxAvailable, setDevboxAvailable] = useState(null);
-  const [devboxExpanded, setDevboxExpanded] = useState(true);
+  const [devboxExpanded, setDevboxExpanded] = useState(false);
   const devboxHeadingRef = useRef(null);
   const [loggedIn, setLoggedIn] = useState(Boolean(getToken()));
   const [interest, setInterest] = useState(null);
