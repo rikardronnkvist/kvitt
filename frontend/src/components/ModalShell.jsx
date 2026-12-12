@@ -1,11 +1,11 @@
-import { useEffect, useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { X } from 'lucide-react';
 import { t } from '../lib/i18n.js';
 
 export default function ModalShell({ title, description, onClose, children, compact = false }) {
   const dialogRef = useRef(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!compact) return undefined;
     const dialog = dialogRef.current;
     dialog.showModal();
@@ -26,6 +26,13 @@ export default function ModalShell({ title, description, onClose, children, comp
         onKeyDown={(event) => {
           if (event.key === 'Escape') {
             event.preventDefault();
+            event.stopPropagation();
+          }
+        }}
+        onKeyUp={(event) => {
+          if (event.key === 'Escape') {
+            event.preventDefault();
+            event.stopPropagation();
             onClose();
           }
         }}

@@ -60,7 +60,6 @@ const createTripSchema = z.object({
   name: z.string().trim().min(1).max(80),
   area: optionalText(120),
   description: optionalText(1000),
-  response_deadline: isoDate.optional().nullable(),
   date_options: z.array(dateRange).min(1).max(MAX_DATE_OPTIONS),
 });
 
@@ -68,7 +67,6 @@ const updateTripSchema = z.object({
   name: z.string().trim().min(1).max(100).optional(),
   area: optionalText(120),
   description: optionalText(1000),
-  response_deadline: isoDate.optional().nullable(),
   theme_color: z.string().trim().max(50).nullable().optional(),
 });
 
@@ -98,7 +96,7 @@ function parseTripId(value) {
 function getTrip(tripId) {
   return db.prepare(`
     SELECT t.id, t.name, t.slug, t.area, t.description, t.theme_color, t.status, t.group_id, t.start_date, t.end_date,
-           t.response_deadline, t.created_by, t.created_at, t.confirmed_at, t.archived_at,
+           t.created_by, t.created_at, t.confirmed_at, t.archived_at,
            g.slug AS group_slug, g.name AS group_name, g.theme_color AS group_theme_color,
            g.archived_at AS group_archived_at, g.created_by AS group_created_by
     FROM trips t
@@ -231,7 +229,6 @@ function serializeTrip(trip, userId, role) {
     status: trip.status,
     start_date: trip.start_date,
     end_date: trip.end_date,
-    response_deadline: trip.response_deadline,
     created_at: trip.created_at,
     confirmed_at: trip.confirmed_at,
     my_role: role,
@@ -268,7 +265,7 @@ function insertDateOption(tripId, option, userId) {
 
 router.get('/', (req, res) => {
   const trips = db.prepare(`
-    SELECT t.id, t.name, t.slug, t.area, t.status, t.start_date, t.end_date, t.response_deadline,
+    SELECT t.id, t.name, t.slug, t.area, t.status, t.start_date, t.end_date,
            CASE WHEN g.id IS NOT NULL THEN g.theme_color ELSE t.theme_color END AS theme_color,
            COALESCE(g.id, t.id) AS theme_reference_id,
            t.created_at, t.archived_at, tp.role AS my_role, tp.interest AS my_interest, g.slug AS group_slug,
@@ -306,9 +303,9 @@ router.post('/', (req, res) => {
   const data = parsed.data;
   const tx = db.transaction(() => {
     const result = db.prepare(`
-      INSERT INTO trips (name, slug, area, description, response_deadline, created_by)
-      VALUES (?, ?, ?, ?, ?, ?)
-    `).run(data.name, uniqueTripSlug(data.name), data.area, data.description, data.response_deadline ?? null, req.user.id);
+      INSERT INTO trips (name, slug, area, description, created_by)
+      VALUES (?, ?, ?, ?, ?)
+    `).run(data.name, uniqueTripSlug(data.name), data.area, data.description, req.user.id);
     const tripId = Number(result.lastInsertRowid);
     db.prepare("INSERT INTO trip_participants (trip_id, user_id, role, interest) VALUES (?, ?, 'admin', 'yes')").run(tripId, req.user.id);
     for (const option of data.date_options) {
@@ -404,7 +401,7 @@ router.patch('/:id', requireParticipant, requireTripAdmin, (req, res) => {
 
   const fields = [];
   const values = [];
-  for (const key of ['name', 'area', 'description', 'response_deadline', 'theme_color']) {
+  for (const key of ['name', 'area', 'description', 'theme_color']) {
     if (Object.hasOwn(req.body ?? {}, key)) {
       fields.push(`${key} = ?`);
       values.push(parsed.data[key] ?? null);

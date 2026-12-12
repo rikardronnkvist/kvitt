@@ -9,7 +9,7 @@ import AnswerButtons from '../components/AnswerButtons.jsx';
 import PasskeyLogin from '../components/PasskeyLogin.jsx';
 import DevboxLogin from '../components/DevboxLogin.jsx';
 import QrLoginModal from '../components/QrLoginModal.jsx';
-import { formatDate, formatRange } from '../lib/format.js';
+import { formatRange } from '../lib/format.js';
 import { getToken, setToken } from '../lib/session.js';
 import { t } from '../lib/i18n.js';
 import { formatPhoneNumber, getPhonePlaceholder, sanitizePhoneInput } from '../lib/phone.js';
@@ -112,9 +112,6 @@ export default function JoinTrip() {
               {invite.created_by_name ? `${t('join.invitedBy', { name: invite.created_by_name })} · ` : ''}
               {t('join.participants', { count: invite.participant_count })}
             </p>
-            {invite.response_deadline && (
-              <p className="m-0 text-sm font-semibold text-accent">{t('trip.deadline', { date: formatDate(invite.response_deadline) })}</p>
-            )}
           </div>
 
           <ErrorText message={error} />

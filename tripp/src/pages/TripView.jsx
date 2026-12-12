@@ -7,7 +7,7 @@ import Avatar from '../components/Avatar.jsx';
 import DateRangeFields from '../components/DateRangeFields.jsx';
 import ErrorText from '../components/ErrorText.jsx';
 import ModalShell from '../components/ModalShell.jsx';
-import { formatDate, formatRange, formatRangeDetail } from '../lib/format.js';
+import { formatRange, formatRangeDetail } from '../lib/format.js';
 import { getCurrentUserId } from '../lib/session.js';
 import { t } from '../lib/i18n.js';
 import { getTripTheme, TRIP_THEMES } from '../lib/tripTheme.js';
@@ -117,6 +117,7 @@ function InviteCard({ trip, onCreate, busy }) {
 function ConfirmCard({ trip, bestOptionId, onConfirm, busy }) {
   const [choice, setChoice] = useState(bestOptionId ? String(bestOptionId) : trip.date_options.length === 1 ? String(trip.date_options[0].id) : 'custom');
   const [custom, setCustom] = useState({ start_date: '', end_date: '' });
+  const [dateError, setDateError] = useState('');
   const [selected, setSelected] = useState(() => new Set(trip.participants
     .filter((person) => person.interest !== 'no' || person.id === getCurrentUserId())
     .map((person) => person.id)));
@@ -129,6 +130,11 @@ function ConfirmCard({ trip, bestOptionId, onConfirm, busy }) {
 
   const submit = (event) => {
     event.preventDefault();
+    if (choice === 'custom' && (!custom.start_date || !custom.end_date)) {
+      setDateError(t('newTrip.dateRangeRequired'));
+      return;
+    }
+    setDateError('');
     const dates = choice === 'custom' ? custom : { option_id: Number(choice) };
     onConfirm({ ...dates, participant_ids: [...selected] });
   };
@@ -162,6 +168,7 @@ function ConfirmCard({ trip, bestOptionId, onConfirm, busy }) {
           </label>
         ))}
       </fieldset>
+      <ErrorText message={dateError} />
       <button type="submit" className="btn-primary" disabled={busy || selected.size === 0}>{t('trip.confirmButton')}</button>
     </form>
   );
@@ -269,9 +276,6 @@ export default function TripView() {
               </div>
               {trip.area && <p className="m-0 flex items-center gap-1 text-sm text-secondary"><MapPin size={14} aria-hidden="true" />{trip.area}</p>}
               {trip.description && <p className="m-0 whitespace-pre-line text-sm">{trip.description}</p>}
-              {isProposal && trip.response_deadline && (
-                <p className="m-0 text-sm font-semibold text-accent">{t('trip.deadline', { date: formatDate(trip.response_deadline) })}</p>
-              )}
             </div>
             <div className="flex flex-wrap gap-2">
               {!isProposal && trip.group?.url && (
@@ -437,6 +441,10 @@ export default function TripView() {
               className="card flex flex-col gap-3 p-3"
               onSubmit={(event) => {
                 event.preventDefault();
+                if (!newOption.start_date || !newOption.end_date) {
+                  setError(t('newTrip.dateRangeRequired'));
+                  return;
+                }
                 run(() => post(`${base}/date-options`, { ...newOption, note: newOption.note || null }), () => setNewOption(null));
               }}
             >

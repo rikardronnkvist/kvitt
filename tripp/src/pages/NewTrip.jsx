@@ -10,7 +10,7 @@ const emptyRange = () => ({ key: crypto.randomUUID(), start_date: '', end_date: 
 
 export default function NewTrip() {
   const navigate = useNavigate();
-  const [form, setForm] = useState({ name: '', description: '', response_deadline: '' });
+  const [form, setForm] = useState({ name: '', description: '' });
   const [options, setOptions] = useState(() => [emptyRange()]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -19,13 +19,16 @@ export default function NewTrip() {
 
   const submit = async (event) => {
     event.preventDefault();
+    if (options.some((option) => !option.start_date || !option.end_date)) {
+      setError(t('newTrip.dateRangeRequired'));
+      return;
+    }
     setSaving(true);
     setError('');
     try {
       const trip = await post('/api/trips', {
         name: form.name,
         description: form.description || null,
-        response_deadline: form.response_deadline || null,
         date_options: options.map(({ start_date, end_date, note }) => ({ start_date, end_date, note: note || null })),
       });
       navigate(`/trips/${encodeURIComponent(trip.slug)}`, { replace: true });
@@ -76,12 +79,6 @@ export default function NewTrip() {
         <button type="button" className="btn-secondary flex items-center justify-center gap-1" onClick={() => setOptions([...options, emptyRange()])}>
           <Plus size={16} aria-hidden="true" />{t('newTrip.addDate')}
         </button>
-        {options.length > 0 && (
-          <label className="mt-2 flex flex-col gap-1 text-sm font-semibold" htmlFor="trip-deadline">
-            {t('newTrip.deadline')}
-            <input id="trip-deadline" className="field font-normal" type="date" value={form.response_deadline} onChange={update('response_deadline')} />
-          </label>
-        )}
       </section>
 
       <ErrorText message={error} />

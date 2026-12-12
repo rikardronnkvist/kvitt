@@ -1,11 +1,11 @@
-import { useEffect, useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { X } from 'lucide-react';
 import { t } from '../lib/i18n.js';
 
 export default function ModalShell({ title, description, onClose, children }) {
   const dialogRef = useRef(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const dialog = dialogRef.current;
     dialog.showModal();
     return () => dialog.close();

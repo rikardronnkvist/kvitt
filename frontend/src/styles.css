@@ -127,6 +127,21 @@ input[type="radio"] {
   box-shadow: var(--shadow-soft);
 }
 
+.date-time-calendar.rdp-root {
+  --rdp-accent-color: var(--accent);
+  --rdp-accent-background-color: color-mix(in srgb, var(--accent) 18%, var(--app-surface-strong));
+  --rdp-day-width: min(2.5rem, calc((100vw - 5rem) / 8));
+  --rdp-day-height: 2.5rem;
+  --rdp-day_button-width: var(--rdp-day-width);
+  --rdp-day_button-height: var(--rdp-day-height);
+  --rdp-week_number-width: var(--rdp-day-width);
+}
+
+.date-time-calendar .rdp-selected .rdp-day_button {
+  background: var(--accent);
+  color: #ffffff;
+}
+
 .expense-heatmap-scroll:focus-visible {
   outline: 3px solid color-mix(in srgb, var(--accent) 55%, transparent);
   outline-offset: 2px;

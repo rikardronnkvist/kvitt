@@ -72,6 +72,18 @@ html, body {
   border-radius: 10px;
 }
 
+.trip-date-calendar.rdp-root {
+  --rdp-accent-color: var(--accent);
+  --rdp-accent-background-color: var(--accent-soft);
+  --rdp-range_start-color: var(--on-accent);
+  --rdp-range_end-color: var(--on-accent);
+  --rdp-day-width: min(2.5rem, calc((100vw - 5rem) / 8));
+  --rdp-day-height: 2.5rem;
+  --rdp-day_button-width: var(--rdp-day-width);
+  --rdp-day_button-height: var(--rdp-day-height);
+  --rdp-week_number-width: var(--rdp-day-width);
+}
+
 .about-card {
   border: 0;
   border-radius: 8px;

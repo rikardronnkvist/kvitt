@@ -25,7 +25,7 @@ function getValidTripInvite(token) {
     return null;
   }
   return db.prepare(`
-    SELECT ti.trip_id, t.slug, t.name, t.area, t.description, t.status, t.response_deadline, t.created_by,
+    SELECT ti.trip_id, t.slug, t.name, t.area, t.description, t.status, t.created_by,
            u.full_name AS created_by_name
     FROM trip_invites ti
     JOIN trips t ON t.id = ti.trip_id
@@ -50,7 +50,6 @@ router.get('/:token', (req, res) => {
       name: invite.name,
       area: invite.area,
       description: invite.description,
-      response_deadline: invite.response_deadline,
       created_by_name: invite.created_by_name,
       participant_count: Number(participantCount),
       date_options: dateOptions,

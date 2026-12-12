@@ -5,6 +5,7 @@
     "profileLoadFailed": "Kunde inte hämta kontouppgifter. Försök ladda om sidan.",
     "loading": "Laddar…",
     "save": "Spara",
+    "done": "Klart",
     "cancel": "Avbryt",
     "close": "Stäng",
     "remove": "Ta bort",
@@ -119,6 +120,10 @@
     "statusConfirmed": "Bekräftad"
   },
   "newTrip": {
+    "chooseDate": "Välj datum",
+    "chooseFrom": "Välj från-datum. Välj sedan till-datum i samma kalender.",
+    "chooseTo": "Välj till-datum.",
+    "dateRangeRequired": "Välj både från- och till-datum.",
     "title": "Nytt reseförslag",
     "name": "Namn",
     "namePlaceholder": "t.ex. Nissedal vår 2027",
@@ -131,8 +136,14 @@
     "to": "Till",
     "note": "Notering",
     "notePlaceholder": "t.ex. Kristi himmelsfärd",
-    "deadline": "Sista svarsdag",
     "create": "Skapa reseförslag"
+  },
+  "calendar": {
+    "navigation": "Kalendernavigering",
+    "nextMonth": "Nästa månad",
+    "previousMonth": "Föregående månad",
+    "week": "Vecka",
+    "weekNumber": "Vecka {number}"
   },
   "trip": {
     "name": "Resans namn",
@@ -166,7 +177,6 @@
     "answers": { "yes": "Passar", "maybe": "Kanske", "no": "Passar inte" },
     "counts": "{yes} passar · {maybe} kanske · {no} passar inte",
     "best": "Bäst hittills",
-    "deadline": "Svara senast {date}",
     "participantsTitle": "Anmälda",
     "noInterestAnswer": "Inget svar",
     "inviteTitle": "Bjud in",

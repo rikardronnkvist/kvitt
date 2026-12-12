@@ -174,6 +174,46 @@ describe('trip proposals', () => {
     expect(reversed.status).toBe(400);
   });
 
+  it('omits the removed response deadline with both new and legacy database schemas', async () => {
+    const fresh = await createProposal({ response_deadline: 'not-a-date' });
+    expect(fresh).not.toHaveProperty('response_deadline');
+    expect(db.prepare('PRAGMA table_info(trips)').all().map((column) => column.name)).not.toContain('response_deadline');
+    db.exec('ALTER TABLE trips ADD COLUMN response_deadline TEXT');
+    try {
+      const trip = await createProposal({ response_deadline: '2030-01-01' });
+      expect(trip).not.toHaveProperty('response_deadline');
+      expect(db.prepare('SELECT response_deadline FROM trips WHERE id = ?').get(trip.id).response_deadline).toBeNull();
+      db.prepare('UPDATE trips SET response_deadline = ? WHERE id = ?').run('2030-01-01', trip.id);
+      const updated = await request('PATCH', `/api/trips/${trip.id}`, adminId, { name: 'Nytt namn', response_deadline: '2031-01-01' });
+      expect(updated.status).toBe(200);
+      expect(updated.body).not.toHaveProperty('response_deadline');
+      expect(db.prepare('SELECT response_deadline FROM trips WHERE id = ?').get(trip.id).response_deadline).toBe('2030-01-01');
+      const detail = await request('GET', `/api/trips/${trip.id}`, adminId);
+      expect(detail.status).toBe(200);
+      expect(detail.body).not.toHaveProperty('response_deadline');
+      const listing = await request('GET', '/api/trips', adminId);
+      expect(listing.status).toBe(200);
+      expect(listing.body.find((entry) => entry.id === trip.id)).not.toHaveProperty('response_deadline');
+      const invite = await request('POST', `/api/trips/${trip.id}/invite`, adminId);
+      expect(invite.status).toBe(201);
+      const preview = await request('GET', `/api/trip-invites/${invite.body.token}`);
+      expect(preview.status).toBe(200);
+      expect(preview.body.trip).not.toHaveProperty('response_deadline');
+    } finally {
+      db.exec('ALTER TABLE trips DROP COLUMN response_deadline');
+    }
+  });
+
+  it('accepts same-day ranges and keeps the maximum date span', async () => {
+    const trip = await createProposal({ date_options: [{ start_date: '2027-05-01', end_date: '2027-05-01' }] });
+    expect(trip.date_options[0].end_date).toBe('2027-05-01');
+    await createProposal({ date_options: [{ start_date: '2027-05-01', end_date: '2027-06-30' }] });
+    const tooLong = await request('POST', '/api/trips', adminId, {
+      name: 'För långt', date_options: [{ start_date: '2027-05-01', end_date: '2027-07-01' }],
+    });
+    expect(tooLong.status).toBe(400);
+  });
+
   it('only allows date voting with multiple options and updates unanswered counts as options change', async () => {
     const trip = await createProposal({ date_options: [{ start_date: '2027-05-06', end_date: '2027-05-09' }] });
     const firstId = trip.date_options[0].id;

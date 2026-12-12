@@ -11,6 +11,17 @@
     "save": "Spara",
     "cancel": "Avbryt"
   },
+  "calendar": {
+    "chooseDate": "Välj datum",
+    "date": "Datum",
+    "time": "Tid",
+    "timePlaceholder": "HH:MM",
+    "navigation": "Kalendernavigering",
+    "nextMonth": "Nästa månad",
+    "previousMonth": "Föregående månad",
+    "week": "Vecka",
+    "weekNumber": "Vecka {number}"
+  },
   "errors": {
     "moreInformation": "Mer information",
     "technicalDetailsTitle": "Teknisk felinformation",

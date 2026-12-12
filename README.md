@@ -19,6 +19,9 @@ The backend removes expired Kvitt group invitations, Tripp invitations and passk
 
 Cleanup runs in a database transaction. Removal counts and failures are logged in the backend container without logging link tokens. A failed run is retried at the next scheduled interval.
 
+### Tripp API compatibility
+The `response_deadline` field is no longer part of the Tripp API: it is ignored in create/update requests and omitted from trip and invitation responses. Existing SQLite databases can retain the unused nullable column; no destructive migration is required.
+
 ### Container image tags
 The **Publish Container** GitHub Actions workflow publishes images to GHCR:
 

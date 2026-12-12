@@ -645,7 +645,6 @@ function createTripSchema() {
       group_id INTEGER UNIQUE REFERENCES groups(id) ON DELETE SET NULL,
       start_date TEXT,
       end_date TEXT,
-      response_deadline TEXT,
       created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
