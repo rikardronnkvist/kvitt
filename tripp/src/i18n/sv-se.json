@@ -149,6 +149,7 @@
     "navigation": "Resemeny",
     "overview": "Översikt",
     "lists": "Listor",
+    "listsUpcoming": "Upcoming Feature",
     "places": "Platser",
     "placesEmpty": "Inga platser har lagts till än.",
     "placesLoadFailed": "Kunde inte hämta platser.",
