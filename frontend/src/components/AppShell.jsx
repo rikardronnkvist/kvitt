@@ -353,7 +353,7 @@ function AvatarIconPicker({ selectedIcon, takenIcons, onSelect }) {
               aria-label={label}
               aria-pressed={isSelected}
               onClick={() => onSelect(iconId)}
-              className={`relative grid aspect-square place-items-center rounded-full transition ${isSelected ? 'ring-2 ring-[var(--accent)] ring-offset-2 ring-offset-[var(--app-surface)]' : ''} ${isTaken && !isSelected ? 'opacity-35 hover:opacity-70' : 'hover:scale-105'}`}
+              className={`relative grid h-[54px] w-[54px] place-items-center rounded-full transition ${isSelected ? 'ring-2 ring-[var(--accent)] ring-offset-2 ring-offset-[var(--app-surface)]' : ''} ${isTaken && !isSelected ? 'opacity-35 hover:opacity-70' : 'hover:scale-105'}`}
             >
               <img src={toAvatarIconUrl(iconId)} alt="" className="h-full w-full" loading="lazy" />
               {isSelected ? (
