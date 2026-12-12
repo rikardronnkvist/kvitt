@@ -433,19 +433,38 @@ router.delete('/:id', requireParticipant, requireTripAdmin, (req, res) => {
   if (req.trip.group_id && Number(req.trip.group_created_by) !== Number(req.user.id)) {
     return res.status(403).json({ error: tripMessages.deleteGroupOwnerRequired });
   }
-  db.transaction(() => {
+  const ipAddress = resolveRequestIp(req);
+  const deleted = db.transaction(() => {
+    if (req.trip.group_id && calculateMemberBalances(req.trip.group_id).some((member) => Number(member.balance) !== 0)) {
+      return false;
+    }
+    // Deletion events must survive the group's cascading activity log.
     logActivity({
       eventType: 'trip.deleted',
       action: 'delete',
       actorUserId: req.user.id,
-      groupId: req.trip.group_id,
       entityType: 'trip',
       entityId: req.trip.id,
       metadata: { name: req.trip.name },
-      ipAddress: resolveRequestIp(req),
+      ipAddress,
     });
     db.prepare('DELETE FROM trips WHERE id = ?').run(req.trip.id);
+    if (req.trip.group_id) {
+      const group = db.prepare('SELECT id, name, slug FROM groups WHERE id = ?').get(req.trip.group_id);
+      logActivity({
+        eventType: 'group.deleted',
+        action: 'delete',
+        actorUserId: req.user.id,
+        entityType: 'group',
+        entityId: group.id,
+        metadata: { name: group.name, slug: group.slug, source: 'tripp' },
+        ipAddress,
+      });
+      db.prepare('DELETE FROM groups WHERE id = ?').run(group.id);
+    }
+    return true;
   })();
+  if (!deleted) return res.status(409).json({ error: tripMessages.openBalances });
   return res.status(204).end();
 });
 

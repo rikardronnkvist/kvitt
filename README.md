@@ -29,6 +29,9 @@ Adding a Kvitt group member also adds them to its confirmed Tripp trip, includin
 
 Backend startup backfills missing trip participants from linked groups, even when Tripp is disabled. Existing roles, interest responses and join timestamps are preserved. This synchronization covers additions only.
 
+### Trip deletion
+`DELETE /api/trips/:id` requires an archived trip and trip-admin permission. If the trip has a linked Kvitt group, the caller must also own that group and all member balances must be zero. The trip and group are deleted in one transaction; group memberships, invitations, expenses, expense splits and settlements are removed through SQLite foreign-key cascades. Deletion events remain in the activity log.
+
 ### Container image tags
 The **Publish Container** GitHub Actions workflow publishes images to GHCR:
 

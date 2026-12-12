@@ -190,7 +190,7 @@
     "addDate": "Lägg till datumförslag",
     "delete": "Radera resa",
     "deleteConfirm": "Radera resan permanent? Det går inte att ångra.",
-    "deleteLinkedConfirm": "Radera resan permanent? Kvitt-gruppen och dess utgifter och kvittningar finns kvar arkiverade. Raderingen av resan kan inte ångras.",
+    "deleteLinkedConfirm": "Radera resan och den kopplade Kvitt-gruppen permanent? Gruppens utgifter och kvittningar raderas också. Det går inte att ångra.",
     "confirmTitle": "Bekräfta resan",
     "confirmHint": "Skapar resan och en Kvitt-grupp med resans namn för utgifterna. Bara de valda följer med.",
     "confirmDates": "Datum",

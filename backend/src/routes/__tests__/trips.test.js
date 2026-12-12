@@ -816,7 +816,7 @@ describe('confirming a trip', () => {
     expect((await request('GET', `/api/trips/${trip.id}`, adminId)).status).toBe(404);
   });
 
-  it('deletes an archived linked trip only as group owner, preserving its archived group and history', async () => {
+  it('deletes an archived linked trip and its Kvitt group only as group owner with settled balances', async () => {
     const trip = await createProposal();
     await inviteMember(trip.id);
     const confirmed = await request('POST', `/api/trips/${trip.id}/confirm`, adminId, {
@@ -830,16 +830,55 @@ describe('confirming a trip', () => {
       .run(expenseId, memberId, 100);
     db.prepare('INSERT INTO settlements (group_id, payer_id, receiver_id, amount) VALUES (?, ?, ?, 100)')
       .run(groupId, memberId, adminId);
+    expect((await request('POST', `/api/groups/${groupId}/invite`, adminId)).status).toBe(201);
+    const unrelated = await request('POST', '/api/groups', adminId, { name: 'Behåll gruppen' });
+    expect(unrelated.status).toBe(201);
     expect((await request('DELETE', `/api/trips/${trip.id}`, adminId)).status).toBe(409);
     expect((await request('POST', `/api/trips/${trip.id}/archive`, adminId)).status).toBe(200);
     expect((await request('DELETE', `/api/trips/${trip.id}`, memberId)).status).toBe(403);
+    db.prepare('UPDATE settlements SET amount = 90 WHERE group_id = ?').run(groupId);
+    expect((await request('DELETE', `/api/trips/${trip.id}`, adminId)).status).toBe(409);
+    expect((await request('GET', `/api/trips/${trip.id}`, adminId)).status).toBe(200);
+    expect((await request('GET', `/api/groups/${groupId}`, adminId)).status).toBe(200);
+    db.prepare('UPDATE settlements SET amount = 100 WHERE group_id = ?').run(groupId);
     expect((await request('DELETE', `/api/trips/${trip.id}`, adminId)).status).toBe(204);
     expect((await request('GET', `/api/trips/${trip.id}`, adminId)).status).toBe(404);
-    const group = await request('GET', `/api/groups/${groupId}`, adminId);
-    expect(group.body).toEqual(expect.objectContaining({ has_linked_trip: false, archived_at: expect.any(String) }));
-    expect(db.prepare('SELECT COUNT(*) AS count FROM expenses WHERE group_id = ?').get(groupId).count).toBe(1);
-    expect(db.prepare('SELECT COUNT(*) AS count FROM settlements WHERE group_id = ?').get(groupId).count).toBe(1);
-    expect((await request('POST', `/api/groups/${groupId}/unarchive`, adminId)).status).toBe(200);
+    expect((await request('GET', `/api/groups/${groupId}`, adminId)).status).toBe(404);
+    expect((await request('GET', '/api/groups', adminId)).body.map((group) => group.id)).not.toContain(groupId);
+    expect(db.prepare('SELECT COUNT(*) AS count FROM group_members WHERE group_id = ?').get(groupId).count).toBe(0);
+    expect(db.prepare('SELECT COUNT(*) AS count FROM group_invites WHERE group_id = ?').get(groupId).count).toBe(0);
+    expect(db.prepare('SELECT COUNT(*) AS count FROM expenses WHERE group_id = ?').get(groupId).count).toBe(0);
+    expect(db.prepare('SELECT COUNT(*) AS count FROM expense_splits WHERE expense_id = ?').get(expenseId).count).toBe(0);
+    expect(db.prepare('SELECT COUNT(*) AS count FROM settlements WHERE group_id = ?').get(groupId).count).toBe(0);
+    expect((await request('GET', `/api/groups/${unrelated.body.id}`, adminId)).status).toBe(200);
+    const logs = db.prepare("SELECT event_type, entity_id, metadata_json FROM activity_logs WHERE event_type IN ('trip.deleted', 'group.deleted') ORDER BY id").all();
+    expect(logs.map((log) => [log.event_type, log.entity_id])).toEqual([['trip.deleted', trip.id], ['group.deleted', groupId]]);
+    expect(JSON.parse(logs[1].metadata_json)).toEqual({ name: trip.name, slug: confirmed.body.group.slug, source: 'tripp' });
+  });
+
+  it('rolls back the trip deletion if deleting its linked Kvitt group fails', async () => {
+    const trip = await createProposal();
+    const confirmed = await request('POST', `/api/trips/${trip.id}/confirm`, adminId, {
+      option_id: trip.date_options[0].id, participant_ids: [adminId],
+    });
+    expect(confirmed.status).toBe(200);
+    const groupId = confirmed.body.group.id;
+    expect((await request('POST', `/api/trips/${trip.id}/archive`, adminId)).status).toBe(200);
+    db.exec(`
+      CREATE TRIGGER reject_group_deletion_test BEFORE DELETE ON groups
+      WHEN OLD.id = ${groupId}
+      BEGIN SELECT RAISE(ABORT, 'Group deletion failed'); END;
+    `);
+    try {
+      expect((await request('DELETE', `/api/trips/${trip.id}`, adminId)).status).toBe(500);
+      expect((await request('GET', `/api/trips/${trip.id}`, adminId)).status).toBe(200);
+      expect((await request('GET', `/api/groups/${groupId}`, adminId)).status).toBe(200);
+      expect(db.prepare('SELECT COUNT(*) AS count FROM trip_participants WHERE trip_id = ?').get(trip.id).count).toBe(1);
+      expect(db.prepare("SELECT COUNT(*) AS count FROM activity_logs WHERE event_type IN ('trip.deleted', 'group.deleted')").get().count).toBe(0);
+    } finally {
+      db.exec('DROP TRIGGER reject_group_deletion_test');
+    }
+    expect((await request('DELETE', `/api/trips/${trip.id}`, adminId)).status).toBe(204);
   });
 });
 
