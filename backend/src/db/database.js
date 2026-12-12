@@ -688,10 +688,27 @@ function createTripSchema() {
       expires_at DATETIME NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS trip_places (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      trip_id INTEGER NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+      kind TEXT NOT NULL CHECK (kind IN ('crag','accommodation','parking','other')),
+      name TEXT NOT NULL CHECK (length(trim(name)) BETWEEN 1 AND 80),
+      lat REAL NOT NULL CHECK (lat BETWEEN -90 AND 90),
+      lng REAL NOT NULL CHECK (lng BETWEEN -180 AND 180),
+      url TEXT,
+      notes TEXT CHECK (notes IS NULL OR length(notes) BETWEEN 0 AND 500),
+      sort INTEGER NOT NULL DEFAULT 0,
+      created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      aspect TEXT,
+      approach_min INTEGER,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+
     CREATE INDEX IF NOT EXISTS idx_trip_participants_user_id ON trip_participants(user_id);
     CREATE INDEX IF NOT EXISTS idx_trip_date_options_trip_id ON trip_date_options(trip_id);
     CREATE INDEX IF NOT EXISTS idx_trip_date_votes_user_id ON trip_date_votes(user_id);
     CREATE INDEX IF NOT EXISTS idx_trip_invites_trip_id ON trip_invites(trip_id);
+    CREATE INDEX IF NOT EXISTS idx_trip_places_trip_id ON trip_places(trip_id);
   `);
   if (!tableHasColumn(db.prepare('PRAGMA table_info(trips)').all(), 'theme_color')) {
     db.exec('ALTER TABLE trips ADD COLUMN theme_color TEXT');
