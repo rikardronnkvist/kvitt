@@ -299,7 +299,7 @@ router.get('/', (req, res) => {
     ...trip,
     participant_count: Number(trip.participant_count),
     date_option_count: Number(trip.date_option_count),
-    my_unanswered_count: trip.status === 'proposal' && Number(trip.date_option_count) > 1 ? Number(trip.my_unanswered_count) : 0,
+    my_unanswered_count: trip.status === 'proposal' && trip.my_interest !== 'no' && Number(trip.date_option_count) > 1 ? Number(trip.my_unanswered_count) : 0,
   })));
 });
 

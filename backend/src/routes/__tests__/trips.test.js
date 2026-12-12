@@ -298,13 +298,17 @@ describe('trip proposals', () => {
     expect(notInterested.body.my_interest).toBe('no');
     expect(notInterested.body.date_options.every((option) => option.my_answer === null)).toBe(true);
     expect(db.prepare('SELECT COUNT(*) AS count FROM trip_date_votes WHERE user_id = ? AND option_id IN (SELECT id FROM trip_date_options WHERE trip_id = ?)').get(memberId, trip.id).count).toBe(0);
+    expect((await request('GET', '/api/trips', memberId)).body[0].my_unanswered_count).toBe(0);
+    expect((await request('GET', '/api/trips', adminId)).body[0].my_unanswered_count).toBe(2);
 
     expect((await request('PUT', `/api/trips/${trip.id}/date-options/${firstId}/vote`, memberId, { answer: 'yes' })).status).toBe(409);
 
     const interested = await request('PUT', `/api/trips/${trip.id}/interest`, memberId, { interest: 'yes' });
     expect(interested.status).toBe(200);
     expect(interested.body.my_interest).toBe('yes');
+    expect((await request('GET', '/api/trips', memberId)).body[0].my_unanswered_count).toBe(2);
     expect((await request('PUT', `/api/trips/${trip.id}/date-options/${firstId}/vote`, memberId, { answer: 'yes' })).status).toBe(200);
+    expect((await request('GET', '/api/trips', memberId)).body[0].my_unanswered_count).toBe(1);
   });
 
   it('keeps the creator interested without restricting other admins', async () => {
