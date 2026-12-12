@@ -34,12 +34,12 @@ function Section({ title, children }) {
   );
 }
 
-function DateOptionCard({ option, best, people, isAdmin, onVote, onRemove, busy }) {
+function DateOptionCard({ option, best, people, isAdmin, onVote, onRemove, busy, notInterested }) {
   const voters = option.votes
     .map((vote) => ({ ...vote, person: people.get(vote.user_id) }))
     .filter((vote) => vote.person);
   return (
-    <div className="card flex flex-col gap-3 p-4" style={best ? { borderColor: 'var(--highlight)', borderWidth: 2 } : undefined}>
+    <div className={`card flex flex-col gap-3 p-4 ${notInterested ? 'opacity-50' : ''}`} style={best ? { borderColor: 'var(--highlight)', borderWidth: 2 } : undefined}>
       <div className="flex items-start justify-between gap-2">
         <div>
           <div className="font-semibold">{formatRange(option.start_date, option.end_date)}</div>
@@ -66,7 +66,7 @@ function DateOptionCard({ option, best, people, isAdmin, onVote, onRemove, busy 
           label={formatRange(option.start_date, option.end_date)}
           value={option.my_answer}
           labels={answerLabels}
-          disabled={busy}
+          disabled={busy || notInterested}
           onChange={onVote}
           renderAnswerDetails={(answer) => {
             const matchingVoters = voters.filter((vote) => vote.answer === answer);
@@ -490,6 +490,7 @@ export default function TripView() {
       {isProposal && (
         <Section title={t('trip.datesTitle')}>
           {trip.date_options.length === 0 && <p className="m-0 text-sm text-secondary">{t('trip.noDates')}</p>}
+          {trip.my_interest === 'no' && <p className="m-0 text-sm text-secondary">{t('trip.notInterestedDateHint')}</p>}
           {trip.date_options.map((option) => (
             <DateOptionCard
               key={option.id}
@@ -498,6 +499,7 @@ export default function TripView() {
               people={people}
               isAdmin={isAdmin && !isArchived}
               busy={busy || isArchived}
+              notInterested={trip.my_interest === 'no'}
               onVote={trip.date_options.length > 1 ? (answer) => run(() => put(`${base}/date-options/${option.id}/vote`, { answer })) : null}
               onRemove={() => run(() => del(`${base}/date-options/${option.id}`))}
             />

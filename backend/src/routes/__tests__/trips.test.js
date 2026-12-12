@@ -284,6 +284,29 @@ describe('trip proposals', () => {
     expect(cleared.body.date_options.find((entry) => entry.id === optionId).counts.maybe).toBe(0);
   });
 
+  it('rejects date voting when not interested and deletes existing votes until interest returns', async () => {
+    const trip = await createProposal();
+    await inviteMember(trip.id);
+    const firstId = trip.date_options[0].id;
+    const secondId = trip.date_options[1].id;
+
+    expect((await request('PUT', `/api/trips/${trip.id}/date-options/${firstId}/vote`, memberId, { answer: 'yes' })).status).toBe(200);
+    expect((await request('PUT', `/api/trips/${trip.id}/date-options/${secondId}/vote`, memberId, { answer: 'maybe' })).status).toBe(200);
+
+    const notInterested = await request('PUT', `/api/trips/${trip.id}/interest`, memberId, { interest: 'no' });
+    expect(notInterested.status).toBe(200);
+    expect(notInterested.body.my_interest).toBe('no');
+    expect(notInterested.body.date_options.every((option) => option.my_answer === null)).toBe(true);
+    expect(db.prepare('SELECT COUNT(*) AS count FROM trip_date_votes WHERE user_id = ? AND option_id IN (SELECT id FROM trip_date_options WHERE trip_id = ?)').get(memberId, trip.id).count).toBe(0);
+
+    expect((await request('PUT', `/api/trips/${trip.id}/date-options/${firstId}/vote`, memberId, { answer: 'yes' })).status).toBe(409);
+
+    const interested = await request('PUT', `/api/trips/${trip.id}/interest`, memberId, { interest: 'yes' });
+    expect(interested.status).toBe(200);
+    expect(interested.body.my_interest).toBe('yes');
+    expect((await request('PUT', `/api/trips/${trip.id}/date-options/${firstId}/vote`, memberId, { answer: 'yes' })).status).toBe(200);
+  });
+
   it('keeps the creator interested without restricting other admins', async () => {
     const trip = await createProposal();
     await inviteMember(trip.id);

@@ -483,8 +483,16 @@ router.put('/:id/interest', requireParticipant, requireProposal, (req, res) => {
   if (req.trip.created_by !== null && Number(req.trip.created_by) === Number(req.user.id) && parsed.data.interest !== 'yes') {
     return res.status(403).json({ error: tripMessages.creatorMustBeInterested });
   }
-  db.prepare('UPDATE trip_participants SET interest = ? WHERE trip_id = ? AND user_id = ?')
-    .run(parsed.data.interest, req.trip.id, req.user.id);
+  db.transaction(() => {
+    db.prepare('UPDATE trip_participants SET interest = ? WHERE trip_id = ? AND user_id = ?')
+      .run(parsed.data.interest, req.trip.id, req.user.id);
+    if (parsed.data.interest === 'no') {
+      db.prepare(`
+        DELETE FROM trip_date_votes
+        WHERE user_id = ? AND option_id IN (SELECT id FROM trip_date_options WHERE trip_id = ?)
+      `).run(req.user.id, req.trip.id);
+    }
+  })();
   touchTrip(req.trip.id);
   return res.json(serializeTrip(getTrip(req.trip.id), req.user.id, req.tripRole));
 });
@@ -522,6 +530,10 @@ router.put('/:id/date-options/:optionId/vote', requireParticipant, requirePropos
   const option = getDateOption(req.trip.id, req.params.optionId);
   if (!option) {
     return res.status(404).json({ error: tripMessages.dateOptionNotFound });
+  }
+  const participant = getParticipant(req.trip.id, req.user.id);
+  if (participant?.interest === 'no') {
+    return res.status(409).json({ error: tripMessages.notInterestedCannotVote });
   }
   const count = db.prepare('SELECT COUNT(*) AS count FROM trip_date_options WHERE trip_id = ?').get(req.trip.id).count;
   if (Number(count) < 2) {

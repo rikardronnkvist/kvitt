@@ -181,6 +181,7 @@
     "interest": { "yes": "Intresserad", "maybe": "Kanske", "no": "Inte intresserad" },
     "datesTitle": "När åker vi?",
     "noDates": "Inga datumförslag än.",
+    "notInterestedDateHint": "Du har markerat att du inte är intresserad.",
     "answers": { "yes": "Passar", "maybe": "Kanske", "no": "Passar inte" },
     "counts": "{yes} passar · {maybe} kanske · {no} passar inte",
     "best": "Bäst hittills",

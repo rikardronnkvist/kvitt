@@ -93,6 +93,13 @@ router.post('/:token/accept', authMiddleware, requireInteractiveSession, (req, r
         .run(interest, invite.trip_id, req.user.id);
     }
 
+    if (interest === 'no') {
+      db.prepare(`
+        DELETE FROM trip_date_votes
+        WHERE user_id = ? AND option_id IN (SELECT id FROM trip_date_options WHERE trip_id = ?)
+      `).run(req.user.id, invite.trip_id);
+    }
+
     if (interest !== undefined) {
       db.prepare('UPDATE trips SET updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(invite.trip_id);
     }
