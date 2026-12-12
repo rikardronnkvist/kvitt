@@ -339,7 +339,7 @@ function AvatarIconPicker({ selectedIcon, takenIcons, onSelect }) {
   const taken = new Set(takenIcons);
   return (
     <div className="space-y-2">
-      <div className="grid grid-cols-5 gap-2">
+      <div className="grid grid-cols-[repeat(auto-fill,3.5rem)] justify-between gap-2">
         {AVATAR_ICON_IDS.map((iconId) => {
           const isSelected = iconId === selectedIcon;
           const isTaken = taken.has(iconId);
@@ -353,7 +353,7 @@ function AvatarIconPicker({ selectedIcon, takenIcons, onSelect }) {
               aria-label={label}
               aria-pressed={isSelected}
               onClick={() => onSelect(iconId)}
-              className={`relative grid aspect-square place-items-center rounded-full transition ${isSelected ? 'ring-2 ring-[var(--accent)] ring-offset-2 ring-offset-[var(--app-surface)]' : ''} ${isTaken && !isSelected ? 'opacity-35 hover:opacity-70' : 'hover:scale-105'}`}
+              className={`relative grid h-14 w-14 place-items-center rounded-full transition ${isSelected ? 'ring-2 ring-[var(--accent)] ring-offset-2 ring-offset-[var(--app-surface)]' : ''} ${isTaken && !isSelected ? 'opacity-35 hover:opacity-70' : 'hover:scale-105'}`}
             >
               <img src={toAvatarIconUrl(iconId)} alt="" className="h-full w-full" loading="lazy" />
               {isSelected ? (

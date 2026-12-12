@@ -96,6 +96,8 @@ export const tripMessages = {
   notProposal: 'Resan är redan bekräftad.',
   alreadyConfirmed: 'Resan är redan bekräftad.',
   dateOptionNotFound: 'Datumförslaget hittades inte.',
+  placeNotFound: 'Platsen hittades inte.',
+  placeholderCannotEdit: 'Platshållare kan inte lägga till platser.',
   voteNeedsMultipleDates: 'Omröstning kräver minst två datumförslag.',
   notInterestedCannotVote: 'Du kan inte rösta på datum när du har markerat att du inte är intresserad.',
   participantNotFound: 'Deltagaren hittades inte.',

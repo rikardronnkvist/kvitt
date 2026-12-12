@@ -326,7 +326,7 @@ router.get('/', (req, res) => {
     ...trip,
     participant_count: Number(trip.participant_count),
     date_option_count: Number(trip.date_option_count),
-    my_unanswered_count: trip.status === 'proposal' && Number(trip.date_option_count) > 1 ? Number(trip.my_unanswered_count) : 0,
+    my_unanswered_count: trip.status === 'proposal' && trip.my_interest !== 'no' && Number(trip.date_option_count) > 1 ? Number(trip.my_unanswered_count) : 0,
   })));
 });
 
@@ -804,7 +804,7 @@ router.post('/:id/places', requireParticipant, requireGroupMember, (req, res) =>
   }
   const user = db.prepare('SELECT is_placeholder FROM users WHERE id = ?').get(req.user.id);
   if (user?.is_placeholder) {
-    return res.status(403).json({ error: tripMessages.invalidData });
+    return res.status(403).json({ error: tripMessages.placeholderCannotEdit });
   }
   const data = parsed.data;
   const result = db.prepare(`
@@ -832,7 +832,7 @@ router.patch('/:id/places/:placeId', requireParticipant, requireGroupMember, (re
   const placeId = /^\d+$/u.test(String(req.params.placeId)) ? Number(req.params.placeId) : null;
   const place = placeId ? db.prepare('SELECT * FROM trip_places WHERE id = ? AND trip_id = ?').get(placeId, req.trip.id) : null;
   if (!place) {
-    return res.status(404).json({ error: tripMessages.invalidData });
+    return res.status(404).json({ error: tripMessages.placeNotFound });
   }
   const parsed = updatePlaceSchema.safeParse(req.body);
   if (!parsed.success) {
@@ -850,16 +850,11 @@ router.patch('/:id/places/:placeId', requireParticipant, requireGroupMember, (re
     aspect: data.aspect === undefined ? place.aspect : data.aspect,
     approach_min: data.approach_min === undefined ? place.approach_min : data.approach_min,
   };
-  db.transaction(() => {
-    db.prepare(`
-      UPDATE trip_places
-      SET kind = ?, name = ?, lat = ?, lng = ?, url = ?, notes = ?, sort = ?, aspect = ?, approach_min = ?
-      WHERE id = ? AND trip_id = ?
-    `).run(next.kind, next.name, next.lat, next.lng, next.url, next.notes, next.sort, next.aspect, next.approach_min, place.id, req.trip.id);
-    if (next.kind !== 'crag') {
-      db.prepare('DELETE FROM trip_routes WHERE trip_id = ? AND place_id = ?').run(req.trip.id, place.id);
-    }
-  })();
+  db.prepare(`
+    UPDATE trip_places
+    SET kind = ?, name = ?, lat = ?, lng = ?, url = ?, notes = ?, sort = ?, aspect = ?, approach_min = ?
+    WHERE id = ? AND trip_id = ?
+  `).run(next.kind, next.name, next.lat, next.lng, next.url, next.notes, next.sort, next.aspect, next.approach_min, place.id, req.trip.id);
   touchTrip(req.trip.id);
   const updated = db.prepare('SELECT * FROM trip_places WHERE id = ?').get(place.id);
   return res.json(serializePlace(updated));
@@ -869,7 +864,7 @@ router.delete('/:id/places/:placeId', requireParticipant, requireGroupMember, (r
   const placeId = /^\d+$/u.test(String(req.params.placeId)) ? Number(req.params.placeId) : null;
   const place = placeId ? db.prepare('SELECT id FROM trip_places WHERE id = ? AND trip_id = ?').get(placeId, req.trip.id) : null;
   if (!place) {
-    return res.status(404).json({ error: tripMessages.invalidData });
+    return res.status(404).json({ error: tripMessages.placeNotFound });
   }
   db.prepare('DELETE FROM trip_places WHERE id = ? AND trip_id = ?').run(place.id, req.trip.id);
   touchTrip(req.trip.id);

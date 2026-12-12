@@ -284,7 +284,7 @@ describe('trip proposals', () => {
     expect(cleared.body.date_options.find((entry) => entry.id === optionId).counts.maybe).toBe(0);
   });
 
-  it('supports trip place CRUD, member checks, placeholder restrictions and crag routes', async () => {
+  it('supports trip place CRUD, member checks and placeholder restrictions', async () => {
     const trip = await createProposal();
     await inviteMember(trip.id);
     const confirmed = await request('POST', `/api/trips/${trip.id}/confirm`, adminId, {
@@ -344,20 +344,10 @@ describe('trip proposals', () => {
       url: 'http://example.com',
     })).status).toBe(400);
 
-    db.prepare('INSERT INTO trip_routes (trip_id, place_id) VALUES (?, ?)').run(trip.id, created.body.id);
-    expect(db.prepare('SELECT COUNT(*) AS count FROM trip_routes WHERE place_id = ?').get(created.body.id).count).toBe(1);
-
-    const accommodation = await request('POST', `/api/trips/${trip.id}/places`, adminId, {
-      kind: 'accommodation',
-      name: 'Stugan',
-      lat: 59,
-      lng: 18,
-    });
-    expect(accommodation.status).toBe(201);
-    expect(() => db.prepare('INSERT INTO trip_routes (trip_id, place_id) VALUES (?, ?)').run(trip.id, accommodation.body.id)).toThrow();
-
     expect((await request('DELETE', `/api/trips/${trip.id}/places/${created.body.id}`, adminId)).status).toBe(204);
-    expect(db.prepare('SELECT COUNT(*) AS count FROM trip_routes WHERE place_id = ?').get(created.body.id).count).toBe(0);
+    const missing = await request('PATCH', `/api/trips/${trip.id}/places/${created.body.id}`, adminId, { name: 'Borta' });
+    expect(missing.status).toBe(404);
+    expect(missing.body.error).toBe('Platsen hittades inte.');
   });
 
   it('rejects date voting when not interested and deletes existing votes until interest returns', async () => {
@@ -374,13 +364,17 @@ describe('trip proposals', () => {
     expect(notInterested.body.my_interest).toBe('no');
     expect(notInterested.body.date_options.every((option) => option.my_answer === null)).toBe(true);
     expect(db.prepare('SELECT COUNT(*) AS count FROM trip_date_votes WHERE user_id = ? AND option_id IN (SELECT id FROM trip_date_options WHERE trip_id = ?)').get(memberId, trip.id).count).toBe(0);
+    expect((await request('GET', '/api/trips', memberId)).body[0].my_unanswered_count).toBe(0);
+    expect((await request('GET', '/api/trips', adminId)).body[0].my_unanswered_count).toBe(2);
 
     expect((await request('PUT', `/api/trips/${trip.id}/date-options/${firstId}/vote`, memberId, { answer: 'yes' })).status).toBe(409);
 
     const interested = await request('PUT', `/api/trips/${trip.id}/interest`, memberId, { interest: 'yes' });
     expect(interested.status).toBe(200);
     expect(interested.body.my_interest).toBe('yes');
+    expect((await request('GET', '/api/trips', memberId)).body[0].my_unanswered_count).toBe(2);
     expect((await request('PUT', `/api/trips/${trip.id}/date-options/${firstId}/vote`, memberId, { answer: 'yes' })).status).toBe(200);
+    expect((await request('GET', '/api/trips', memberId)).body[0].my_unanswered_count).toBe(1);
   });
 
   it('keeps the creator interested without restricting other admins', async () => {
