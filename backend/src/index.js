@@ -20,6 +20,7 @@ import { avatarDirectory, ensureAvatarDirectory } from './utils/avatar.js';
 import { avatarIconDirectory } from './utils/avatar-icons.js';
 import { configureTrustProxy } from './utils/trust-proxy.js';
 import errorHandler from './middleware/error-handler.js';
+import { startLinkCleanup } from './utils/link-cleanup.js';
 
 const require = createRequire(import.meta.url);
 const { version } = require('../package.json');
@@ -31,6 +32,7 @@ if (isDevboxEnabled() && process.argv.includes('--local-tripp')) {
 validatePublicOrigins();
 initializeDatabase();
 ensureAvatarDirectory();
+startLinkCleanup();
 
 const app = express();
 const port = Number(process.env.PORT) || 3000;

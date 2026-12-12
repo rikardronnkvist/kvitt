@@ -14,6 +14,11 @@ The frontend is available on `http://localhost:8080` by default and proxies API 
 ### Error logs
 Unhandled server errors (HTTP 5xx) are logged in the backend container and in **Admin → Activity log** as `request.failed` (filter: **Serverfel**). Details include the HTTP method, route template, status and error message. Request bodies, headers, query strings and route parameter values are not recorded. If the activity log cannot be written, the failure is still reported in the backend container log.
 
+### Expired link cleanup
+The backend removes expired Kvitt group invitations, Tripp invitations and passkey recovery links at startup and every hour, including when Tripp is disabled. Links with invalid expiry timestamps and used recovery links are also removed. Unexpired invitations are retained regardless of a trip's archive or confirmation status.
+
+Cleanup runs in a database transaction. Removal counts and failures are logged in the backend container without logging link tokens. A failed run is retried at the next scheduled interval.
+
 ### Container image tags
 The **Publish Container** GitHub Actions workflow publishes images to GHCR:
 
