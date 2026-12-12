@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { Cable, Home, KeyRound, LogOut, Menu, Plus, UserCircle2 } from 'lucide-react';
+import { Cable, Home, Info, KeyRound, LogOut, Menu, Plus, UserCircle2 } from 'lucide-react';
 import Logo from './Logo.jsx';
 import ErrorText from './ErrorText.jsx';
 import { get } from '../api/client.js';
@@ -116,6 +116,9 @@ export default function Layout() {
                 <div className="px-3 py-2 text-sm"><ErrorText message={settingsError} />{!settingsError && t('common.loading')}</div>
               )}
               <div className="my-1 border-t border-[var(--border)]" />
+              <Link to="/about" onClick={() => setMenuOpen(false)} className="flex min-h-11 items-center gap-3 px-3 text-sm hover:bg-[var(--accent-soft)]">
+                <Info size={16} aria-hidden="true" />{t('auth.aboutLink')}
+              </Link>
               <button type="button" onClick={logout} className="flex min-h-11 w-full items-center gap-3 px-3 text-left text-sm text-[var(--no)] hover:bg-[var(--accent-soft)]">
                 <LogOut size={16} aria-hidden="true" />{t('common.logout')}
               </button>
