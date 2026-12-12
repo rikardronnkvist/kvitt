@@ -2,15 +2,6 @@
 
 Kvitt is a self-hosted bill-splitting web application for small groups, trips, households, and shared projects.
 
-### Features
-- User registration and login with JWT authentication
-- Group creation and membership management
-- Expense tracking with equal or manual splits
-- Balance calculation with settlement support
-- Environment-driven phone/Swish settings with configurable phone number format
-- Docker-based self-hosted deployment
-- Optional trip planner, Tripp: trip proposals with interest and date voting that become a Kvitt group once confirmed
-
 ### Quick start with Docker Compose
 ```bash
 cp .env.example .env
@@ -49,8 +40,8 @@ Policy:
 - Bump the backend, frontend, MCP and Tripp package versions together for every tagged release.
 - Keep all deployable services on the same semantic version unless there is a clear reason to split them.
 - Treat GitHub release tags such as `v1.1.0` as the source of truth for what is deployed.
-- Pass the deployed release tag into the backend as `RELEASE_ID` so the admin page shows the exact running release.
-- The root `package.json` is workspace metadata and does not currently drive the admin status card.
+- Pass the deployed release tag into the backend as `RELEASE_ID` to identify the running release.
+- The root `package.json` is workspace metadata, not a deployable service.
 
 ### Environment variables
 | Variable | Container | Default | Description |
@@ -73,7 +64,7 @@ Policy:
 | `CORS_ALLOWED_ORIGINS` | `backend` | `PASSKEY_ORIGIN` | Comma-separated CORS allowlist; no wildcard or cross-origin credentials. |
 | `KVITT_LANGUAGE` | `frontend` (runtime env) | `sv-se` | Active UI language served via runtime config. Current supported value is `sv-se`. |
 | `VITE_LANGUAGE` | `frontend` (build env / local dev) | `sv-se` | Build-time fallback language used in local Vite development. |
-| `VITE_TAGLINE` | `frontend` or `tripp` (build arg or runtime env) | Kvitt: `Dela kostnader, bli kvitt`; Tripp: `Dela resor, via tripp` | Tagline shown on the login page and in the app header. Runtime configuration takes precedence over the build value. |
+| `VITE_TAGLINE` | `frontend` or `tripp` (build arg or runtime env) | Kvitt: `Dela kostnader, bli kvitt`; Tripp: `Dela resor, via tripp` | Optional tagline configuration. Runtime configuration takes precedence over the build value. |
 | `TRIPP_TAGLINE` | Compose (host) | _(empty)_ | Passed as `VITE_TAGLINE` to the Tripp container; leave empty to use its build value or default. |
 | `KVITT_PHONE_ENABLED` | `backend` and `frontend` runtime env | `true` | Enables or disables phone number collection and Swish suggestions. |
 | `KVITT_PHONE_FORMAT` | `backend` and `frontend` runtime env | `swedish` | Phone display format. Supported values: `swedish`, `international`, `national`, `norwegian`. |
@@ -83,7 +74,7 @@ Policy:
 | `VAPID_CONTACT_EMAIL` | `backend` | `admin@mydomain.se` | Contact email sent in VAPID headers. Change to a real address in production. |
 
 ### Language configuration
-Kvitt now loads UI strings from a language file:
+Frontend translations are stored in:
 
 - `frontend/src/i18n/sv-se.json`
 
@@ -93,14 +84,10 @@ Language resolution order is:
 2. Build env (`VITE_LANGUAGE`)
 3. Default fallback (`sv-se`)
 
-Important:
-
-- Users cannot change language in the UI.
-- There is no client-side language selector or per-user language preference.
-- If an unsupported language value is provided, Kvitt falls back to `sv-se`.
+If an unsupported language value is provided, Kvitt falls back to `sv-se`.
 
 ### Push notifications
-Kvitt can send Web Push notifications to group members when a new expense is added. Push requires VAPID keys, which are generated once and stored in your environment.
+Web Push requires VAPID keys, which are generated once and stored in your environment.
 
 Generate a VAPID keypair:
 ```bash
@@ -114,7 +101,7 @@ VAPID_PRIVATE_KEY=<your private key>
 VAPID_CONTACT_EMAIL=you@mydomain.se
 ```
 
-- If `VAPID_PUBLIC_KEY` or `VAPID_PRIVATE_KEY` is empty, push notifications are silently disabled and the opt-in banner is not shown.
+- If `VAPID_PUBLIC_KEY` or `VAPID_PRIVATE_KEY` is empty, push notifications are disabled.
 - Users must grant notification permission in the browser. On iOS the app must be added to the home screen (PWA) first.
 - Keys are permanent — regenerating them invalidates all existing subscriptions.
 
@@ -128,23 +115,7 @@ VAPID_CONTACT_EMAIL=you@mydomain.se
 
 Tripp is a separate PWA in [`tripp/`](tripp/) built as its own container (`kvitt-tripp`). It uses the same Kvitt backend, database, accounts and passkeys. Kvitt runs exactly as before without it: the backend only mounts the Tripp API when `TRIPP_ENABLED=true`, and the `tripp` Compose service is behind the `tripp` profile.
 
-Flow in the current MVP:
-
-1. Anyone logged in creates a **trip proposal** with at least one date option and becomes its admin.
-2. The admin shares an invite link (`TRIPP_PUBLIC_ORIGIN/join/<token>`). Invitees select their interest and log in with their Kvitt passkey or create a Kvitt account. When there are multiple date options, participants can answer each one (Passar / Kanske / Passar inte). The selected interest is saved when they join. The trip creator is always interested.
-3. An admin **confirms** the trip: picks the dates and who is going. This creates one Kvitt group with the trip's name and those participants, which is where expenses are shared. Only archived trips can be deleted; deleting a trip leaves any linked Kvitt group and its expenses and settlements archived.
-
-Trip admins can choose a proposal's color theme. On confirmation, the theme carries over to the Kvitt group; subsequent changes use the group's shared theme. Linked groups' colors are managed in Tripp unless the group is archived. Open views refresh on return to the tab and periodically while visible.
-
-Kvitt's group cards use the same theme tinting as Tripp's trip cards: 18% theme color mixed with the app's solid surface, with 45% theme-colored borders. Archived cards remain gray.
-
-Trip URLs use name-based slugs. Renaming a trip in Tripp updates its linked Kvitt group's name and slug. Kvitt's settings show the linked group's name and Tripp icon above the settings heading instead of the rename controls, and hide the color theme controls while keeping other group settings available. The mileage rate uses a compact input next to its save button, and the three create-invitation buttons have equal widths and are centered on mobile. A rename changes the URL, and old Tripp URLs may no longer work.
-
-The trip overview shows confirmed trips first, followed by proposals and archived trips, with each category starting a new row and no section headings. Proposals carry a "Förslag" badge; archived cards use Kvitt's gray archive styling and an "Arkiverad" badge. Confirmed trips have no status badge.
-
-Trip admins can archive or reactivate trips in Tripp. For a linked group, the admin must also be the group creator, and archiving requires every group member's balance to be zero. Archiving or reactivating a trip also updates its linked group. Archived trips are read-only and appear in a separate list; proposal invitations are suspended until reactivation or expiry. Linked groups cannot be archived from Kvitt, including its admin interface; reactivating one there also reactivates its trip.
-
-Trip tables are always created by the migrations, so enabling Tripp later needs no extra step. Only real (non-placeholder) users can take part. API tokens and OAuth clients need `trips:read` for `GET /api/trips…` and `trips:write` for changes; accepting an invite requires an interactive session.
+Trip tables are always created by the migrations, so enabling Tripp later needs no extra step. API tokens and OAuth clients need `trips:read` for `GET /api/trips…` and `trips:write` for changes; accepting an invite requires an interactive session.
 
 For a shared backend and RP ID, an example production configuration is:
 
@@ -164,17 +135,7 @@ All origins must be HTTPS, without paths, trailing slashes, query strings, fragm
 
 Tripp's nginx ([`tripp/nginx.conf`](tripp/nginx.conf)) proxies `/api/` and `/uploads/` to `backend:3000` with the same `Host`, `X-Real-IP`, `X-Forwarded-For` and `X-Forwarded-Proto` headers as [`frontend/nginx.conf`](frontend/nginx.conf), so the API is same-origin and needs no CORS. Configure `TRUST_PROXY` to cover the actual trusted proxy addresses in both frontend paths, including any TLS-terminating proxy; keep the backend private and do not trust arbitrary clients. Each PWA logs in separately and stores its Bearer token in its own origin's local storage; no shared cookies or SSO are used.
 
-Tripp's menu links to profile, passkey and app management in Kvitt using `FRONTEND_PUBLIC_ORIGIN` (or its documented fallback). If necessary, users sign in to Kvitt before the selected view opens.
-
-Both hamburger menus use the same sizing, typography and spacing. Their sticky headers have transparent backgrounds and the same backdrop blur when content scrolls underneath. Tripp also links administrators to Kvitt's `/admin` page; visibility is based on `/api/auth/me`, and Kvitt's backend still enforces admin authorization.
-
-Each app menu links to the other app directly above its About item, using the public origins returned by `/api/settings`. Kvitt only shows the Tripp link when Tripp is enabled and its public origin is configured.
-
-Both login pages use the same layout and floating, initially collapsed Devbox picker, with each app's own branding. Tripp's public `/about` page is linked from the login page and app menu. It follows Kvitt's information-page layout, explains trip planning and passkeys, and links to Kvitt's `/about` page for app installation and MCP instructions. The link uses `tripp.kvitt_public_origin` from `/api/settings`.
-
-Tripp also supports QR login and scanning trip invitations, Kvitt group invitations and QR login links. QR login uses the shared backend: the displayed code links to Kvitt's passkey page, while codes scanned within Tripp can be confirmed there. The resulting session is stored only in Tripp on the waiting device. Camera scanning requires a secure browser context.
-
-The Tripp mobile menu includes "Skanna QR-kod", using the same scanner as its login page, with camera scanning and manual link entry.
+Tripp's QR login uses the shared backend. The resulting session is stored only in Tripp on the waiting device. Camera scanning requires a secure browser context.
 
 Tripp only offers passkeys whose RP ID is valid for its own host: the current `PASSKEY_RP_ID` and any legacy RP ID that is a parent domain of the Tripp host. When moving an existing installation to a shared parent-domain RP ID, users with older host-specific passkeys must first log in through Kvitt's original host and create a new passkey there, as described in [Changing the passkey domain](#changing-the-passkey-domain-rp-id). Until then they can only log in to Kvitt.
 
@@ -185,26 +146,24 @@ A passkey is permanently bound to the RP ID it was created for and cannot be mov
 
 1. Deploy this version first without changing any environment variable. Existing passkeys are recorded with the current RP ID.
 2. Set `PASSKEY_RP_ID=mydomain.se` and `PASSKEY_LEGACY_RP_IDS=kvitt.mydomain.se`. Keep `PASSKEY_ORIGIN` as it is (`https://kvitt.mydomain.se`); only the RP ID changes.
-3. Users log in as usual. The login first asks for a passkey on the new RP ID and then falls back to the old one (there is also a "log in with passkey from previous address" button). After login, users who have no passkey on the new RP ID must create one before they can continue. The old passkeys are marked in **My Passkeys** and can be removed afterwards.
-4. The admin user list marks users who are still waiting to create a new passkey. When nobody is pending, remove `PASSKEY_LEGACY_RP_IDS`.
+3. Login first attempts a passkey on the new RP ID and then falls back to the old one. After login, users who have no passkey on the new RP ID must create one before they can continue. Old passkeys can be removed afterwards.
+4. Monitor migration progress in the admin panel. When no users are pending a new passkey, remove `PASSKEY_LEGACY_RP_IDS`.
 5. A user who is locked out after step 4 can be helped with a recovery link from the admin panel, which registers a passkey on the new RP ID.
 
 Moving to an unrelated domain (a different `PASSKEY_ORIGIN` host) additionally requires WebAuthn Related Origin Requests and is not covered by this migration.
 
 ### Registration access control
 - New account registration requires an admin-managed invite URL (`/register?<token>`).
-- Admins can view, rotate, and copy the active registration link in the admin panel.
+- The active registration link is managed in the admin panel.
 
 ### Phone numbers and Swish
 - Phone numbers are controlled by `KVITT_PHONE_ENABLED` and are enabled by default.
-- The display format is controlled by `KVITT_PHONE_FORMAT`.
+- Number formatting is controlled by `KVITT_PHONE_FORMAT`.
 - Supported formats are `swedish`, `international`, `national`, and `norwegian`.
-- The same settings are used for profile phone input, registration phone input, and Swish suggestions.
 - Set the same values in the backend environment and the frontend runtime environment if you want the frontend config to match immediately on load.
-- Swish payment suggestions are hidden automatically when phone handling is disabled.
 
 ### Payment deep-link provider configuration
-The settlement modal can generate payment links from a configurable provider mapping.
+Payment deep-links use a configurable provider mapping.
 
 Set `VITE_PAYMENT_LINK_CONFIG` to a JSON object:
 
@@ -250,7 +209,7 @@ The backend starts on `http://localhost:3000`, Kvitt on `http://localhost:5173`,
 
 The root development command enables the Tripp API by default, sets its public origin to `http://localhost:5174` when not configured, and adds that origin to `PASSKEY_ORIGIN` for local passkey login. Explicit `TRIPP_ENABLED` and `TRIPP_PUBLIC_ORIGIN` settings are respected; set `TRIPP_ENABLED=true` if it is explicitly disabled in `backend/.env`. These defaults do not apply to production or to the standalone backend command below.
 
-Devbox quick-login and registration are available in both Kvitt and Tripp when the backend is started with `npm run dev` (watch mode). Registration still requires a valid registration or invite link, but creates a clearly labelled placeholder instead of a real passkey. These test accounts can only use Devbox quick-login until a real passkey is added; do not use Devbox with production data.
+Devbox quick-login and registration are available in both Kvitt and Tripp when the backend is started with `npm run dev` (watch mode). Registration still requires a valid registration or invite link, but creates a placeholder credential instead of a real passkey. These test accounts can only use Devbox quick-login until a real passkey is added; do not use Devbox with production data.
 
 Alternatively, run each in a separate terminal:
 
@@ -284,8 +243,6 @@ services:
         - "traefik.http.routers.kvitt.tls=true"
         - "traefik.http.routers.kvitt.tls.certresolver=le"
         - "traefik.http.services.kvitt.loadbalancer.server.port=80"
-    environment:
-      VITE_TAGLINE: "#teambail on tour"
     networks:
       - backend
       - traefik
@@ -349,8 +306,6 @@ services:
     networks:
       - backend
       - traefik
-    environment:
-      VITE_TAGLINE: "#teambail planning a tour"
 
 networks:
   traefik:
