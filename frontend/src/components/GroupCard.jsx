@@ -25,15 +25,18 @@ export default function GroupCard({ group, onOpen }) {
   const state = getBalanceState(group.current_user_balance || 0);
   const theme = getThemeForGroup(group);
   const isArchived = Boolean(group.archived_at);
+  const borderColor = isArchived
+    ? '#4b5563'
+    : `color-mix(in srgb, ${theme.base} 45%, var(--border-subtle))`;
   const cardStyle = isArchived
-    ? { background: '#374151', borderColor: '#4b5563' }
-    : { background: theme.bgSoft, borderColor: theme.borderSoft };
+    ? { background: '#374151', borderColor }
+    : { background: `color-mix(in srgb, ${theme.base} 18%, var(--app-surface-strong))`, borderColor };
   const topBarStyle = { background: isArchived ? '#6b7280' : theme.base };
   const groupIdentifier = group.slug || group.id;
   return (
     <button
       type="button"
-      className="surface-card flex w-full flex-col gap-5 overflow-hidden p-0 text-left transition hover:-translate-y-0.5"
+      className="surface-card flex w-full flex-col gap-5 overflow-hidden border p-0 text-left transition hover:-translate-y-0.5"
       onClick={() => onOpen(groupIdentifier)}
       style={cardStyle}
     >
@@ -64,7 +67,7 @@ export default function GroupCard({ group, onOpen }) {
         </div>
 
         {!isArchived ? (
-          <div className="flex items-end gap-3 border-t pt-4" style={{ borderColor: theme.borderSoft }}>
+          <div className="flex items-end gap-3 border-t pt-4" style={{ borderColor }}>
             <div>
               <p className="m-0 text-xs uppercase tracking-[0.08em] text-[var(--text-muted)]">Din balans</p>
               <p className={`mt-2 text-xl font-semibold ${state.amountClass}`}>
