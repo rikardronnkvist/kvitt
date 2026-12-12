@@ -12,6 +12,7 @@ import { getFrontendPublicOrigin, getTrippPublicOrigin } from '../utils/public-o
 import { tripMessages } from '../i18n/sv-se.js';
 import { renameGroupAndLinkedTrip, uniqueTripSlug } from '../utils/trip-group.js';
 import { getWeatherForecast, WeatherUnavailableError } from '../services/weather.js';
+import { PlaceResolutionError, resolvePlace } from '../services/place-resolver.js';
 
 const router = express.Router();
 const tripRateLimit = rateLimit({
@@ -79,6 +80,7 @@ const placeSchema = z.object({
   name: z.string().trim().min(1).max(80),
   lat: z.number().finite().min(-90).max(90),
   lng: z.number().finite().min(-180).max(180),
+  kind: z.enum(['crag', 'accommodation', 'parking', 'other']).optional(),
   url: placeUrlSchema,
   notes: z.string().trim().max(500).nullable().optional(),
   sort: z.number().int().optional(),
@@ -773,6 +775,7 @@ function serializePlace(place) {
     name: place.name,
     lat: place.lat,
     lng: place.lng,
+    kind: place.kind,
     url: place.url,
     notes: place.notes,
     sort: place.sort,
@@ -782,12 +785,21 @@ function serializePlace(place) {
 
 router.get('/:id/places', requireParticipant, requireGroupMember, (req, res) => {
   const places = db.prepare(`
-    SELECT id, trip_id, name, lat, lng, url, notes, sort, created_by
+    SELECT id, trip_id, name, lat, lng, kind, url, notes, sort, created_by
     FROM trip_places
     WHERE trip_id = ?
     ORDER BY sort ASC, id ASC
   `).all(req.trip.id).map(serializePlace);
   return res.json(places);
+});
+
+router.post('/:id/places/resolve', requireParticipant, requireGroupMember, async (req, res) => {
+  try {
+    return res.json(await resolvePlace(req.body?.input));
+  } catch (error) {
+    if (error instanceof PlaceResolutionError) return res.status(422).json({ error: tripMessages.placeResolveFailed });
+    throw error;
+  }
 });
 
 router.post('/:id/places', requireParticipant, requireGroupMember, (req, res) => {
@@ -801,13 +813,14 @@ router.post('/:id/places', requireParticipant, requireGroupMember, (req, res) =>
   }
   const data = parsed.data;
   const result = db.prepare(`
-    INSERT INTO trip_places (trip_id, name, lat, lng, url, notes, sort, created_by)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO trip_places (trip_id, name, lat, lng, kind, url, notes, sort, created_by)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     req.trip.id,
     data.name,
     Number(data.lat.toFixed(5)),
     Number(data.lng.toFixed(5)),
+    data.kind ?? 'other',
     data.url ?? null,
     data.notes ?? null,
     data.sort ?? 0,
@@ -833,15 +846,16 @@ router.patch('/:id/places/:placeId', requireParticipant, requireGroupMember, (re
     name: data.name ?? place.name,
     lat: data.lat === undefined ? place.lat : Number(data.lat.toFixed(5)),
     lng: data.lng === undefined ? place.lng : Number(data.lng.toFixed(5)),
+    kind: data.kind ?? place.kind,
     url: data.url === undefined ? place.url : data.url,
     notes: data.notes === undefined ? place.notes : data.notes,
     sort: data.sort ?? place.sort,
   };
   db.prepare(`
     UPDATE trip_places
-    SET name = ?, lat = ?, lng = ?, url = ?, notes = ?, sort = ?
+    SET name = ?, lat = ?, lng = ?, kind = ?, url = ?, notes = ?, sort = ?
     WHERE id = ? AND trip_id = ?
-  `).run(next.name, next.lat, next.lng, next.url, next.notes, next.sort, place.id, req.trip.id);
+  `).run(next.name, next.lat, next.lng, next.kind, next.url, next.notes, next.sort, place.id, req.trip.id);
   touchTrip(req.trip.id);
   const updated = db.prepare('SELECT * FROM trip_places WHERE id = ?').get(place.id);
   return res.json(serializePlace(updated));

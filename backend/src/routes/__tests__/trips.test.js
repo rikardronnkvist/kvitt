@@ -293,10 +293,18 @@ describe('trip proposals', () => {
     });
     expect(confirmed.status).toBe(200);
 
+    const resolved = await request('POST', `/api/trips/${trip.id}/places/resolve`, memberId, { input: '59.123456, 18.123456' });
+    expect(resolved).toEqual({ status: 200, body: { lat: 59.123456, lng: 18.123456 } });
+    expect((await request('POST', `/api/trips/${trip.id}/places/resolve`, outsiderId, { input: '59, 18' })).status).toBe(404);
+    expect(await request('POST', `/api/trips/${trip.id}/places/resolve`, memberId, { input: 'invalid' }))
+      .toEqual({ status: 422, body: { error: 'Kunde inte läsa ut en plats från länken' } });
+    expect(db.prepare('SELECT COUNT(*) AS count FROM trip_places WHERE trip_id = ?').get(trip.id).count).toBe(0);
+
     const created = await request('POST', `/api/trips/${trip.id}/places`, adminId, {
       name: 'Högklinten',
       lat: 59.123456789,
       lng: 18.123456789,
+      kind: 'crag',
       url: 'https://example.com/crag',
       notes: 'Parkera vid vägen',
       sort: 1,
@@ -306,11 +314,20 @@ describe('trip proposals', () => {
       name: 'Högklinten',
       lat: 59.12346,
       lng: 18.12346,
+      kind: 'crag',
       url: 'https://example.com/crag',
       notes: 'Parkera vid vägen',
     }));
 
     expect((await request('GET', `/api/trips/${trip.id}/places`, memberId)).status).toBe(200);
+    expect((await request('PATCH', `/api/trips/${trip.id}/places/${created.body.id}`, adminId, { kind: 'parking' })).body.kind).toBe('parking');
+    expect((await request('PATCH', `/api/trips/${trip.id}/places/${created.body.id}`, adminId, { kind: 'invalid' })).status).toBe(400);
+    initializeDatabase();
+    expect((await request('GET', `/api/trips/${trip.id}/places`, memberId)).body[0].kind).toBe('parking');
+    db.exec('ALTER TABLE trip_places DROP COLUMN kind');
+    initializeDatabase();
+    expect((await request('GET', `/api/trips/${trip.id}/places`, memberId)).body[0].kind).toBe('other');
+    expect((await request('PATCH', `/api/trips/${trip.id}/places/${created.body.id}`, adminId, { kind: 'accommodation' })).body.kind).toBe('accommodation');
     expect((await request('GET', `/api/trips/${trip.id}/places`, outsiderId)).status).toBe(404);
 
     db.prepare('INSERT INTO users (id, full_name, user_handle, is_placeholder) VALUES (?, ?, ?, 1)')

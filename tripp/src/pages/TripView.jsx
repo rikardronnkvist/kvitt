@@ -188,6 +188,10 @@ function PlacesView({ trip, base, busy, onBusyChange, onError }) {
   const [loading, setLoading] = useState(true);
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState(null);
+  const [resolveInput, setResolveInput] = useState('');
+  const [resolveError, setResolveError] = useState('');
+  const [resolving, setResolving] = useState(false);
+  const resolveRequest = useRef(0);
   const [draft, setDraft] = useState({
     name: '',
     lat: '',
@@ -213,12 +217,20 @@ function PlacesView({ trip, base, busy, onBusyChange, onError }) {
   }, [base]);
 
   const reset = () => {
+    resolveRequest.current += 1;
+    setResolveInput('');
+    setResolveError('');
+    setResolving(false);
     setEditingId(null);
     setFormOpen(false);
     setDraft({ name: '', lat: '', lng: '', url: '', notes: '' });
   };
 
   const edit = (place) => {
+    resolveRequest.current += 1;
+    setResolveInput('');
+    setResolveError('');
+    setResolving(false);
     setEditingId(place.id);
     setFormOpen(true);
     setDraft({
@@ -228,6 +240,28 @@ function PlacesView({ trip, base, busy, onBusyChange, onError }) {
       url: place.url ?? '',
       notes: place.notes ?? '',
     });
+  };
+
+  const resolve = async (input) => {
+    const requestId = ++resolveRequest.current;
+    const previous = draft;
+    setResolving(true);
+    setResolveError('');
+    try {
+      const result = await post(`${base}/places/resolve`, { input });
+      if (requestId !== resolveRequest.current) return;
+      setDraft((current) => ({
+        ...current,
+        name: result.name !== undefined && current.name === previous.name ? result.name : current.name,
+        lat: current.lat === previous.lat ? String(result.lat) : current.lat,
+        lng: current.lng === previous.lng ? String(result.lng) : current.lng,
+        url: result.url !== undefined && current.url === previous.url ? result.url : current.url,
+      }));
+    } catch (err) {
+      if (requestId === resolveRequest.current) setResolveError(err.message);
+    } finally {
+      if (requestId === resolveRequest.current) setResolving(false);
+    }
   };
 
   const submit = async (event) => {
@@ -302,6 +336,22 @@ function PlacesView({ trip, base, busy, onBusyChange, onError }) {
       {!trip.archived_at && (formOpen ? (
         <form className="card flex flex-col gap-3 p-4" onSubmit={submit}>
           <h2 className="m-0 text-base font-semibold">{editingId ? t('trip.placeEdit') : t('trip.placeAdd')}</h2>
+          <label className="flex flex-col gap-1 text-sm font-semibold" htmlFor="place-resolve">
+            {t('trip.placeResolve')}
+            <input id="place-resolve" className="field" value={resolveInput} placeholder={t('trip.placeResolvePlaceholder')} onChange={(event) => {
+              resolveRequest.current += 1;
+              setResolving(false);
+              setResolveError('');
+              setResolveInput(event.target.value);
+            }} onPaste={(event) => {
+              event.preventDefault();
+              const input = event.clipboardData.getData('text');
+              setResolveInput(input);
+              void resolve(input);
+            }} />
+          </label>
+          <button type="button" className="btn-secondary" disabled={resolving || !resolveInput.trim()} onClick={() => void resolve(resolveInput)}>{t('trip.placeResolveAction')}</button>
+          <ErrorText message={resolveError} />
           <label className="flex flex-col gap-1 text-sm font-semibold" htmlFor="place-name">
             {t('trip.placeName')}
             <input id="place-name" className="field" required maxLength={80} value={draft.name} placeholder={t('trip.placeNamePlaceholder')} onChange={(event) => setDraft((value) => ({ ...value, name: event.target.value }))} />
@@ -309,11 +359,11 @@ function PlacesView({ trip, base, busy, onBusyChange, onError }) {
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="flex flex-col gap-1 text-sm font-semibold" htmlFor="place-lat">
               {t('trip.placeLat')}
-              <input id="place-lat" className="field" type="number" required min="-90" max="90" step="0.00001" value={draft.lat} onChange={(event) => setDraft((value) => ({ ...value, lat: event.target.value }))} />
+              <input id="place-lat" className="field" type="number" required min="-90" max="90" step="any" value={draft.lat} onChange={(event) => setDraft((value) => ({ ...value, lat: event.target.value }))} />
             </label>
             <label className="flex flex-col gap-1 text-sm font-semibold" htmlFor="place-lng">
               {t('trip.placeLng')}
-              <input id="place-lng" className="field" type="number" required min="-180" max="180" step="0.00001" value={draft.lng} onChange={(event) => setDraft((value) => ({ ...value, lng: event.target.value }))} />
+              <input id="place-lng" className="field" type="number" required min="-180" max="180" step="any" value={draft.lng} onChange={(event) => setDraft((value) => ({ ...value, lng: event.target.value }))} />
             </label>
           </div>
           <label className="flex flex-col gap-1 text-sm font-semibold" htmlFor="place-url">
@@ -326,7 +376,7 @@ function PlacesView({ trip, base, busy, onBusyChange, onError }) {
           </label>
           <div className="flex gap-2">
             <button type="button" className="btn-secondary flex-1" disabled={busy} onClick={reset}>{t('common.cancel')}</button>
-            <button type="submit" className="btn-primary flex-1" disabled={busy || !draft.name.trim() || draft.lat === '' || draft.lng === ''}>{t('common.save')}</button>
+            <button type="submit" className="btn-primary flex-1" disabled={busy || resolving || !draft.name.trim() || draft.lat === '' || draft.lng === ''}>{t('common.save')}</button>
           </div>
         </form>
       ) : (
