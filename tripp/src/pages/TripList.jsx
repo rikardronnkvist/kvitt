@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, CalendarDays, Plus, Users } from 'lucide-react';
+import { ArrowRight, CalendarDays, Users } from 'lucide-react';
 import { get } from '../api/client.js';
 import ErrorText from '../components/ErrorText.jsx';
 import { formatRange } from '../lib/format.js';
@@ -77,12 +77,6 @@ export default function TripList() {
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex items-center justify-between gap-3">
-        <h1 className="m-0 text-2xl font-bold text-brand">{t('trips.title')}</h1>
-        <Link to="/trips/new" className="btn-primary flex items-center gap-1 text-sm">
-          <Plus size={16} aria-hidden="true" />{t('trips.newProposal')}
-        </Link>
-      </div>
       <ErrorText message={error} />
       {trips === null && !error && <p className="text-secondary">{t('common.loading')}</p>}
       {trips?.length === 0 && <p className="card p-5 text-secondary">{t('trips.empty')}</p>}
