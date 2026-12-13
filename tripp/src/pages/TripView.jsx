@@ -7,6 +7,7 @@ import Avatar from '../components/Avatar.jsx';
 import DateRangeFields from '../components/DateRangeFields.jsx';
 import ErrorText from '../components/ErrorText.jsx';
 import KvittBalancePanel from '../components/KvittBalancePanel.jsx';
+import KvittTransactions from '../components/KvittTransactions.jsx';
 import ModalShell from '../components/ModalShell.jsx';
 import WeatherForecast from '../components/WeatherForecast.jsx';
 import { formatRange, formatRangeDetail } from '../lib/format.js';
@@ -667,6 +668,7 @@ export default function TripView() {
               ? <KvittBalancePanel balances={trip.group.balances} people={people} />
               : <p className="m-0 text-sm text-secondary">{t('trip.kvittUnavailable')}</p>}
           </div>
+          {Array.isArray(trip.group?.balances) && <KvittTransactions groupId={trip.group.id} />}
           {trip.group?.url && (
             <a href={trip.group.url} className="btn-primary flex items-center justify-center gap-2 text-sm">
               <ExternalLink size={16} aria-hidden="true" />{t('trip.openInKvitt')}

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Added
+- Show the ten latest linked Kvitt expenses and settlements in Tripp.
+
 ### Changed
 - After a successful login with a passkey on the current RP ID, remove the user's passkeys with known older RP IDs from Kvitt.
 

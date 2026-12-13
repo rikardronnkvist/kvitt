@@ -201,6 +201,11 @@
       "unknown": "Väderuppgift saknas"
     },
     "kvittUnavailable": "Kvitt-balansen är inte tillgänglig för dig.",
+    "kvittTransactions": "Senaste transaktioner",
+    "kvittTransactionsEmpty": "Inga transaktioner ännu.",
+    "kvittTransactionsMore": "Visar de 10 senaste transaktionerna. Resten finns i Kvitt.",
+    "kvittSettlement": "Kvittat: från {from} till {to}",
+    "kvittTransactionDateUnknown": "Datum saknas",
     "name": "Resans namn",
     "rename": "Byt namn",
     "settings": "Inställningar",
