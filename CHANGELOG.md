@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Changed
+- After a successful login with a passkey on the current RP ID, remove the user's passkeys with known older RP IDs from Kvitt.
+
 ## 1.4.6 - 2026-12-12
 
 ### Added

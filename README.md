@@ -184,7 +184,7 @@ A passkey is permanently bound to the RP ID it was created for and cannot be mov
 
 1. Deploy this version first without changing any environment variable. Existing passkeys are recorded with the current RP ID.
 2. Set `PASSKEY_RP_ID=mydomain.se` and `PASSKEY_LEGACY_RP_IDS=kvitt.mydomain.se`. Keep `PASSKEY_ORIGIN` as it is (`https://kvitt.mydomain.se`); only the RP ID changes.
-3. Login first attempts a passkey on the new RP ID and then falls back to the old one. After login, users who have no passkey on the new RP ID must create one before they can continue. Old passkeys can be removed afterwards.
+3. Login first attempts a passkey on the new RP ID and then falls back to the old one. After login, users who have no passkey on the new RP ID must create one before they can continue. The next successful login with a passkey on the new RP ID removes that user's passkeys with known older RP IDs from Kvitt. Passkeys whose RP ID is unknown are retained and can be removed manually. This does not remove passkeys from a device or password manager.
 4. Monitor migration progress in the admin panel. When no users are pending a new passkey, remove `PASSKEY_LEGACY_RP_IDS`.
 5. A user who is locked out after step 4 can be helped with a recovery link from the admin panel, which registers a passkey on the new RP ID.
 

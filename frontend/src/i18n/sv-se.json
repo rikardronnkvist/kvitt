@@ -259,7 +259,7 @@
     "addPasskey": "Lägg till Passkey",
     "legacyPasskey": "Tidigare adress ({rpId}) – ersätt med en ny Passkey",
     "passkeyMigrationTitle": "Skapa en ny Passkey",
-    "passkeyMigrationDescription": "Kvitt har bytt adress för Passkeys. Din nuvarande Passkey fungerar bara under en övergångsperiod. Skapa en ny Passkey nu för att fortsätta använda Kvitt. Du kan ta bort den gamla efteråt.",
+    "passkeyMigrationDescription": "Kvitt har bytt adress för Passkeys. Din nuvarande Passkey fungerar bara under en övergångsperiod. Skapa en ny Passkey nu för att fortsätta använda Kvitt. Gamla Passkeys med känd tidigare adress tas bort från Kvitt när du loggar in med den nya.",
     "passkeyMigrationCreate": "Skapa ny Passkey",
     "passkeyMigrationLogout": "Logga ut"
   },

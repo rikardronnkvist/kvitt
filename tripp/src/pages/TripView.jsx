@@ -299,6 +299,7 @@ function PlacesView({ trip, base, busy, onBusyChange, onError }) {
     onError('');
     try {
       await del(`${base}/places/${place.id}`);
+      if (editingId === place.id) reset();
       await load();
     } catch (err) {
       onError(err.message);
@@ -308,6 +309,58 @@ function PlacesView({ trip, base, busy, onBusyChange, onError }) {
   };
 
   if (loading) return <p className="m-0 text-sm text-secondary">{t('common.loading')}</p>;
+
+  const placeForm = (
+    <form className={editingId ? 'flex flex-col gap-3' : 'card flex flex-col gap-3 p-4'} onSubmit={submit}>
+      <h2 className="m-0 text-base font-semibold">{editingId ? t('trip.placeEdit') : t('trip.placeAdd')}</h2>
+      <label className="flex flex-col gap-1 text-sm font-semibold" htmlFor="place-resolve">
+        {t('trip.placeResolve')}
+        <input id="place-resolve" className="field" value={resolveInput} placeholder={t('trip.placeResolvePlaceholder')} onChange={(event) => {
+          resolveRequest.current += 1;
+          setResolving(false);
+          setResolveError('');
+          setResolveInput(event.target.value);
+        }} onPaste={(event) => {
+          event.preventDefault();
+          const input = event.clipboardData.getData('text');
+          setResolveInput(input);
+          void resolve(input);
+        }} />
+      </label>
+      <button type="button" className="btn-secondary" disabled={resolving || !resolveInput.trim()} onClick={() => void resolve(resolveInput)}>{t('trip.placeResolveAction')}</button>
+      <ErrorText message={resolveError} />
+      <label className="flex flex-col gap-1 text-sm font-semibold" htmlFor="place-name">
+        {t('trip.placeName')}
+        <input id="place-name" className="field" required maxLength={80} value={draft.name} placeholder={t('trip.placeNamePlaceholder')} onChange={(event) => setDraft((value) => ({ ...value, name: event.target.value }))} />
+      </label>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="flex flex-col gap-1 text-sm font-semibold" htmlFor="place-lat">
+          {t('trip.placeLat')}
+          <input id="place-lat" className="field" type="number" required min="-90" max="90" step="any" value={draft.lat} onChange={(event) => setDraft((value) => ({ ...value, lat: event.target.value }))} />
+        </label>
+        <label className="flex flex-col gap-1 text-sm font-semibold" htmlFor="place-lng">
+          {t('trip.placeLng')}
+          <input id="place-lng" className="field" type="number" required min="-180" max="180" step="any" value={draft.lng} onChange={(event) => setDraft((value) => ({ ...value, lng: event.target.value }))} />
+        </label>
+      </div>
+      <label className="flex flex-col gap-1 text-sm font-semibold" htmlFor="place-url">
+        {t('trip.placeUrl')}
+        <input id="place-url" className="field" type="url" value={draft.url} onChange={(event) => setDraft((value) => ({ ...value, url: event.target.value }))} />
+      </label>
+      <label className="flex flex-col gap-1 text-sm font-semibold" htmlFor="place-notes">
+        {t('trip.placeNotes')}
+        <textarea id="place-notes" className="field" rows={3} maxLength={500} value={draft.notes} onChange={(event) => setDraft((value) => ({ ...value, notes: event.target.value }))} />
+      </label>
+      <label className="flex items-center gap-2 text-sm font-semibold" htmlFor="place-show-weather">
+        <input id="place-show-weather" type="checkbox" checked={draft.show_weather} onChange={(event) => setDraft((value) => ({ ...value, show_weather: event.target.checked }))} />
+        {t('trip.placeShowWeather')}
+      </label>
+      <div className="flex gap-2">
+        <button type="button" className="btn-secondary flex-1" disabled={busy} onClick={reset}>{t('common.cancel')}</button>
+        <button type="submit" className="btn-primary flex-1" disabled={busy || resolving || !draft.name.trim() || draft.lat === '' || draft.lng === ''}>{t('common.save')}</button>
+      </div>
+    </form>
+  );
 
   return (
     <section className="flex flex-col gap-3" aria-label={t('trip.places')}>
@@ -320,7 +373,7 @@ function PlacesView({ trip, base, busy, onBusyChange, onError }) {
             </div>
             {!trip.archived_at && (
               <div className="flex shrink-0 gap-1">
-                <button type="button" className="btn-secondary px-3 text-xs" disabled={busy} onClick={() => edit(place)}>
+                <button type="button" className="btn-secondary px-3 text-xs" disabled={busy} aria-expanded={editingId === place.id} onClick={() => editingId === place.id ? reset() : edit(place)}>
                   {t('trip.placeEditAction')}
                 </button>
                 <button type="button" className="btn-secondary px-3 text-xs" style={{ color: 'var(--no)' }} disabled={busy} onClick={() => remove(place)}>
@@ -336,60 +389,11 @@ function PlacesView({ trip, base, busy, onBusyChange, onError }) {
           <div className="flex flex-wrap gap-2">
             {place.url && <a className="btn-secondary text-xs" href={place.url} target="_blank" rel="noreferrer">{t('trip.placeOpenMap')}</a>}
           </div>
+          {!trip.archived_at && formOpen && editingId === place.id && placeForm}
         </article>
       ))}
 
-      {!trip.archived_at && (formOpen ? (
-        <form className="card flex flex-col gap-3 p-4" onSubmit={submit}>
-          <h2 className="m-0 text-base font-semibold">{editingId ? t('trip.placeEdit') : t('trip.placeAdd')}</h2>
-          <label className="flex flex-col gap-1 text-sm font-semibold" htmlFor="place-resolve">
-            {t('trip.placeResolve')}
-            <input id="place-resolve" className="field" value={resolveInput} placeholder={t('trip.placeResolvePlaceholder')} onChange={(event) => {
-              resolveRequest.current += 1;
-              setResolving(false);
-              setResolveError('');
-              setResolveInput(event.target.value);
-            }} onPaste={(event) => {
-              event.preventDefault();
-              const input = event.clipboardData.getData('text');
-              setResolveInput(input);
-              void resolve(input);
-            }} />
-          </label>
-          <button type="button" className="btn-secondary" disabled={resolving || !resolveInput.trim()} onClick={() => void resolve(resolveInput)}>{t('trip.placeResolveAction')}</button>
-          <ErrorText message={resolveError} />
-          <label className="flex flex-col gap-1 text-sm font-semibold" htmlFor="place-name">
-            {t('trip.placeName')}
-            <input id="place-name" className="field" required maxLength={80} value={draft.name} placeholder={t('trip.placeNamePlaceholder')} onChange={(event) => setDraft((value) => ({ ...value, name: event.target.value }))} />
-          </label>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="flex flex-col gap-1 text-sm font-semibold" htmlFor="place-lat">
-              {t('trip.placeLat')}
-              <input id="place-lat" className="field" type="number" required min="-90" max="90" step="any" value={draft.lat} onChange={(event) => setDraft((value) => ({ ...value, lat: event.target.value }))} />
-            </label>
-            <label className="flex flex-col gap-1 text-sm font-semibold" htmlFor="place-lng">
-              {t('trip.placeLng')}
-              <input id="place-lng" className="field" type="number" required min="-180" max="180" step="any" value={draft.lng} onChange={(event) => setDraft((value) => ({ ...value, lng: event.target.value }))} />
-            </label>
-          </div>
-          <label className="flex flex-col gap-1 text-sm font-semibold" htmlFor="place-url">
-            {t('trip.placeUrl')}
-            <input id="place-url" className="field" type="url" value={draft.url} onChange={(event) => setDraft((value) => ({ ...value, url: event.target.value }))} />
-          </label>
-          <label className="flex flex-col gap-1 text-sm font-semibold" htmlFor="place-notes">
-            {t('trip.placeNotes')}
-            <textarea id="place-notes" className="field" rows={3} maxLength={500} value={draft.notes} onChange={(event) => setDraft((value) => ({ ...value, notes: event.target.value }))} />
-          </label>
-          <label className="flex items-center gap-2 text-sm font-semibold" htmlFor="place-show-weather">
-            <input id="place-show-weather" type="checkbox" checked={draft.show_weather} onChange={(event) => setDraft((value) => ({ ...value, show_weather: event.target.checked }))} />
-            {t('trip.placeShowWeather')}
-          </label>
-          <div className="flex gap-2">
-            <button type="button" className="btn-secondary flex-1" disabled={busy} onClick={reset}>{t('common.cancel')}</button>
-            <button type="submit" className="btn-primary flex-1" disabled={busy || resolving || !draft.name.trim() || draft.lat === '' || draft.lng === ''}>{t('common.save')}</button>
-          </div>
-        </form>
-      ) : (
+      {!trip.archived_at && (formOpen ? (!editingId && placeForm) : (
         <button type="button" className="btn-secondary flex items-center justify-center gap-1" onClick={() => {
           setDraft((value) => ({ ...value, show_weather: places.length < 3 }));
           setFormOpen(true);

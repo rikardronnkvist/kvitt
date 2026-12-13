@@ -558,16 +558,40 @@ export async function verifyAuthentication({ requestId, response }, context = {}
     throw createHttpError(401, 'Inloggningen misslyckades.');
   }
 
-  updatePasskeyUsage(
-    passkey.id,
-    verification.authenticationInfo.newCounter,
-    verification.authenticationInfo.rpID || passkey.rp_id || config.rpID,
-  );
-
   const user = getAuthUserById(passkey.user_id);
   if (!user) {
     throw createHttpError(404, 'Användaren hittades inte.');
   }
+
+  const token = signToken(user, { currentPasskeyId: passkey.id });
+  db.transaction(() => {
+    updatePasskeyUsage(
+      passkey.id,
+      verification.authenticationInfo.newCounter,
+      verification.authenticationInfo.rpID || passkey.rp_id || config.rpID,
+    );
+
+    if (verification.authenticationInfo.rpID === config.rpID) {
+      const oldPasskeys = db.prepare(`
+        SELECT id, name FROM passkeys
+        WHERE user_id = ? AND rp_id IS NOT NULL AND rp_id <> '' AND rp_id <> ?
+      `).all(user.id, config.rpID);
+      const remove = db.prepare('DELETE FROM passkeys WHERE id = ? AND user_id = ?');
+      for (const oldPasskey of oldPasskeys) {
+        remove.run(oldPasskey.id, user.id);
+        logActivity({
+          eventType: 'auth.passkey.deleted',
+          action: 'delete',
+          actorUserId: user.id,
+          targetUserId: user.id,
+          entityType: 'passkey',
+          entityId: oldPasskey.id,
+          metadata: { deleted_passkey_name: oldPasskey.name, reason: 'rp_id_migration' },
+          ipAddress: context.ipAddress || null,
+        });
+      }
+    }
+  })();
 
   tryLogActivity({
     eventType: 'auth.login.succeeded',
@@ -583,7 +607,7 @@ export async function verifyAuthentication({ requestId, response }, context = {}
     ipAddress: context.ipAddress || null,
   });
 
-  return { token: signToken(user, { currentPasskeyId: passkey.id }), user };
+  return { token, user };
 }
 
 export function getPasskeyAvailability() {

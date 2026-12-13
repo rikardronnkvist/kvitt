@@ -32,13 +32,50 @@ function insertPasskey(credentialId, rpId) {
   `).run(userId, credentialId, rpId);
 }
 
+const hash = (value) => createHash('sha256').update(value).digest();
+
+function createSigningPasskey(rpId) {
+  const { publicKey, privateKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+  const jwk = publicKey.export({ format: 'jwk' });
+  const cose = Buffer.concat([
+    Buffer.from('a5010203262001215820', 'hex'), Buffer.from(jwk.x, 'base64url'),
+    Buffer.from('225820', 'hex'), Buffer.from(jwk.y, 'base64url'),
+  ]);
+  const id = randomBytes(32).toString('base64url');
+  db.prepare(`
+    INSERT INTO passkeys (user_id, credential_id, public_key, device_type, rp_id)
+    VALUES (?, ?, ?, 'singleDevice', ?)
+  `).run(userId, id, cose.toString('base64url'), rpId);
+
+  return {
+    id,
+    async assertion(origin = 'https://kvitt.teambail.se') {
+      const { requestId, options } = await createAuthenticationOptions(rpId);
+      const clientData = Buffer.from(JSON.stringify({ type: 'webauthn.get', challenge: options.challenge, origin }));
+      const authenticatorData = Buffer.concat([hash(rpId), Buffer.from([0x05, 0, 0, 0, 0])]);
+      return {
+        requestId,
+        response: {
+          id, rawId: id, type: 'public-key',
+          response: {
+            clientDataJSON: clientData.toString('base64url'),
+            authenticatorData: authenticatorData.toString('base64url'),
+            signature: sign('sha256', Buffer.concat([authenticatorData, hash(clientData)]), privateKey).toString('base64url'),
+          },
+        },
+      };
+    },
+  };
+}
+
 beforeAll(() => {
   initializeDatabase();
 });
 
 beforeEach(() => {
   delete process.env.PASSKEY_LEGACY_RP_IDS;
-  db.exec('DELETE FROM passkeys; DELETE FROM users;');
+  process.env.PASSKEY_ORIGIN = 'https://kvitt.teambail.se';
+  db.exec('DELETE FROM activity_logs; DELETE FROM passkeys; DELETE FROM users;');
   db.prepare('INSERT INTO users (id, full_name, user_handle, is_placeholder) VALUES (?, ?, ?, 0)')
     .run(userId, 'Passkey User', 'passkey-user');
 });
@@ -62,41 +99,11 @@ describe('webauthn config', () => {
 });
 
 describe('WebAuthn origin verification', () => {
-  const hash = (value) => createHash('sha256').update(value).digest();
-
   it('verifies a signed Tripp assertion and rejects an unlisted origin', async () => {
     process.env.PASSKEY_ORIGIN = 'https://kvitt.teambail.se,https://tripp.teambail.se';
-    const { publicKey, privateKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
-    const jwk = publicKey.export({ format: 'jwk' });
-    const cose = Buffer.concat([
-      Buffer.from('a5010203262001215820', 'hex'), Buffer.from(jwk.x, 'base64url'),
-      Buffer.from('225820', 'hex'), Buffer.from(jwk.y, 'base64url'),
-    ]);
-    const id = randomBytes(32).toString('base64url');
-    db.prepare(`
-      INSERT INTO passkeys (user_id, credential_id, public_key, device_type, rp_id)
-      VALUES (?, ?, ?, 'singleDevice', 'teambail.se')
-    `).run(userId, id, cose.toString('base64url'));
-
-    async function assertion(origin) {
-      const { requestId, options } = await createAuthenticationOptions();
-      const clientData = Buffer.from(JSON.stringify({ type: 'webauthn.get', challenge: options.challenge, origin }));
-      const authenticatorData = Buffer.concat([hash('teambail.se'), Buffer.from([0x05, 0, 0, 0, 0])]);
-      return {
-        requestId,
-        response: {
-          id, rawId: id, type: 'public-key',
-          response: {
-            clientDataJSON: clientData.toString('base64url'),
-            authenticatorData: authenticatorData.toString('base64url'),
-            signature: sign('sha256', Buffer.concat([authenticatorData, hash(clientData)]), privateKey).toString('base64url'),
-          },
-        },
-      };
-    }
-
-    expect(await verifyAuthentication(await assertion('https://tripp.teambail.se'))).toHaveProperty('token');
-    await expect(verifyAuthentication(await assertion('https://evil.teambail.se'))).rejects.toMatchObject({ status: 401 });
+    const passkey = createSigningPasskey('teambail.se');
+    expect(await verifyAuthentication(await passkey.assertion('https://tripp.teambail.se'))).toHaveProperty('token');
+    await expect(verifyAuthentication(await passkey.assertion('https://evil.teambail.se'))).rejects.toMatchObject({ status: 401 });
   });
 
   it.each(['register', 'register-existing'])('checks both origins in %s verification', async (purpose) => {
@@ -136,6 +143,55 @@ describe('authentication options', () => {
 });
 
 describe('passkey migration', () => {
+  it('removes only the authenticated user\'s known old RP IDs after a verified current-RP login', async () => {
+    process.env.PASSKEY_LEGACY_RP_IDS = 'kvitt.teambail.se';
+    const legacy = createSigningPasskey('kvitt.teambail.se');
+    const current = createSigningPasskey('teambail.se');
+    insertPasskey('other-current', 'teambail.se');
+    insertPasskey('other-old', 'former.teambail.se');
+    insertPasskey('unknown', null);
+    db.prepare('INSERT INTO users (id, full_name, user_handle, is_placeholder) VALUES (?, ?, ?, 0)')
+      .run(userId + 1, 'Other User', 'other-user');
+    db.prepare("INSERT INTO passkeys (user_id, credential_id, public_key, device_type, rp_id) VALUES (?, 'other-user-old', 'key', 'singleDevice', 'kvitt.teambail.se')")
+      .run(userId + 1);
+
+    await verifyAuthentication(await legacy.assertion());
+    await expect(verifyAuthentication(await current.assertion('https://evil.teambail.se'))).rejects.toMatchObject({ status: 401 });
+    expect(listUserPasskeys(userId)).toHaveLength(5);
+
+    expect(await verifyAuthentication(await current.assertion())).toHaveProperty('token');
+    expect(listUserPasskeys(userId).map((passkey) => passkey.credential_id).sort())
+      .toEqual([current.id, 'other-current', 'unknown'].sort());
+    expect(db.prepare('SELECT COUNT(*) AS count FROM passkeys WHERE user_id = ?').get(userId + 1).count).toBe(1);
+    const deletions = db.prepare("SELECT entity_id, metadata_json FROM activity_logs WHERE event_type = 'auth.passkey.deleted' ORDER BY entity_id").all();
+    expect(deletions).toHaveLength(2);
+    expect(deletions.every((entry) => JSON.parse(entry.metadata_json).reason === 'rp_id_migration')).toBe(true);
+  });
+
+  it('cleans up known old RP IDs even after the legacy configuration has been removed', async () => {
+    const current = createSigningPasskey('teambail.se');
+    db.prepare('UPDATE passkeys SET rp_id = NULL WHERE credential_id = ?').run(current.id);
+    insertPasskey('old-credential', 'kvitt.teambail.se');
+    await verifyAuthentication(await current.assertion());
+    expect(listUserPasskeys(userId)).toMatchObject([{ credential_id: current.id, rp_id: 'teambail.se' }]);
+  });
+
+  it('rolls back cleanup if recording the deletion fails', async () => {
+    const current = createSigningPasskey('teambail.se');
+    insertPasskey('old-credential', 'kvitt.teambail.se');
+    db.exec(`
+      CREATE TRIGGER reject_passkey_deletion_log BEFORE INSERT ON activity_logs
+      WHEN NEW.event_type = 'auth.passkey.deleted'
+      BEGIN SELECT RAISE(ABORT, 'audit unavailable'); END;
+    `);
+    try {
+      await expect(verifyAuthentication(await current.assertion())).rejects.toThrow('audit unavailable');
+      expect(listUserPasskeys(userId).map((passkey) => passkey.credential_id).sort()).toEqual([current.id, 'old-credential'].sort());
+    } finally {
+      db.exec('DROP TRIGGER reject_passkey_deletion_log');
+    }
+  });
+
   it('requires migration only while legacy is configured and no passkey exists on the primary RP ID', () => {
     insertPasskey('legacy-credential', 'kvitt.teambail.se');
 
