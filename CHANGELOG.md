@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 1.4.8 - 2026-12-14
+
+### Fixed
+- Prevent backend startup failures when removing place types from databases with legacy trip route triggers. Existing places and routes are preserved.
+
 ## 1.4.7 - 2026-12-14
 
 ### Added
