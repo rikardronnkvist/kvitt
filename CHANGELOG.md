@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+## 1.4.10 - 2026-12-14
+
+### Added
+- Shared trip lists with manually sortable items and the name of the person who checked each item.
+- MCP tools to find trips and lists, add list items, and resolve places from Google Maps links or coordinates.
+
+### Changed
+- Completed list items appear first; reactivated items appear last and can be dragged back to the outstanding list. List names and item text are limited to 64 characters.
+- New MCP OAuth connections request trip scopes by default; trip write access requires separate consent.
+
+### Fixed
+- Harden Google Maps short-link resolution against server-side request forgery and unsafe DNS responses.
+
 ## 1.4.9 - 2026-12-14
 
 ### Added
