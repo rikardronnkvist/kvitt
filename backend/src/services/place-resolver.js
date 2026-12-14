@@ -1,3 +1,5 @@
+import { domainToASCII } from 'node:url';
+
 const NUMBER = '[+-]?(?:\\d+(?:\\.\\d+)?|\\.\\d+)';
 const coordinatesPattern = new RegExp(`^\\s*(${NUMBER})\\s*,\\s*(${NUMBER})\\s*$`, 'u');
 const placeCoordinatesPattern = new RegExp(`!3d(${NUMBER})!4d(${NUMBER})(?=[!/?#&]|$)`, 'u');
@@ -26,8 +28,21 @@ function parseUrl(input, base) {
   return url;
 }
 
+function canonicalHostname(hostname) {
+  const ascii = domainToASCII(hostname).toLowerCase().replace(/\.+$/u, '');
+  if (!ascii) throw new PlaceResolutionError();
+  return ascii;
+}
+
+function isAllowedShortHost(hostname) {
+  const host = canonicalHostname(hostname);
+  return host === 'maps.app.goo.gl' || host === 'goo.gl';
+}
+
 function isShortUrl(url) {
-  return url.hostname === 'maps.app.goo.gl' || (url.hostname === 'goo.gl' && /^\/maps(?:\/|$)/u.test(url.pathname));
+  if (!isAllowedShortHost(url.hostname)) return false;
+  const host = canonicalHostname(url.hostname);
+  return host === 'maps.app.goo.gl' || (host === 'goo.gl' && /^\/maps(?:\/|$)/u.test(url.pathname));
 }
 
 function isGoogleMapsUrl(url) {
@@ -61,6 +76,7 @@ export async function resolvePlace(input) {
 
   const signal = AbortSignal.timeout(5000);
   for (let hop = 0; hop < 3; hop += 1) {
+    if (!isShortUrl(url)) throw new PlaceResolutionError();
     let response;
     try {
       response = await fetch(url, { redirect: 'manual', signal });
