@@ -23,6 +23,28 @@ test('opens weather from the first three places', async () => {
   }
 });
 
+test('shares a place with the native share sheet or copies a coordinates link', async () => {
+  const server = await createServer({ root, logLevel: 'silent', server: { middlewareMode: true } });
+  try {
+    const { sharePlace } = await server.ssrLoadModule('/src/pages/TripView.jsx');
+    const place = { name: 'Plats', lat: 59.12345, lng: -18.12345 };
+    const url = 'https://www.google.com/maps/search/?api=1&query=59.12345%2C-18.12345';
+    let shared;
+    const native = { share: async (data) => { shared = data; }, clipboard: { writeText: () => assert.fail('must not copy when sharing') } };
+    assert.equal(await sharePlace(place, native), 'shared');
+    assert.deepEqual(shared, { title: 'Plats', text: 'Plats', url });
+    let copied;
+    assert.equal(await sharePlace(place, { clipboard: { writeText: async (text) => { copied = text; } } }), 'copied');
+    assert.equal(copied, url);
+    assert.equal(await sharePlace(place, { share: async () => { throw Object.assign(new Error('cancelled'), { name: 'AbortError' }); } }), 'cancelled');
+    await assert.rejects(sharePlace(place, { share: async () => { throw new Error('failed'); } }), /failed/u);
+    await assert.rejects(sharePlace(place, {}), /Clipboard unavailable/u);
+    await assert.rejects(sharePlace(place, { clipboard: { writeText: async () => { throw new Error('denied'); } } }), /denied/u);
+  } finally {
+    await server.close();
+  }
+});
+
 test('overview weather shows only today for the main destination and handles missing forecasts', async () => {
   const server = await createServer({ root, logLevel: 'silent', server: { middlewareMode: true } });
   try {

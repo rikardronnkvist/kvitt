@@ -3,7 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors } from '@dnd-kit/core';
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { Archive, CalendarDays, Check, CloudSun, Copy, ExternalLink, GripVertical, LayoutDashboard, ListChecks, MapPin, Pencil, Plus, RotateCcw, Settings, Share2, Trash2, Wallet, X } from 'lucide-react';
+import { Archive, CalendarDays, Check, CloudSun, Copy, ExternalLink, GripVertical, LayoutDashboard, ListChecks, MapPin, Pencil, Plus, RotateCcw, SendHorizontal, Settings, Share2, Trash2, Wallet, X } from 'lucide-react';
 import { del, get, patch, post, put } from '../api/client.js';
 import AnswerButtons from '../components/AnswerButtons.jsx';
 import Avatar from '../components/Avatar.jsx';
@@ -200,6 +200,22 @@ export function PlaceWeatherIcon({ index, name, onOpenWeather }) {
   );
 }
 
+export async function sharePlace(place, shareNavigator = navigator) {
+  const url = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${place.lat},${place.lng}`)}`;
+  if (typeof shareNavigator.share === 'function') {
+    try {
+      await shareNavigator.share({ title: place.name, text: place.name, url });
+      return 'shared';
+    } catch (error) {
+      if (error?.name === 'AbortError') return 'cancelled';
+      throw error;
+    }
+  }
+  if (typeof shareNavigator.clipboard?.writeText !== 'function') throw new Error('Clipboard unavailable');
+  await shareNavigator.clipboard.writeText(url);
+  return 'copied';
+}
+
 function SortablePlace({ place, index, readOnly, busy, children }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: place.id, disabled: readOnly || busy });
   const dragHandle = !readOnly && (
@@ -228,6 +244,8 @@ export function PlacesView({ trip, base, busy, onBusyChange, onError, onOpenWeat
   const [resolveInput, setResolveInput] = useState('');
   const [resolveError, setResolveError] = useState('');
   const [resolving, setResolving] = useState(false);
+  const [sharingPlaceId, setSharingPlaceId] = useState(null);
+  const [copiedPlaceId, setCopiedPlaceId] = useState(null);
   const resolveRequest = useRef(0);
   const [draft, setDraft] = useState({
     name: '',
@@ -343,6 +361,19 @@ export function PlacesView({ trip, base, busy, onBusyChange, onError, onOpenWeat
     }
   };
 
+  const share = async (place) => {
+    setSharingPlaceId(place.id);
+    setCopiedPlaceId(null);
+    onError('');
+    try {
+      if (await sharePlace(place) === 'copied') setCopiedPlaceId(place.id);
+    } catch {
+      onError(t('trip.placeShareFailed'));
+    } finally {
+      setSharingPlaceId(null);
+    }
+  };
+
   const reorder = async ({ active, over }) => {
     if (!over || active.id === over.id || busy) return;
     const from = places.findIndex((place) => place.id === active.id);
@@ -434,13 +465,16 @@ export function PlacesView({ trip, base, busy, onBusyChange, onError, onOpenWeat
                 <>
                   <h2 className="col-span-2 m-0 min-w-0 truncate text-base font-semibold sm:col-span-1 sm:col-start-2 sm:row-start-1" title={place.name}>{place.name}</h2>
                   <div className="col-start-1 row-start-2 sm:row-start-1">{dragHandle}</div>
-                  <div className="col-start-2 row-start-2 flex min-w-0 items-center sm:col-start-3 sm:row-start-1">
+                  <div className="col-start-2 row-start-2 flex min-w-0 items-center justify-end sm:col-start-3 sm:row-start-1">
                     <span className="flex h-11 w-11 shrink-0 items-center justify-center"><PlaceWeatherIcon index={index} name={place.name} onOpenWeather={onOpenWeather} /></span>
                     {place.url && (
                       <a className="flex h-11 w-11 items-center justify-center text-secondary" href={place.url} target="_blank" rel="noreferrer" aria-label={t('trip.placeOpenMapNamed', { name: place.name })} title={t('trip.placeOpenMap')}>
                         <ExternalLink size={17} aria-hidden="true" />
                       </a>
                     )}
+                    <button type="button" className="flex h-11 w-11 items-center justify-center text-secondary" disabled={sharingPlaceId !== null} aria-label={t('trip.placeShareNamed', { name: place.name })} title={t('trip.placeShare')} onClick={() => void share(place)}>
+                      <SendHorizontal size={17} aria-hidden="true" />
+                    </button>
                     {!trip.archived_at && (
                       <>
                         <button type="button" className="flex h-11 w-11 items-center justify-center text-secondary" disabled={busy} aria-label={t('trip.placeEditNamed', { name: place.name })} title={t('trip.placeEditAction')} aria-expanded={editingId === place.id} onClick={() => editingId === place.id ? reset() : edit(place)}>
@@ -452,6 +486,7 @@ export function PlacesView({ trip, base, busy, onBusyChange, onError, onOpenWeat
                       </>
                     )}
                   </div>
+                  {copiedPlaceId === place.id && <p role="status" className="col-span-full m-0 text-xs text-secondary">{t('trip.placeLinkCopied', { name: place.name })}</p>}
                   {place.notes && <p className="col-span-full m-0 whitespace-pre-line text-sm">{place.notes}</p>}
                   {!trip.archived_at && formOpen && editingId === place.id && <div className="col-span-full">{placeForm}</div>}
                 </>
