@@ -703,6 +703,23 @@ function createTripSchema() {
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
 
+    CREATE TABLE IF NOT EXISTS trip_lists (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      trip_id INTEGER NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+      name TEXT NOT NULL CHECK (length(trim(name)) BETWEEN 1 AND 64),
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS trip_list_items (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      list_id INTEGER NOT NULL REFERENCES trip_lists(id) ON DELETE CASCADE,
+      text TEXT NOT NULL CHECK (length(trim(text)) BETWEEN 1 AND 200),
+      checked INTEGER NOT NULL DEFAULT 0 CHECK (checked IN (0, 1)),
+      checked_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      sort INTEGER NOT NULL DEFAULT 0,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+
     CREATE TABLE IF NOT EXISTS weather_cache (
       lat REAL NOT NULL,
       lng REAL NOT NULL,
@@ -725,7 +742,12 @@ function createTripSchema() {
     CREATE INDEX IF NOT EXISTS idx_trip_date_votes_user_id ON trip_date_votes(user_id);
     CREATE INDEX IF NOT EXISTS idx_trip_invites_trip_id ON trip_invites(trip_id);
     CREATE INDEX IF NOT EXISTS idx_trip_places_trip_id ON trip_places(trip_id);
+    CREATE INDEX IF NOT EXISTS idx_trip_lists_trip_id ON trip_lists(trip_id);
+    CREATE INDEX IF NOT EXISTS idx_trip_list_items_list_id ON trip_list_items(list_id);
   `);
+  if (!tableHasColumn(db.prepare('PRAGMA table_info(trip_list_items)').all(), 'sort')) {
+    db.exec('ALTER TABLE trip_list_items ADD COLUMN sort INTEGER NOT NULL DEFAULT 0');
+  }
   const tripPlaceColumns = db.prepare('PRAGMA table_info(trip_places)').all();
   if (tableHasColumn(tripPlaceColumns, 'aspect')) {
     db.exec('ALTER TABLE trip_places DROP COLUMN aspect');

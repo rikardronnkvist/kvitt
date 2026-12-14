@@ -89,6 +89,11 @@ const placeSchema = z.object({
 });
 const updatePlaceSchema = placeSchema.partial();
 const placeOrderSchema = z.object({ place_ids: z.array(z.number().int().positive()).min(1) });
+const listSchema = z.object({ name: z.string().trim().min(1).max(64) }).strict();
+const listItemSchema = z.object({ text: z.string().trim().min(1).max(200) }).strict();
+const listItemOrderSchema = z.object({ item_ids: z.array(z.number().int().positive()).min(1) }).strict();
+const updateListItemSchema = listItemSchema.partial().extend({ checked: z.boolean().optional() })
+  .refine((value) => value.text !== undefined || value.checked !== undefined);
 const notesSchema = z.object({
   notes: z.string().max(10000).nullable(),
   previous_notes: z.string().max(10000).nullable(),
@@ -164,6 +169,14 @@ function requireGroupMember(req, res, next) {
     .get(req.trip.group_id, req.user.id);
   if (!member) {
     return res.status(404).json({ error: tripMessages.notFound });
+  }
+  return next();
+}
+
+function requireConfirmedTrip(req, res, next) {
+  if (req.trip.status !== 'confirmed') return res.status(404).json({ error: tripMessages.notFound });
+  if (req.trip.group_archived_at && !['GET', 'HEAD'].includes(req.method)) {
+    return res.status(409).json({ error: tripMessages.groupArchived });
   }
   return next();
 }
@@ -806,6 +819,124 @@ router.post('/:id/confirm', requireParticipant, requireTripAdmin, (req, res) => 
   }
 
   return res.json(serializeTrip(getTrip(req.trip.id), req.user.id, req.tripRole));
+});
+
+function getTripList(tripId, listId) {
+  return db.prepare('SELECT id, name FROM trip_lists WHERE id = ? AND trip_id = ?')
+    .get(parseTripId(listId), tripId);
+}
+
+function getListItem(tripId, listId, itemId) {
+  return db.prepare(`
+    SELECT i.id, i.text, i.checked, i.checked_by, u.full_name AS checked_by_name
+    FROM trip_list_items i
+    JOIN trip_lists l ON l.id = i.list_id
+    LEFT JOIN users u ON u.id = i.checked_by
+    WHERE l.trip_id = ? AND l.id = ? AND i.id = ?
+  `).get(tripId, parseTripId(listId), parseTripId(itemId));
+}
+
+function serializeListItem(item) {
+  return {
+    id: Number(item.id),
+    text: item.text,
+    checked: Boolean(item.checked),
+    checked_by: item.checked_by === null ? null : { id: Number(item.checked_by), full_name: item.checked_by_name },
+  };
+}
+
+router.get('/:id/lists', requireParticipant, requireGroupMember, requireConfirmedTrip, (req, res) => {
+  const lists = db.prepare('SELECT id, name FROM trip_lists WHERE trip_id = ? ORDER BY id').all(req.trip.id);
+  const items = db.prepare(`
+    SELECT i.id, i.list_id, i.text, i.checked, i.checked_by, u.full_name AS checked_by_name
+    FROM trip_list_items i
+    JOIN trip_lists l ON l.id = i.list_id
+    LEFT JOIN users u ON u.id = i.checked_by
+    WHERE l.trip_id = ?
+    ORDER BY i.sort, i.id
+  `).all(req.trip.id);
+  const byList = new Map(lists.map((list) => [list.id, { ...list, items: [] }]));
+  for (const item of items) byList.get(item.list_id).items.push(serializeListItem(item));
+  return res.json([...byList.values()]);
+});
+
+router.post('/:id/lists', requireParticipant, requireGroupMember, requireConfirmedTrip, (req, res) => {
+  const parsed = listSchema.safeParse(req.body);
+  if (!parsed.success) return badRequest(res, parsed);
+  const result = db.prepare('INSERT INTO trip_lists (trip_id, name) VALUES (?, ?)').run(req.trip.id, parsed.data.name);
+  touchTrip(req.trip.id);
+  return res.status(201).json({ id: Number(result.lastInsertRowid), name: parsed.data.name, items: [] });
+});
+
+router.patch('/:id/lists/:listId', requireParticipant, requireGroupMember, requireConfirmedTrip, (req, res) => {
+  const list = getTripList(req.trip.id, req.params.listId);
+  if (!list) return res.status(404).json({ error: tripMessages.listNotFound });
+  const parsed = listSchema.safeParse(req.body);
+  if (!parsed.success) return badRequest(res, parsed);
+  db.prepare('UPDATE trip_lists SET name = ? WHERE id = ?').run(parsed.data.name, list.id);
+  touchTrip(req.trip.id);
+  return res.json({ id: list.id, name: parsed.data.name });
+});
+
+router.delete('/:id/lists/:listId', requireParticipant, requireGroupMember, requireConfirmedTrip, (req, res) => {
+  const list = getTripList(req.trip.id, req.params.listId);
+  if (!list) return res.status(404).json({ error: tripMessages.listNotFound });
+  db.prepare('DELETE FROM trip_lists WHERE id = ?').run(list.id);
+  touchTrip(req.trip.id);
+  return res.status(204).end();
+});
+
+router.post('/:id/lists/:listId/items', requireParticipant, requireGroupMember, requireConfirmedTrip, (req, res) => {
+  const list = getTripList(req.trip.id, req.params.listId);
+  if (!list) return res.status(404).json({ error: tripMessages.listNotFound });
+  const parsed = listItemSchema.safeParse(req.body);
+  if (!parsed.success) return badRequest(res, parsed);
+  const result = db.prepare(`
+    INSERT INTO trip_list_items (list_id, text, sort)
+    VALUES (?, ?, (SELECT COALESCE(MAX(sort) + 1, 0) FROM trip_list_items WHERE list_id = ?))
+  `).run(list.id, parsed.data.text, list.id);
+  touchTrip(req.trip.id);
+  return res.status(201).json(serializeListItem(getListItem(req.trip.id, list.id, Number(result.lastInsertRowid))));
+});
+
+router.put('/:id/lists/:listId/items/order', requireParticipant, requireGroupMember, requireConfirmedTrip, (req, res) => {
+  const list = getTripList(req.trip.id, req.params.listId);
+  if (!list) return res.status(404).json({ error: tripMessages.listNotFound });
+  const parsed = listItemOrderSchema.safeParse(req.body);
+  if (!parsed.success) return badRequest(res, parsed);
+  const ids = parsed.data.item_ids;
+  const reorder = db.transaction(() => {
+    const existing = new Set(db.prepare('SELECT id FROM trip_list_items WHERE list_id = ?').all(list.id).map((item) => item.id));
+    if (ids.length !== existing.size || new Set(ids).size !== ids.length || ids.some((id) => !existing.has(id))) return false;
+    const update = db.prepare('UPDATE trip_list_items SET sort = ? WHERE id = ? AND list_id = ?');
+    ids.forEach((id, index) => update.run(index, id, list.id));
+    touchTrip(req.trip.id);
+    return true;
+  });
+  if (!reorder()) return res.status(409).json({ error: tripMessages.listOrderChanged });
+  return res.status(204).end();
+});
+
+router.patch('/:id/lists/:listId/items/:itemId', requireParticipant, requireGroupMember, requireConfirmedTrip, (req, res) => {
+  const item = getListItem(req.trip.id, req.params.listId, req.params.itemId);
+  if (!item) return res.status(404).json({ error: tripMessages.listItemNotFound });
+  const parsed = updateListItemSchema.safeParse(req.body);
+  if (!parsed.success) return badRequest(res, parsed);
+  const checked = parsed.data.checked ?? Boolean(item.checked);
+  const checkedBy = parsed.data.checked === undefined ? item.checked_by
+    : checked ? (item.checked ? item.checked_by : req.user.id) : null;
+  db.prepare('UPDATE trip_list_items SET text = ?, checked = ?, checked_by = ? WHERE id = ?')
+    .run(parsed.data.text ?? item.text, Number(checked), checkedBy, item.id);
+  touchTrip(req.trip.id);
+  return res.json(serializeListItem(getListItem(req.trip.id, req.params.listId, item.id)));
+});
+
+router.delete('/:id/lists/:listId/items/:itemId', requireParticipant, requireGroupMember, requireConfirmedTrip, (req, res) => {
+  const item = getListItem(req.trip.id, req.params.listId, req.params.itemId);
+  if (!item) return res.status(404).json({ error: tripMessages.listItemNotFound });
+  db.prepare('DELETE FROM trip_list_items WHERE id = ?').run(item.id);
+  touchTrip(req.trip.id);
+  return res.status(204).end();
 });
 
 function serializePlace(place) {

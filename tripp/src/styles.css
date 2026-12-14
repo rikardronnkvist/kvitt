@@ -127,6 +127,12 @@ html, body {
   border-left: 4px solid var(--trip-color);
 }
 
+.trip-list-tab-selected {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
 .trip-view-with-navigation {
   padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
 }

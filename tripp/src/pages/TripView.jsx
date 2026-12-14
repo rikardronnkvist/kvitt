@@ -14,6 +14,7 @@ import KvittTransactions from '../components/KvittTransactions.jsx';
 import MarkdownText from '../components/MarkdownText.jsx';
 import ModalShell from '../components/ModalShell.jsx';
 import TripNotes from '../components/TripNotes.jsx';
+import TripLists from '../components/TripLists.jsx';
 import WeatherForecast from '../components/WeatherForecast.jsx';
 import { formatRange, formatRangeDetail } from '../lib/format.js';
 import { getCurrentUserId } from '../lib/session.js';
@@ -851,7 +852,7 @@ export default function TripView() {
       {isConfirmed && activeView === 'lists' && (
         <section className="flex flex-col gap-4" aria-label={t('trip.lists')}>
           <h1 className="m-0 text-2xl font-bold">{t('trip.lists')}</h1>
-          <p className="m-0 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4 text-sm text-secondary">{t('trip.listsUpcoming')}</p>
+          <TripLists key={base} base={base} readOnly={!trip.can_edit_notes} onError={setError} />
         </section>
       )}
 

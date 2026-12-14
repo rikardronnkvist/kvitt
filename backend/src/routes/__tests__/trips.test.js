@@ -1322,6 +1322,131 @@ describe('api token scopes', () => {
   });
 });
 
+describe('shared trip lists', () => {
+  it('lets confirmed trip members manage lists and records who checked each item', async () => {
+    const trip = await createProposal();
+    const base = `/api/trips/${trip.id}/lists`;
+    expect((await request('GET', base, adminId)).status).toBe(404);
+    await inviteMember(trip.id);
+    const confirmed = await request('POST', `/api/trips/${trip.id}/confirm`, adminId, {
+      option_id: trip.date_options[0].id, participant_ids: [adminId, memberId],
+    });
+    expect(confirmed.status).toBe(200);
+    expect((await request('POST', base, outsiderId, { name: 'Nekad' })).status).toBe(404);
+    expect((await request('POST', base, adminId, { name: '  ' })).status).toBe(400);
+    expect((await request('POST', base, adminId, { name: 'x'.repeat(65) })).status).toBe(400);
+    const boundary = await request('POST', base, adminId, { name: 'x'.repeat(64) });
+    expect(boundary.status).toBe(201);
+    expect((await request('PATCH', `${base}/${boundary.body.id}`, adminId, { name: 'x'.repeat(65) })).status).toBe(400);
+    expect((await request('PATCH', `${base}/${boundary.body.id}`, adminId, { name: 'y'.repeat(64) })).status).toBe(200);
+    expect((await request('DELETE', `${base}/${boundary.body.id}`, adminId)).status).toBe(204);
+    const list = await request('POST', base, memberId, { name: ' Att handla ' });
+    expect(list.status).toBe(201);
+    expect(list.body).toEqual({ id: expect.any(Number), name: 'Att handla', items: [] });
+    const listPath = `${base}/${list.body.id}`;
+    expect((await request('PATCH', listPath, memberId, { name: 'Inför' })).body.name).toBe('Inför');
+    expect((await request('POST', `${listPath}/items`, memberId, { text: '' })).status).toBe(400);
+    expect((await request('POST', `${listPath}/items`, memberId, { text: 'x'.repeat(201) })).status).toBe(400);
+    const item = await request('POST', `${listPath}/items`, memberId, { text: ' Pasta 2 paket ' });
+    expect(item.status).toBe(201);
+    expect(item.body).toEqual({ id: expect.any(Number), text: 'Pasta 2 paket', checked: false, checked_by: null });
+    const itemPath = `${listPath}/items/${item.body.id}`;
+    expect((await request('PATCH', itemPath, memberId, { checked: true })).body.checked_by)
+      .toEqual({ id: memberId, full_name: 'Erik Medlem' });
+    expect((await request('PATCH', itemPath, adminId, { checked: true })).body.checked_by.id).toBe(memberId);
+    expect((await request('PATCH', itemPath, adminId, { text: 'Pasta' })).body.checked_by.id).toBe(memberId);
+    expect((await request('PATCH', itemPath, adminId, { checked: false })).body)
+      .toEqual({ id: item.body.id, text: 'Pasta', checked: false, checked_by: null });
+    expect((await request('PATCH', itemPath, adminId, { checked: true })).body.checked_by.id).toBe(adminId);
+    expect((await request('PATCH', itemPath, memberId, { checked: 'true' })).status).toBe(400);
+    expect((await request('PATCH', itemPath, memberId, {})).status).toBe(400);
+    expect((await request('GET', base, memberId)).body).toEqual([{
+      id: list.body.id, name: 'Inför', items: [{ id: item.body.id, text: 'Pasta', checked: true, checked_by: { id: adminId, full_name: 'Anna Admin' } }],
+    }]);
+    initializeDatabase();
+    expect((await request('GET', base, memberId)).body[0].items).toHaveLength(1);
+    expect((await request('DELETE', itemPath, memberId)).status).toBe(204);
+    expect((await request('DELETE', listPath, memberId)).status).toBe(204);
+    expect((await request('GET', base, adminId)).body).toEqual([]);
+  });
+
+  it('isolates trips and preserves read-only archived lists', async () => {
+    const first = await createProposal();
+    const second = await createProposal({ name: 'Annan resa' });
+    for (const trip of [first, second]) {
+      await request('POST', `/api/trips/${trip.id}/confirm`, adminId, {
+        option_id: trip.date_options[0].id, participant_ids: [adminId],
+      });
+    }
+    const base = `/api/trips/${first.id}/lists`;
+    const list = (await request('POST', base, adminId, { name: 'Att ta med' })).body;
+    const item = (await request('POST', `${base}/${list.id}/items`, adminId, { text: 'Rep' })).body;
+    expect((await request('PATCH', `/api/trips/${second.id}/lists/${list.id}`, adminId, { name: 'Nekad' })).status).toBe(404);
+    expect((await request('PATCH', `/api/trips/${second.id}/lists/${list.id}/items/${item.id}`, adminId, { checked: true })).status).toBe(404);
+    expect((await request('POST', `/api/trips/${first.id}/archive`, adminId)).status).toBe(200);
+    expect((await request('GET', base, adminId)).body[0].items[0].text).toBe('Rep');
+    expect((await request('PATCH', `${base}/${list.id}/items/${item.id}`, adminId, { checked: true })).status).toBe(409);
+    expect((await request('DELETE', `${base}/${list.id}`, adminId)).status).toBe(409);
+  });
+
+  it('retains the checked state when an account is deleted and removes items with their list', async () => {
+    const trip = await createProposal();
+    await inviteMember(trip.id);
+    const confirmed = await request('POST', `/api/trips/${trip.id}/confirm`, adminId, {
+      option_id: trip.date_options[0].id, participant_ids: [adminId, memberId],
+    });
+    const base = `/api/trips/${trip.id}/lists`;
+    const list = (await request('POST', base, adminId, { name: 'Att ta med' })).body;
+    const item = (await request('POST', `${base}/${list.id}/items`, adminId, { text: 'Rep' })).body;
+    const itemPath = `${base}/${list.id}/items/${item.id}`;
+    await request('PATCH', itemPath, memberId, { checked: true });
+    db.prepare('DELETE FROM group_members WHERE group_id = ? AND user_id = ?').run(confirmed.body.group.id, memberId);
+    expect((await request('GET', base, memberId)).status).toBe(404);
+    expect((await request('PATCH', itemPath, memberId, { checked: false })).status).toBe(404);
+    db.prepare('DELETE FROM users WHERE id = ?').run(memberId);
+    expect((await request('GET', base, adminId)).body[0].items[0])
+      .toEqual({ id: item.id, text: 'Rep', checked: true, checked_by: null });
+    expect((await request('DELETE', `${base}/${list.id}`, adminId)).status).toBe(204);
+    expect(db.prepare('SELECT COUNT(*) AS count FROM trip_list_items WHERE id = ?').get(item.id).count).toBe(0);
+  });
+
+  it('persists manual item order and rejects stale or incomplete orders', async () => {
+    const trip = await createProposal();
+    await inviteMember(trip.id);
+    await request('POST', `/api/trips/${trip.id}/confirm`, adminId, {
+      option_id: trip.date_options[0].id, participant_ids: [adminId, memberId],
+    });
+    const base = `/api/trips/${trip.id}/lists`;
+    const list = (await request('POST', base, adminId, { name: 'Att handla' })).body;
+    const itemsPath = `${base}/${list.id}/items`;
+    const first = (await request('POST', itemsPath, adminId, { text: 'Mjölk' })).body;
+    const second = (await request('POST', itemsPath, adminId, { text: 'Kaffe' })).body;
+    const third = (await request('POST', itemsPath, adminId, { text: 'Bröd' })).body;
+    expect((await request('PUT', `${itemsPath}/order`, memberId, { item_ids: [third.id, first.id, second.id] })).status).toBe(204);
+    expect((await request('GET', base, adminId)).body[0].items.map((item) => item.id)).toEqual([third.id, first.id, second.id]);
+    expect((await request('PUT', `${itemsPath}/order`, memberId, { item_ids: [third.id, first.id] })).status).toBe(409);
+    expect((await request('PUT', `${itemsPath}/order`, memberId, { item_ids: [third.id, first.id, first.id] })).status).toBe(409);
+    expect((await request('PUT', `${itemsPath}/order`, outsiderId, { item_ids: [third.id, first.id, second.id] })).status).toBe(404);
+    const fourth = (await request('POST', itemsPath, memberId, { text: 'Ost' })).body;
+    expect((await request('GET', base, adminId)).body[0].items.map((item) => item.id)).toEqual([third.id, first.id, second.id, fourth.id]);
+    initializeDatabase();
+    expect((await request('GET', base, adminId)).body[0].items.map((item) => item.id)).toEqual([third.id, first.id, second.id, fourth.id]);
+  });
+
+  it('upgrades existing list items without losing them', async () => {
+    const trip = await createProposal();
+    await request('POST', `/api/trips/${trip.id}/confirm`, adminId, {
+      option_id: trip.date_options[0].id, participant_ids: [adminId],
+    });
+    const base = `/api/trips/${trip.id}/lists`;
+    const list = (await request('POST', base, adminId, { name: 'Inför' })).body;
+    const item = (await request('POST', `${base}/${list.id}/items`, adminId, { text: 'Boka' })).body;
+    db.exec('ALTER TABLE trip_list_items DROP COLUMN sort');
+    initializeDatabase();
+    expect((await request('GET', base, adminId)).body[0].items[0]).toEqual(item);
+  });
+});
+
 describe('feature flag', () => {
   it('does not mount Tripp routes when disabled', () => {
     process.env.TRIPP_ENABLED = 'false';
