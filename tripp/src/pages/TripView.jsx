@@ -510,8 +510,6 @@ function WeatherView({ base, onError }) {
 
   return (
     <section className="flex flex-col gap-4" aria-label={t('trip.weather')}>
-      <p className="m-0 text-sm text-secondary">{t('trip.weatherForecastPeriod')}</p>
-      <p className="m-0 text-xs text-secondary">{t('trip.weatherModelsNote')}</p>
       {groups.map((group) => {
         const result = weather[group[0].id];
         return (
@@ -535,7 +533,6 @@ function WeatherView({ base, onError }) {
           </article>
         );
       })}
-      <p className="m-0 text-xs text-secondary">{t('trip.weatherHistorySource')} <a href="https://open-meteo.com/" target="_blank" rel="noreferrer" className="underline">Open-Meteo</a></p>
     </section>
   );
 }

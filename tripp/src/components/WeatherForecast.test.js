@@ -64,6 +64,10 @@ test('shows three past days and three future days by default with an expand cont
     }));
     const markup = renderToStaticMarkup(React.createElement(WeatherForecast, { today: '2026-12-12', forecast }));
     assert.equal((markup.match(/class="m-0 text-sm font-semibold"/gu) ?? []).length, 7);
+    assert.equal((markup.match(/saturate-50/gu) ?? []).length, 3);
+    assert.match(markup, /saturate-50"><p[^>]*>Onsdag 9 dec/u);
+    assert.match(markup, /aria-current="date"[^>]*><p[^>]*>Idag 12 dec/u);
+    assert.match(markup, /border-transparent bg-\[var\(--surface\)\]"><p[^>]*>Söndag 13 dec/u);
     assert.match(markup, /Visa fler dagar/u);
     assert.match(markup, /aria-expanded="false"/u);
     assert.match(markup, /Soluppgång.*09:14/u);

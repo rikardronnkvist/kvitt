@@ -109,7 +109,7 @@ export default function WeatherForecast({ forecast, openMeteoForecast = [], toda
       </div>
       <div className="flex flex-col gap-2">
         {visibleDates.map((date) => (
-          <div key={date} aria-current={date === today ? 'date' : undefined} className={`rounded-lg border-l-4 px-3 py-3 ${date === today ? 'border-[var(--trip-color)] bg-[color-mix(in_srgb,var(--trip-color)_12%,var(--surface))]' : 'border-transparent bg-[var(--surface)]'}`}>
+          <div key={date} aria-current={date === today ? 'date' : undefined} className={`rounded-lg border-l-4 px-3 py-3 ${date === today ? 'border-[var(--trip-color)] bg-[color-mix(in_srgb,var(--trip-color)_12%,var(--surface))]' : date < today ? 'border-transparent bg-[color-mix(in_srgb,gray_12%,var(--surface))] saturate-50' : 'border-transparent bg-[var(--surface)]'}`}>
             <p className="m-0 text-sm font-semibold">{dayLabel(date, today)}</p>
             {date >= today && <WeatherRow day={yrByDate.get(date)} source={t('trip.weatherProviderYr')} />}
             <div className={date >= today ? 'border-t border-[var(--border)]' : ''}>
