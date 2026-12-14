@@ -1,5 +1,8 @@
 import { domainToASCII } from 'node:url';
-import { lookup } from 'node:dns/promises';
+import { lookup } from 'node:dns';
+import { request as httpsRequest } from 'node:https';
+import { isIP } from 'node:net';
+import ipaddr from 'ipaddr.js';
 
 const NUMBER = '[+-]?(?:\\d+(?:\\.\\d+)?|\\.\\d+)';
 const coordinatesPattern = new RegExp(`^\\s*(${NUMBER})\\s*,\\s*(${NUMBER})\\s*$`, 'u');
@@ -35,55 +38,33 @@ function canonicalHostname(hostname) {
   return ascii;
 }
 
-function parseIpv4(address) {
-  const parts = address.split('.');
-  if (parts.length !== 4) return null;
-  const nums = parts.map((part) => {
-    if (!/^\d+$/u.test(part)) return NaN;
-    return Number(part);
-  });
-  if (nums.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return null;
-  return nums;
+function isPublicAddress(record) {
+  if (!record || typeof record !== 'object') return false;
+  const { address, family } = record;
+  if (typeof address !== 'string' || address.includes('%') || isIP(address) !== family) return false;
+  const parsed = ipaddr.parse(address);
+  return parsed.range() === 'unicast'
+    && (family === 4 || parsed.match(ipaddr.parse('2000::'), 3));
 }
 
-function isPrivateOrSpecialIpv4(address) {
-  const octets = parseIpv4(address);
-  if (!octets) return true;
-  const [a, b] = octets;
-  if (a === 0 || a === 10 || a === 127) return true;
-  if (a === 169 && b === 254) return true;
-  if (a === 172 && b >= 16 && b <= 31) return true;
-  if (a === 192 && b === 168) return true;
-  if (a === 100 && b >= 64 && b <= 127) return true;
-  if (a >= 224) return true;
-  return false;
-}
-
-function isPrivateOrSpecialIpv6(address) {
-  const normalized = address.toLowerCase();
-  if (normalized === '::1' || normalized === '::') return true;
-  if (normalized.startsWith('fe80:')) return true;
-  if (normalized.startsWith('fc') || normalized.startsWith('fd')) return true;
-  if (normalized.startsWith('ff')) return true;
-  const mapped = normalized.match(/::ffff:(\d+\.\d+\.\d+\.\d+)$/u);
-  if (mapped) return isPrivateOrSpecialIpv4(mapped[1]);
-  return false;
-}
-
-function isPublicIp(address) {
-  if (address.includes(':')) return !isPrivateOrSpecialIpv6(address);
-  return !isPrivateOrSpecialIpv4(address);
-}
-
-async function assertPublicResolvableHostname(hostname) {
-  let records;
-  try {
-    records = await lookup(hostname, { all: true, verbatim: true });
-  } catch (error) {
-    throw new PlaceResolutionError('Host resolution failed', { cause: error });
-  }
-  if (!Array.isArray(records) || records.length === 0) throw new PlaceResolutionError();
-  if (!records.every((record) => isPublicIp(record.address))) throw new PlaceResolutionError();
+function safeLookup(expectedHostname, lookupImpl) {
+  return (hostname, options, callback) => {
+    if (hostname !== expectedHostname) {
+      callback(new Error('Unexpected DNS hostname'));
+      return;
+    }
+    lookupImpl(expectedHostname, { all: true, verbatim: true }, (error, records) => {
+      if (error) return callback(error);
+      if (!Array.isArray(records) || records.length === 0 || !records.every(isPublicAddress)) {
+        return callback(new Error('DNS returned a non-public address'));
+      }
+      const family = typeof options === 'number' ? options : options?.family;
+      const candidates = records.filter((record) => !family || record.family === family);
+      if (candidates.length === 0) return callback(new Error('DNS returned no address for requested family'));
+      if (options?.all) return callback(null, candidates);
+      return callback(null, candidates[0].address, candidates[0].family);
+    });
+  };
 }
 
 function isAllowedShortHost(hostname) {
@@ -117,7 +98,29 @@ function parseMapsUrl(url) {
   return { ...result, url: input };
 }
 
-export async function resolvePlace(input) {
+function requestShortUrl(url, signal, lookupImpl, requestImpl) {
+  const hostname = canonicalHostname(url.hostname) === 'maps.app.goo.gl' ? 'maps.app.goo.gl' : 'goo.gl';
+  return new Promise((resolve, reject) => {
+    const request = requestImpl({
+      protocol: 'https:',
+      hostname,
+      path: `${url.pathname}${url.search}`,
+      method: 'GET',
+      servername: hostname,
+      lookup: safeLookup(hostname, lookupImpl),
+      agent: false,
+      signal,
+    }, (response) => {
+      const result = { status: response.statusCode, location: response.headers.location };
+      response.destroy();
+      resolve(result);
+    });
+    request.once('error', reject);
+    request.end();
+  });
+}
+
+export async function resolvePlace(input, { lookupImpl = lookup, requestImpl = httpsRequest } = {}) {
   if (typeof input !== 'string' || input.length > 8192) throw new PlaceResolutionError();
   const trimmed = input.trim();
   const direct = trimmed.match(coordinatesPattern);
@@ -129,16 +132,16 @@ export async function resolvePlace(input) {
   const signal = AbortSignal.timeout(5000);
   for (let hop = 0; hop < 3; hop += 1) {
     if (!isShortUrl(url)) throw new PlaceResolutionError();
-    await assertPublicResolvableHostname(url.hostname);
     let response;
     try {
-      response = await fetch(url, { redirect: 'manual', signal });
+      response = await requestShortUrl(url, signal, lookupImpl, requestImpl);
     } catch (error) {
       throw new PlaceResolutionError('Short link request failed', { cause: error });
     }
-    const location = response.headers.get('location');
-    await response.body?.cancel();
-    if (response.status < 300 || response.status >= 400 || !location) throw new PlaceResolutionError();
+    const { location } = response;
+    if (!Number.isInteger(response.status) || response.status < 300 || response.status >= 400 || typeof location !== 'string' || !location) {
+      throw new PlaceResolutionError();
+    }
     url = parseUrl(location, url);
     if (isGoogleMapsUrl(url)) return parseMapsUrl(url);
     if (!isShortUrl(url)) throw new PlaceResolutionError();
