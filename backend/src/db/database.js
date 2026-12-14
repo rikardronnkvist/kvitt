@@ -733,7 +733,37 @@ function createTripSchema() {
     db.exec('ALTER TABLE trip_places DROP COLUMN approach_min');
   }
   if (tableHasColumn(tripPlaceColumns, 'kind')) {
-    db.exec('ALTER TABLE trip_places DROP COLUMN kind');
+    db.transaction(() => {
+      const legacyRouteTriggers = new Set(db.prepare(`
+        SELECT name FROM sqlite_master
+        WHERE type = 'trigger' AND tbl_name = 'trip_routes'
+          AND name IN ('trip_routes_require_crag_insert', 'trip_routes_require_crag_update')
+      `).all().map((trigger) => trigger.name));
+      db.exec(`
+        DROP TRIGGER IF EXISTS trip_routes_require_crag_insert;
+        DROP TRIGGER IF EXISTS trip_routes_require_crag_update;
+        DROP TRIGGER IF EXISTS trip_places_delete_routes_on_kind_change;
+        ALTER TABLE trip_places DROP COLUMN kind;
+      `);
+      if (legacyRouteTriggers.has('trip_routes_require_crag_insert')) {
+        db.exec(`
+          CREATE TRIGGER IF NOT EXISTS trip_routes_require_trip_insert
+          BEFORE INSERT ON trip_routes BEGIN
+            SELECT RAISE(ABORT, 'route place must belong to the trip')
+            WHERE NOT EXISTS (SELECT 1 FROM trip_places WHERE id = NEW.place_id AND trip_id = NEW.trip_id);
+          END;
+        `);
+      }
+      if (legacyRouteTriggers.has('trip_routes_require_crag_update')) {
+        db.exec(`
+          CREATE TRIGGER IF NOT EXISTS trip_routes_require_trip_update
+          BEFORE UPDATE OF trip_id, place_id ON trip_routes BEGIN
+            SELECT RAISE(ABORT, 'route place must belong to the trip')
+            WHERE NOT EXISTS (SELECT 1 FROM trip_places WHERE id = NEW.place_id AND trip_id = NEW.trip_id);
+          END;
+        `);
+      }
+    })();
   }
   if (!tableHasColumn(tripPlaceColumns, 'show_weather')) {
     db.transaction(() => {

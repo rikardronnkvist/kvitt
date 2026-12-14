@@ -367,12 +367,41 @@ describe('trip proposals', () => {
     const before = db.prepare('SELECT * FROM trip_places WHERE id = ?').get(created.body.id);
     db.exec("ALTER TABLE trip_places ADD COLUMN kind TEXT NOT NULL DEFAULT 'other' CHECK (kind IN ('crag', 'accommodation', 'parking', 'other'))");
     db.prepare('UPDATE trip_places SET kind = ? WHERE id = ?').run('crag', created.body.id);
-    initializeDatabase();
-    initializeDatabase();
-    expect(db.prepare('PRAGMA table_info(trip_places)').all().map((column) => column.name)).not.toContain('kind');
-    expect(db.prepare('SELECT * FROM trip_places WHERE id = ?').get(created.body.id)).toEqual(before);
-    const listed = await request('GET', `/api/trips/${trip.id}/places`, adminId);
-    expect(listed.body[0]).toEqual(created.body);
+    db.exec(`
+      CREATE TABLE trip_routes (
+        id INTEGER PRIMARY KEY,
+        trip_id INTEGER NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+        place_id INTEGER NOT NULL REFERENCES trip_places(id) ON DELETE CASCADE
+      );
+      CREATE TRIGGER trip_routes_require_crag_insert BEFORE INSERT ON trip_routes BEGIN
+        SELECT RAISE(ABORT, 'route place must be a crag') WHERE NOT EXISTS (
+          SELECT 1 FROM trip_places WHERE id = NEW.place_id AND trip_id = NEW.trip_id AND kind = 'crag'
+        );
+      END;
+      CREATE TRIGGER trip_routes_require_crag_update BEFORE UPDATE OF trip_id, place_id ON trip_routes BEGIN
+        SELECT RAISE(ABORT, 'route place must be a crag') WHERE NOT EXISTS (
+          SELECT 1 FROM trip_places WHERE id = NEW.place_id AND trip_id = NEW.trip_id AND kind = 'crag'
+        );
+      END;
+      CREATE TRIGGER trip_places_delete_routes_on_kind_change AFTER UPDATE OF kind ON trip_places
+      WHEN NEW.kind != 'crag' BEGIN DELETE FROM trip_routes WHERE place_id = NEW.id; END;
+    `);
+    try {
+      db.prepare('INSERT INTO trip_routes (id, trip_id, place_id) VALUES (?, ?, ?)').run(1, trip.id, created.body.id);
+      initializeDatabase();
+      initializeDatabase();
+      expect(db.prepare('PRAGMA table_info(trip_places)').all().map((column) => column.name)).not.toContain('kind');
+      expect(db.prepare('SELECT * FROM trip_places WHERE id = ?').get(created.body.id)).toEqual(before);
+      expect(db.prepare('SELECT * FROM trip_routes WHERE id = 1').get()).toEqual({ id: 1, trip_id: trip.id, place_id: created.body.id });
+      const listed = await request('GET', `/api/trips/${trip.id}/places`, adminId);
+      expect(listed.body[0]).toEqual(created.body);
+      db.prepare('INSERT INTO trip_routes (id, trip_id, place_id) VALUES (?, ?, ?)').run(2, trip.id, created.body.id);
+      const otherTrip = await createProposal({ name: 'Annan resa' });
+      expect(() => db.prepare('INSERT INTO trip_routes (trip_id, place_id) VALUES (?, ?)').run(otherTrip.id, created.body.id)).toThrow();
+      expect(() => db.prepare('UPDATE trip_routes SET trip_id = ? WHERE id = 1').run(otherTrip.id)).toThrow();
+    } finally {
+      db.exec('DROP TABLE trip_routes');
+    }
   });
 
   it('defaults weather visibility for the first three places and preserves explicit choices', async () => {
