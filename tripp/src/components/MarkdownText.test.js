@@ -24,6 +24,22 @@ test('renders Markdown safely without loading images automatically', async () =>
   }
 });
 
+test('renders Markdown tables with formatting and safe links', async () => {
+  const server = await createServer({ root, logLevel: 'silent', server: { middlewareMode: true } });
+  try {
+    const { default: MarkdownText } = await server.ssrLoadModule('/src/components/MarkdownText.jsx');
+    const markdown = '| Plats | Info |\n| :--- | ---: |\n| **Berg** | [Länk](https://example.com) |\n| ![Bild](https://example.com/image.png) | [Osäker](javascript:alert(1)) |';
+    const html = renderToStaticMarkup(React.createElement(MarkdownText, null, markdown));
+    assert.match(html, /<div class="markdown-table"><table>/u);
+    assert.match(html, /<thead>.*<th[^>]*>Plats<\/th>.*<th[^>]*>Info<\/th>.*<\/thead>/su);
+    assert.match(html, /<tbody>.*<td[^>]*><strong>Berg<\/strong><\/td>.*<a href="https:\/\/example\.com"[^>]*>Länk<\/a>/su);
+    assert.match(html, /<a href="https:\/\/example\.com\/image\.png"[^>]*>Bild<\/a>/u);
+    assert.doesNotMatch(html, /javascript:|<img/u);
+  } finally {
+    await server.close();
+  }
+});
+
 test('shows editable or read-only trip notes', async () => {
   const server = await createServer({ root, logLevel: 'silent', server: { middlewareMode: true } });
   try {

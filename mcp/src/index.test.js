@@ -51,6 +51,7 @@ let groupsRequestCount;
 let expenseRequests;
 let groupDetailRequests;
 let groupWriteRequests;
+let placeRequests;
 let backendServer;
 let mcpServer;
 let mcpUrl;
@@ -159,6 +160,10 @@ before(async () => {
     groupWriteRequests.push({ path: req.path, body: req.body });
     res.status(201).json({ id: 99, full_name: req.body.display_name, is_placeholder: 1 });
   });
+  backend.post('/api/trips/:tripId/places', (req, res) => {
+    placeRequests.push({ tripId: req.params.tripId, body: req.body });
+    res.status(201).json({ id: 1, ...req.body });
+  });
   backend.get('/api/groups/:groupId', (req, res) => {
     groupDetailRequests.push(req.params.groupId);
     res.json({ id: Number(req.params.groupId), name: `Group ${req.params.groupId}` });
@@ -184,11 +189,21 @@ beforeEach(() => {
   expenseRequests = [];
   groupDetailRequests = [];
   groupWriteRequests = [];
+  placeRequests = [];
 });
 
 after(async () => {
   await close(mcpServer);
   await close(backendServer);
+});
+
+test('add_place forwards Markdown notes without trimming whitespace', async () => {
+  const notes = '    code\n\n**Notes**  \nNext line';
+  const result = await callTool('kvitt_pat_test', 'add_place', {
+    trip_id: 11, name: 'Place', lat: 59, lng: 18, notes,
+  });
+  assert.notEqual(result.isError, true);
+  assert.deepEqual(placeRequests, [{ tripId: '11', body: { name: 'Place', lat: 59, lng: 18, notes } }]);
 });
 
 test('serves protected resource metadata at both RFC 9728 paths', async () => {

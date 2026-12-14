@@ -372,7 +372,7 @@ export function PlacesView({ trip, base, busy, onBusyChange, onError, onOpenWeat
         lat: Number(draft.lat),
         lng: Number(draft.lng),
         url: draft.url.trim() || null,
-        notes: draft.notes.trim() || null,
+        notes: draft.notes.trim() ? draft.notes : null,
       };
       if (editingId) await patch(`${base}/places/${editingId}`, body);
       else await post(`${base}/places`, body);
@@ -475,6 +475,7 @@ export function PlacesView({ trip, base, busy, onBusyChange, onError, onOpenWeat
       </label>
       <label className="flex flex-col gap-1 text-sm font-semibold" htmlFor="place-notes">
         {t('trip.placeNotes')}
+        <span className="text-xs font-normal text-secondary">{t('trip.markdownHint')}</span>
         <textarea id="place-notes" className="field" rows={3} maxLength={500} value={draft.notes} onChange={(event) => setDraft((value) => ({ ...value, notes: event.target.value }))} />
       </label>
       <div className="flex gap-2">
@@ -526,7 +527,7 @@ export function PlacesView({ trip, base, busy, onBusyChange, onError, onOpenWeat
                     )}
                   </div>
                   {copiedPlaceId === place.id && <p role="status" className="col-span-full m-0 text-xs text-secondary">{t('trip.placeLinkCopied', { name: place.name })}</p>}
-                  {place.notes && <p className="col-span-full m-0 whitespace-pre-line text-sm">{place.notes}</p>}
+                  {place.notes && <div className="col-span-full min-w-0"><MarkdownText>{place.notes}</MarkdownText></div>}
                   {!trip.archived_at && formOpen && editingId === place.id && <div className="col-span-full">{placeForm}</div>}
                 </>
               )}

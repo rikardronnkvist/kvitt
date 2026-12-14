@@ -84,7 +84,7 @@ const placeSchema = z.object({
   lng: z.number().finite().min(-180).max(180),
   show_weather: z.boolean().optional(),
   url: placeUrlSchema,
-  notes: z.string().trim().max(500).nullable().optional(),
+  notes: optionalMarkdown(500),
   sort: z.number().int().optional(),
 });
 const updatePlaceSchema = placeSchema.partial();

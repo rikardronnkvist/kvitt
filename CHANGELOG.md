@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## 1.4.9 - 2026-12-14
+
+### Added
+- Shared Markdown trip notes and Markdown support for descriptions and place notes, including tables.
+- Share saved places using the device's share sheet or copy their map link.
+
+### Changed
+- Refine the trip overview and weather presentation, including subdued historical weather.
+- Harden validation of Google Maps short links before resolving redirects.
+
 ## 1.4.8 - 2026-12-14
 
 ### Fixed

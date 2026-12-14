@@ -410,6 +410,28 @@ describe('trip proposals', () => {
     expect(missing.body.error).toBe('Platsen hittades inte.');
   });
 
+  it('preserves Markdown whitespace when creating and editing place notes', async () => {
+    const trip = await createProposal();
+    await request('POST', `/api/trips/${trip.id}/confirm`, adminId, {
+      option_id: trip.date_options[0].id, participant_ids: [adminId],
+    });
+    const path = `/api/trips/${trip.id}/places`;
+    const notes = '    kod\n\n**Parkering**  \nNästa rad';
+    const created = await request('POST', path, adminId, { name: 'Plats', lat: 59, lng: 18, notes });
+    expect(created.status).toBe(201);
+    expect(created.body.notes).toBe(notes);
+    const placePath = `${path}/${created.body.id}`;
+    expect((await request('PATCH', placePath, adminId, { name: 'Ny plats' })).body.notes).toBe(notes);
+    const edited = '  - lista\n\n    mer kod  ';
+    expect((await request('PATCH', placePath, adminId, { notes: edited })).body.notes).toBe(edited);
+    expect((await request('GET', path, adminId)).body[0].notes).toBe(edited);
+    const maxLength = ` ${'x'.repeat(498)} `;
+    expect((await request('PATCH', placePath, adminId, { notes: maxLength })).body.notes).toBe(maxLength);
+    expect((await request('PATCH', placePath, adminId, { notes: 'x'.repeat(501) })).status).toBe(400);
+    expect((await request('PATCH', placePath, adminId, { notes: '  \n ' })).body.notes).toBeNull();
+    expect((await request('PATCH', placePath, adminId, { notes: null })).body.notes).toBeNull();
+  });
+
   it('removes legacy place kinds while preserving places across database initialization', async () => {
     expect(db.prepare('PRAGMA table_info(trip_places)').all().map((column) => column.name)).not.toContain('kind');
     const trip = await createProposal();

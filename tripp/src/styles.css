@@ -113,6 +113,9 @@ html, body {
 .markdown-text pre { margin: 0.5rem 0; padding: 0.75rem; overflow-x: auto; background: var(--app-bg); border-radius: 8px; }
 .markdown-text code { font-family: monospace; }
 .markdown-text a { color: var(--accent); text-decoration: underline; }
+.markdown-text .markdown-table { margin: 0.5rem 0; overflow-x: auto; }
+.markdown-text table { width: 100%; border-collapse: collapse; }
+.markdown-text :is(th, td) { padding: 0.4rem 0.6rem; border: 1px solid var(--border); text-align: left; vertical-align: top; }
 
 .trip-summary-panel {
   background: color-mix(in srgb, var(--trip-color) 10%, var(--surface));
