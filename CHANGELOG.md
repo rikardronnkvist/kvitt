@@ -2,11 +2,17 @@
 
 ## Unreleased
 
+## 1.4.7 - 2026-12-14
+
 ### Added
 - Show the ten latest linked Kvitt expenses and settlements in Tripp.
+- Show three days of weather history and compare daily forecasts from Yr / MET Norway and Open-Meteo.
+- Reorder trip places by drag and drop or keyboard; show today's forecast for the main destination on the overview.
 
 ### Changed
 - After a successful login with a passkey on the current RP ID, remove the user's passkeys with known older RP IDs from Kvitt.
+- Edit trip places inline. The first three places in the list determine which forecasts are shown.
+- Remove place types from the Tripp API and database. Existing place type values are deleted when the backend starts.
 
 ## 1.4.6 - 2026-12-12
 

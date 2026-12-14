@@ -109,7 +109,7 @@ services:
       - WEATHER_USER_AGENT=${WEATHER_USER_AGENT}
 ```
 
-Set `WEATHER_USER_AGENT` in `.env` to an identifier with contact information, for example `WEATHER_USER_AGENT="Kvitt/1.4.6 contact@example.com"`, replacing the email address with your own.
+Set `WEATHER_USER_AGENT` in `.env` to an identifier with contact information, for example `WEATHER_USER_AGENT="Kvitt/1.4.7 contact@example.com"`, replacing the email address with your own.
 
 ### Language configuration
 Frontend translations are stored in:
