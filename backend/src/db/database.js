@@ -694,7 +694,6 @@ function createTripSchema() {
       name TEXT NOT NULL CHECK (length(trim(name)) BETWEEN 1 AND 80),
       lat REAL NOT NULL CHECK (lat BETWEEN -90 AND 90),
       lng REAL NOT NULL CHECK (lng BETWEEN -180 AND 180),
-      kind TEXT NOT NULL DEFAULT 'other' CHECK (kind IN ('crag', 'accommodation', 'parking', 'other')),
       show_weather INTEGER NOT NULL DEFAULT 0 CHECK (show_weather IN (0, 1)),
       url TEXT,
       notes TEXT CHECK (notes IS NULL OR length(notes) BETWEEN 0 AND 500),
@@ -733,8 +732,8 @@ function createTripSchema() {
   if (tableHasColumn(db.prepare('PRAGMA table_info(trip_places)').all(), 'approach_min')) {
     db.exec('ALTER TABLE trip_places DROP COLUMN approach_min');
   }
-  if (!tableHasColumn(tripPlaceColumns, 'kind')) {
-    db.exec("ALTER TABLE trip_places ADD COLUMN kind TEXT NOT NULL DEFAULT 'other' CHECK (kind IN ('crag', 'accommodation', 'parking', 'other'))");
+  if (tableHasColumn(tripPlaceColumns, 'kind')) {
+    db.exec('ALTER TABLE trip_places DROP COLUMN kind');
   }
   if (!tableHasColumn(tripPlaceColumns, 'show_weather')) {
     db.transaction(() => {

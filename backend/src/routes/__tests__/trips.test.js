@@ -304,7 +304,6 @@ describe('trip proposals', () => {
       name: 'Högklinten',
       lat: 59.123456789,
       lng: 18.123456789,
-      kind: 'crag',
       url: 'https://example.com/crag',
       notes: 'Parkera vid vägen',
       sort: 1,
@@ -314,20 +313,16 @@ describe('trip proposals', () => {
       name: 'Högklinten',
       lat: 59.12346,
       lng: 18.12346,
-      kind: 'crag',
       url: 'https://example.com/crag',
       notes: 'Parkera vid vägen',
     }));
 
-    expect((await request('GET', `/api/trips/${trip.id}/places`, memberId)).status).toBe(200);
-    expect((await request('PATCH', `/api/trips/${trip.id}/places/${created.body.id}`, adminId, { kind: 'parking' })).body.kind).toBe('parking');
-    expect((await request('PATCH', `/api/trips/${trip.id}/places/${created.body.id}`, adminId, { kind: 'invalid' })).status).toBe(400);
-    initializeDatabase();
-    expect((await request('GET', `/api/trips/${trip.id}/places`, memberId)).body[0].kind).toBe('parking');
-    db.exec('ALTER TABLE trip_places DROP COLUMN kind');
-    initializeDatabase();
-    expect((await request('GET', `/api/trips/${trip.id}/places`, memberId)).body[0].kind).toBe('other');
-    expect((await request('PATCH', `/api/trips/${trip.id}/places/${created.body.id}`, adminId, { kind: 'accommodation' })).body.kind).toBe('accommodation');
+    expect(created.body).not.toHaveProperty('kind');
+    expect((await request('GET', `/api/trips/${trip.id}/places`, memberId)).body[0]).not.toHaveProperty('kind');
+    const updated = await request('PATCH', `/api/trips/${trip.id}/places/${created.body.id}`, adminId, { name: 'Ny plats', kind: 'parking' });
+    expect(updated.status).toBe(200);
+    expect(updated.body.name).toBe('Ny plats');
+    expect(updated.body).not.toHaveProperty('kind');
     expect((await request('GET', `/api/trips/${trip.id}/places`, outsiderId)).status).toBe(404);
 
     db.prepare('INSERT INTO users (id, full_name, user_handle, is_placeholder) VALUES (?, ?, ?, 1)')
@@ -356,6 +351,28 @@ describe('trip proposals', () => {
     const missing = await request('PATCH', `/api/trips/${trip.id}/places/${created.body.id}`, adminId, { name: 'Borta' });
     expect(missing.status).toBe(404);
     expect(missing.body.error).toBe('Platsen hittades inte.');
+  });
+
+  it('removes legacy place kinds while preserving places across database initialization', async () => {
+    expect(db.prepare('PRAGMA table_info(trip_places)').all().map((column) => column.name)).not.toContain('kind');
+    const trip = await createProposal();
+    await request('POST', `/api/trips/${trip.id}/confirm`, adminId, {
+      option_id: trip.date_options[0].id, participant_ids: [adminId],
+    });
+    const created = await request('POST', `/api/trips/${trip.id}/places`, adminId, {
+      name: 'Plats', lat: 59, lng: 18, notes: 'Anteckning', kind: 'crag',
+    });
+    expect(created.status).toBe(201);
+    expect(created.body).not.toHaveProperty('kind');
+    const before = db.prepare('SELECT * FROM trip_places WHERE id = ?').get(created.body.id);
+    db.exec("ALTER TABLE trip_places ADD COLUMN kind TEXT NOT NULL DEFAULT 'other' CHECK (kind IN ('crag', 'accommodation', 'parking', 'other'))");
+    db.prepare('UPDATE trip_places SET kind = ? WHERE id = ?').run('crag', created.body.id);
+    initializeDatabase();
+    initializeDatabase();
+    expect(db.prepare('PRAGMA table_info(trip_places)').all().map((column) => column.name)).not.toContain('kind');
+    expect(db.prepare('SELECT * FROM trip_places WHERE id = ?').get(created.body.id)).toEqual(before);
+    const listed = await request('GET', `/api/trips/${trip.id}/places`, adminId);
+    expect(listed.body[0]).toEqual(created.body);
   });
 
   it('defaults weather visibility for the first three places and preserves explicit choices', async () => {

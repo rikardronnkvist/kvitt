@@ -80,7 +80,6 @@ const placeSchema = z.object({
   name: z.string().trim().min(1).max(80),
   lat: z.number().finite().min(-90).max(90),
   lng: z.number().finite().min(-180).max(180),
-  kind: z.enum(['crag', 'accommodation', 'parking', 'other']).optional(),
   show_weather: z.boolean().optional(),
   url: placeUrlSchema,
   notes: z.string().trim().max(500).nullable().optional(),
@@ -777,7 +776,6 @@ function serializePlace(place) {
     name: place.name,
     lat: place.lat,
     lng: place.lng,
-    kind: place.kind,
     show_weather: Boolean(place.show_weather),
     url: place.url,
     notes: place.notes,
@@ -788,7 +786,7 @@ function serializePlace(place) {
 
 router.get('/:id/places', requireParticipant, requireGroupMember, (req, res) => {
   const places = db.prepare(`
-    SELECT id, trip_id, name, lat, lng, kind, show_weather, url, notes, sort, created_by
+    SELECT id, trip_id, name, lat, lng, show_weather, url, notes, sort, created_by
     FROM trip_places
     WHERE trip_id = ?
     ORDER BY sort ASC, id ASC
@@ -837,15 +835,14 @@ router.post('/:id/places', requireParticipant, requireGroupMember, (req, res) =>
   }
   const data = parsed.data;
   const result = db.prepare(`
-    INSERT INTO trip_places (trip_id, name, lat, lng, kind, show_weather, url, notes, sort, created_by)
-    VALUES (?, ?, ?, ?, ?, COALESCE(?, (SELECT COUNT(*) < 3 FROM trip_places WHERE trip_id = ?)), ?, ?,
+    INSERT INTO trip_places (trip_id, name, lat, lng, show_weather, url, notes, sort, created_by)
+    VALUES (?, ?, ?, ?, COALESCE(?, (SELECT COUNT(*) < 3 FROM trip_places WHERE trip_id = ?)), ?, ?,
       COALESCE(?, (SELECT COALESCE(MAX(sort) + 1, 0) FROM trip_places WHERE trip_id = ?)), ?)
   `).run(
     req.trip.id,
     data.name,
     Number(data.lat.toFixed(5)),
     Number(data.lng.toFixed(5)),
-    data.kind ?? 'other',
     data.show_weather === undefined ? null : Number(data.show_weather),
     req.trip.id,
     data.url ?? null,
@@ -874,7 +871,6 @@ router.patch('/:id/places/:placeId', requireParticipant, requireGroupMember, (re
     name: data.name ?? place.name,
     lat: data.lat === undefined ? place.lat : Number(data.lat.toFixed(5)),
     lng: data.lng === undefined ? place.lng : Number(data.lng.toFixed(5)),
-    kind: data.kind ?? place.kind,
     show_weather: data.show_weather === undefined ? place.show_weather : Number(data.show_weather),
     url: data.url === undefined ? place.url : data.url,
     notes: data.notes === undefined ? place.notes : data.notes,
@@ -882,9 +878,9 @@ router.patch('/:id/places/:placeId', requireParticipant, requireGroupMember, (re
   };
   db.prepare(`
     UPDATE trip_places
-    SET name = ?, lat = ?, lng = ?, kind = ?, show_weather = ?, url = ?, notes = ?, sort = ?
+    SET name = ?, lat = ?, lng = ?, show_weather = ?, url = ?, notes = ?, sort = ?
     WHERE id = ? AND trip_id = ?
-  `).run(next.name, next.lat, next.lng, next.kind, next.show_weather, next.url, next.notes, next.sort, place.id, req.trip.id);
+  `).run(next.name, next.lat, next.lng, next.show_weather, next.url, next.notes, next.sort, place.id, req.trip.id);
   touchTrip(req.trip.id);
   const updated = db.prepare('SELECT * FROM trip_places WHERE id = ?').get(place.id);
   return res.json(serializePlace(updated));
