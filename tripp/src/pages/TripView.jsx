@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Archive, CalendarDays, Check, CloudSun, Copy, ExternalLink, LayoutDashboard, ListChecks, MapPin, Plus, RotateCcw, Settings, Share2, Trash2, Wallet, X } from 'lucide-react';
+import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors } from '@dnd-kit/core';
+import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
+import { Archive, CalendarDays, Check, CloudSun, Copy, ExternalLink, GripVertical, LayoutDashboard, ListChecks, MapPin, Pencil, Plus, RotateCcw, Settings, Share2, Trash2, Wallet, X } from 'lucide-react';
 import { del, get, patch, post, put } from '../api/client.js';
 import AnswerButtons from '../components/AnswerButtons.jsx';
 import Avatar from '../components/Avatar.jsx';
@@ -14,7 +17,7 @@ import { formatRange, formatRangeDetail } from '../lib/format.js';
 import { getCurrentUserId } from '../lib/session.js';
 import { t } from '../lib/i18n.js';
 import { getTripTheme, TRIP_THEMES } from '../lib/tripTheme.js';
-import { groupWeatherPlaces } from '../lib/weatherPlaces.js';
+import { groupWeatherPlaces, MAX_WEATHER_PLACES } from '../lib/weatherPlaces.js';
 
 const answerLabels = { yes: t('trip.answers.yes'), maybe: t('trip.answers.maybe'), no: t('trip.answers.no') };
 const interestLabels = { yes: t('trip.interest.yes'), maybe: t('trip.interest.maybe'), no: t('trip.interest.no') };
@@ -187,7 +190,37 @@ function ConfirmCard({ trip, bestOptionId, onConfirm, busy }) {
   );
 }
 
-function PlacesView({ trip, base, busy, onBusyChange, onError }) {
+export function PlaceWeatherIcon({ index, name, onOpenWeather }) {
+  if (index >= MAX_WEATHER_PLACES) return null;
+  const label = t('trip.placeOpenWeather', { name });
+  return (
+    <button type="button" className="flex h-11 w-11 items-center justify-center text-[var(--weather-sun)]" aria-label={label} title={label} onClick={onOpenWeather}>
+      <CloudSun size={18} aria-hidden="true" />
+    </button>
+  );
+}
+
+function SortablePlace({ place, index, readOnly, busy, children }) {
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: place.id, disabled: readOnly || busy });
+  const dragHandle = !readOnly && (
+    <button ref={setActivatorNodeRef} type="button" disabled={busy} className="flex h-11 w-9 shrink-0 touch-none cursor-grab items-center justify-center text-secondary active:cursor-grabbing"
+      {...attributes} {...listeners} aria-label={t('trip.placeDragHandle', { name: place.name })}>
+      <GripVertical size={20} aria-hidden="true" />
+    </button>
+  );
+  return (
+    <article ref={setNodeRef} style={{
+      transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0.6 : undefined,
+      position: 'relative', zIndex: isDragging ? 1 : undefined,
+      borderColor: index === 0 ? 'var(--highlight)' : undefined,
+      background: index === 0 ? 'color-mix(in srgb, var(--highlight) 8%, var(--surface))' : undefined,
+    }} className="card grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-1 gap-y-1 p-2 sm:grid-cols-[auto_minmax(0,1fr)_auto]">
+      {children(dragHandle)}
+    </article>
+  );
+}
+
+export function PlacesView({ trip, base, busy, onBusyChange, onError, onOpenWeather }) {
   const [places, setPlaces] = useState(null);
   const [loading, setLoading] = useState(true);
   const [formOpen, setFormOpen] = useState(false);
@@ -200,10 +233,13 @@ function PlacesView({ trip, base, busy, onBusyChange, onError }) {
     name: '',
     lat: '',
     lng: '',
-    show_weather: false,
     url: '',
     notes: '',
   });
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
 
   const load = async () => {
     setLoading(true);
@@ -228,7 +264,7 @@ function PlacesView({ trip, base, busy, onBusyChange, onError }) {
     setResolving(false);
     setEditingId(null);
     setFormOpen(false);
-    setDraft({ name: '', lat: '', lng: '', show_weather: false, url: '', notes: '' });
+    setDraft({ name: '', lat: '', lng: '', url: '', notes: '' });
   };
 
   const edit = (place) => {
@@ -242,7 +278,6 @@ function PlacesView({ trip, base, busy, onBusyChange, onError }) {
       name: place.name,
       lat: String(place.lat),
       lng: String(place.lng),
-      show_weather: place.show_weather,
       url: place.url ?? '',
       notes: place.notes ?? '',
     });
@@ -279,7 +314,6 @@ function PlacesView({ trip, base, busy, onBusyChange, onError }) {
         name: draft.name.trim(),
         lat: Number(draft.lat),
         lng: Number(draft.lng),
-        show_weather: draft.show_weather,
         url: draft.url.trim() || null,
         notes: draft.notes.trim() || null,
       };
@@ -304,6 +338,27 @@ function PlacesView({ trip, base, busy, onBusyChange, onError }) {
       await load();
     } catch (err) {
       onError(err.message);
+    } finally {
+      onBusyChange(false);
+    }
+  };
+
+  const reorder = async ({ active, over }) => {
+    if (!over || active.id === over.id || busy) return;
+    const from = places.findIndex((place) => place.id === active.id);
+    const to = places.findIndex((place) => place.id === over.id);
+    if (from < 0 || to < 0) return;
+    const original = places;
+    const next = arrayMove(places, from, to);
+    setPlaces(next);
+    onBusyChange(true);
+    onError('');
+    try {
+      setPlaces(await put(`${base}/places/order`, { place_ids: next.map((place) => place.id) }));
+    } catch (err) {
+      setPlaces(original);
+      onError(err.message);
+      if (err.status === 409) await load();
     } finally {
       onBusyChange(false);
     }
@@ -352,10 +407,6 @@ function PlacesView({ trip, base, busy, onBusyChange, onError }) {
         {t('trip.placeNotes')}
         <textarea id="place-notes" className="field" rows={3} maxLength={500} value={draft.notes} onChange={(event) => setDraft((value) => ({ ...value, notes: event.target.value }))} />
       </label>
-      <label className="flex items-center gap-2 text-sm font-semibold" htmlFor="place-show-weather">
-        <input id="place-show-weather" type="checkbox" checked={draft.show_weather} onChange={(event) => setDraft((value) => ({ ...value, show_weather: event.target.checked }))} />
-        {t('trip.placeShowWeather')}
-      </label>
       <div className="flex gap-2">
         <button type="button" className="btn-secondary flex-1" disabled={busy} onClick={reset}>{t('common.cancel')}</button>
         <button type="submit" className="btn-primary flex-1" disabled={busy || resolving || !draft.name.trim() || draft.lat === '' || draft.lng === ''}>{t('common.save')}</button>
@@ -366,39 +417,52 @@ function PlacesView({ trip, base, busy, onBusyChange, onError }) {
   return (
     <section className="flex flex-col gap-3" aria-label={t('trip.places')}>
       {!places?.length && <p className="m-0 text-sm text-secondary">{t('trip.placesEmpty')}</p>}
-      {places?.map((place) => (
-        <article key={place.id} className="card flex flex-col gap-3 p-4">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <h2 className="m-0 text-base font-semibold">{place.name}</h2>
-            </div>
-            {!trip.archived_at && (
-              <div className="flex shrink-0 gap-1">
-                <button type="button" className="btn-secondary px-3 text-xs" disabled={busy} aria-expanded={editingId === place.id} onClick={() => editingId === place.id ? reset() : edit(place)}>
-                  {t('trip.placeEditAction')}
-                </button>
-                <button type="button" className="btn-secondary px-3 text-xs" style={{ color: 'var(--no)' }} disabled={busy} onClick={() => remove(place)}>
-                  {t('common.remove')}
-                </button>
-              </div>
-            )}
-          </div>
-          {place.notes && <p className="m-0 whitespace-pre-line text-sm">{place.notes}</p>}
-          <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-secondary">
-            <span>{place.lat.toFixed(5)}, {place.lng.toFixed(5)}</span>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {place.url && <a className="btn-secondary text-xs" href={place.url} target="_blank" rel="noreferrer">{t('trip.placeOpenMap')}</a>}
-          </div>
-          {!trip.archived_at && formOpen && editingId === place.id && placeForm}
-        </article>
-      ))}
+      {places?.length > 0 && <p className="m-0 text-sm text-secondary">{t(trip.archived_at ? 'trip.placesWeatherHint' : 'trip.placesOrderHint')}</p>}
+      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={reorder} accessibility={{
+        screenReaderInstructions: { draggable: t('trip.placeDragInstructions') },
+        announcements: {
+          onDragStart: ({ active }) => t('trip.placeDragStarted', { name: places?.find((place) => place.id === active.id)?.name }),
+          onDragOver: ({ active, over }) => over ? t('trip.placeDragOver', { name: places?.find((place) => place.id === active.id)?.name, position: places?.findIndex((place) => place.id === over.id) + 1 }) : t('trip.placeDragOutside'),
+          onDragEnd: ({ active, over }) => over ? t('trip.placeDragDropped', { name: places?.find((place) => place.id === active.id)?.name, position: places?.findIndex((place) => place.id === over.id) + 1 }) : t('trip.placeDragCancelled'),
+          onDragCancel: () => t('trip.placeDragCancelled'),
+        },
+      }}>
+        <SortableContext items={(places ?? []).map((place) => place.id)} strategy={verticalListSortingStrategy}>
+          {places?.map((place, index) => (
+            <SortablePlace key={place.id} place={place} index={index} readOnly={Boolean(trip.archived_at)} busy={busy}>
+              {(dragHandle) => (
+                <>
+                  <h2 className="col-span-2 m-0 min-w-0 truncate text-base font-semibold sm:col-span-1 sm:col-start-2 sm:row-start-1" title={place.name}>{place.name}</h2>
+                  <div className="col-start-1 row-start-2 sm:row-start-1">{dragHandle}</div>
+                  <div className="col-start-2 row-start-2 flex min-w-0 items-center sm:col-start-3 sm:row-start-1">
+                    <span className="flex h-11 w-11 shrink-0 items-center justify-center"><PlaceWeatherIcon index={index} name={place.name} onOpenWeather={onOpenWeather} /></span>
+                    {place.url && (
+                      <a className="flex h-11 w-11 items-center justify-center text-secondary" href={place.url} target="_blank" rel="noreferrer" aria-label={t('trip.placeOpenMapNamed', { name: place.name })} title={t('trip.placeOpenMap')}>
+                        <ExternalLink size={17} aria-hidden="true" />
+                      </a>
+                    )}
+                    {!trip.archived_at && (
+                      <>
+                        <button type="button" className="flex h-11 w-11 items-center justify-center text-secondary" disabled={busy} aria-label={t('trip.placeEditNamed', { name: place.name })} title={t('trip.placeEditAction')} aria-expanded={editingId === place.id} onClick={() => editingId === place.id ? reset() : edit(place)}>
+                          <Pencil size={17} aria-hidden="true" />
+                        </button>
+                        <button type="button" className="flex h-11 w-11 items-center justify-center text-[var(--no)]" disabled={busy} aria-label={t('trip.placeRemoveNamed', { name: place.name })} title={t('common.remove')} onClick={() => remove(place)}>
+                          <Trash2 size={17} aria-hidden="true" />
+                        </button>
+                      </>
+                    )}
+                  </div>
+                  {place.notes && <p className="col-span-full m-0 whitespace-pre-line text-sm">{place.notes}</p>}
+                  {!trip.archived_at && formOpen && editingId === place.id && <div className="col-span-full">{placeForm}</div>}
+                </>
+              )}
+            </SortablePlace>
+          ))}
+        </SortableContext>
+      </DndContext>
 
       {!trip.archived_at && (formOpen ? (!editingId && placeForm) : (
-        <button type="button" className="btn-secondary flex items-center justify-center gap-1" onClick={() => {
-          setDraft((value) => ({ ...value, show_weather: places.length < 3 }));
-          setFormOpen(true);
-        }}>
+        <button type="button" className="btn-secondary flex items-center justify-center gap-1" onClick={() => setFormOpen(true)}>
           <Plus size={16} aria-hidden="true" />{t('trip.placeAdd')}
         </button>
       ))}
@@ -408,7 +472,6 @@ function PlacesView({ trip, base, busy, onBusyChange, onError }) {
 
 function WeatherView({ base, onError }) {
   const [groups, setGroups] = useState(null);
-  const [hasPlaces, setHasPlaces] = useState(false);
   const [loading, setLoading] = useState(true);
   const [weather, setWeather] = useState({});
 
@@ -419,7 +482,6 @@ function WeatherView({ base, onError }) {
       try {
         const loadedPlaces = await get(`${base}/places`);
         if (!active) return;
-        setHasPlaces(loadedPlaces.length > 0);
         const groupedPlaces = groupWeatherPlaces(loadedPlaces);
         setGroups(groupedPlaces);
         const results = await Promise.all(groupedPlaces.map(async ([place]) => {
@@ -444,7 +506,7 @@ function WeatherView({ base, onError }) {
   }, [base, onError]);
 
   if (loading) return <p className="m-0 text-sm text-secondary">{t('common.loading')}</p>;
-  if (!groups?.length) return <p className="m-0 text-sm text-secondary">{t(hasPlaces ? 'trip.weatherNoneSelected' : 'trip.weatherEmpty')}</p>;
+  if (!groups?.length) return <p className="m-0 text-sm text-secondary">{t('trip.weatherEmpty')}</p>;
 
   return (
     <section className="flex flex-col gap-4" aria-label={t('trip.weather')}>
@@ -474,6 +536,55 @@ function WeatherView({ base, onError }) {
         );
       })}
       <p className="m-0 text-xs text-secondary">{t('trip.weatherHistorySource')} <a href="https://open-meteo.com/" target="_blank" rel="noreferrer" className="underline">Open-Meteo</a></p>
+    </section>
+  );
+}
+
+export function OverviewWeather({ base }) {
+  const [data, setData] = useState(null);
+  useEffect(() => {
+    let active = true;
+    const load = async () => {
+      try {
+        const [place] = await get(`${base}/places`);
+        if (!active) return;
+        if (!place) {
+          setData({ empty: true });
+          return;
+        }
+        try {
+          const weather = await get(`${base}/places/${place.id}/weather`);
+          if (active) setData({ place, weather });
+        } catch (error) {
+          if (active) setData({ place, error: error.message });
+        }
+      } catch (error) {
+        if (active) setData({ error: error.message });
+      }
+    };
+    void load();
+    return () => { active = false; };
+  }, [base]);
+
+  return <OverviewWeatherCard data={data} />;
+}
+
+export function OverviewWeatherCard({ data }) {
+  if (!data || data.empty) return null;
+  const { place, weather, error } = data;
+  const todayYr = weather?.forecast?.filter((day) => day.date === weather.today) ?? [];
+  const todayOpenMeteo = weather?.open_meteo_forecast?.filter((day) => day.date === weather.today) ?? [];
+  return (
+    <section className="card flex flex-col gap-3 p-4" aria-label={t('trip.overviewWeather')}>
+      <div>
+        <h2 className="m-0 text-sm font-semibold uppercase tracking-wide text-secondary">{t('trip.overviewWeather')}</h2>
+        {place && <p className="m-0 mt-1 text-base font-semibold">{place.name}</p>}
+      </div>
+      {weather?.stale && <p className="m-0 text-xs text-secondary">{t('trip.weatherYrStale')}</p>}
+      {weather?.open_meteo_stale && <p className="m-0 text-xs text-secondary">{t('trip.weatherOpenMeteoStale')}</p>}
+      {error ? <p className="m-0 text-sm text-secondary">{error}</p> : todayYr.length || todayOpenMeteo.length ? (
+        <WeatherForecast forecast={todayYr} openMeteoForecast={todayOpenMeteo} today={weather.today} />
+      ) : <p className="m-0 text-sm text-secondary">{t('trip.weatherNoToday')}</p>}
     </section>
   );
 }
@@ -667,6 +778,8 @@ export default function TripView() {
         </div>
       </section>}
 
+      {isConfirmed && activeView === 'overview' && <OverviewWeather key={base} base={base} />}
+
       {isConfirmed && activeView === 'kvitt' && (
         <section className="flex flex-col items-start gap-4" aria-label={t('account.kvittLink')}>
           <h1 className="m-0 text-2xl font-bold">{t('account.kvittLink')}</h1>
@@ -700,6 +813,7 @@ export default function TripView() {
             busy={busy}
             onBusyChange={setBusy}
             onError={setError}
+            onOpenWeather={() => setSelectedView('weather')}
           />
         </section>
       )}

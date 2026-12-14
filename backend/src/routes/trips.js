@@ -87,6 +87,7 @@ const placeSchema = z.object({
   sort: z.number().int().optional(),
 });
 const updatePlaceSchema = placeSchema.partial();
+const placeOrderSchema = z.object({ place_ids: z.array(z.number().int().positive()).min(1) });
 
 const confirmSchema = z.object({
   option_id: z.number().int().positive().optional(),
@@ -795,6 +796,27 @@ router.get('/:id/places', requireParticipant, requireGroupMember, (req, res) => 
   return res.json(places);
 });
 
+router.put('/:id/places/order', requireParticipant, requireGroupMember, (req, res) => {
+  const parsed = placeOrderSchema.safeParse(req.body);
+  if (!parsed.success) return badRequest(res, parsed);
+  const ids = parsed.data.place_ids;
+  const reorder = db.transaction(() => {
+    const current = db.prepare('SELECT id FROM trip_places WHERE trip_id = ?').all(req.trip.id);
+    const existing = new Set(current.map((place) => place.id));
+    if (ids.length !== existing.size || new Set(ids).size !== ids.length || ids.some((id) => !existing.has(id))) {
+      return false;
+    }
+    const update = db.prepare('UPDATE trip_places SET sort = ? WHERE trip_id = ? AND id = ?');
+    ids.forEach((id, index) => update.run(index, req.trip.id, id));
+    touchTrip(req.trip.id);
+    return true;
+  });
+  if (!reorder()) return res.status(409).json({ error: tripMessages.placeOrderChanged });
+  const places = db.prepare('SELECT * FROM trip_places WHERE trip_id = ? ORDER BY sort ASC, id ASC')
+    .all(req.trip.id).map(serializePlace);
+  return res.json(places);
+});
+
 router.post('/:id/places/resolve', requireParticipant, requireGroupMember, async (req, res) => {
   try {
     return res.json(await resolvePlace(req.body?.input));
@@ -816,7 +838,8 @@ router.post('/:id/places', requireParticipant, requireGroupMember, (req, res) =>
   const data = parsed.data;
   const result = db.prepare(`
     INSERT INTO trip_places (trip_id, name, lat, lng, kind, show_weather, url, notes, sort, created_by)
-    VALUES (?, ?, ?, ?, ?, COALESCE(?, (SELECT COUNT(*) < 3 FROM trip_places WHERE trip_id = ?)), ?, ?, ?, ?)
+    VALUES (?, ?, ?, ?, ?, COALESCE(?, (SELECT COUNT(*) < 3 FROM trip_places WHERE trip_id = ?)), ?, ?,
+      COALESCE(?, (SELECT COALESCE(MAX(sort) + 1, 0) FROM trip_places WHERE trip_id = ?)), ?)
   `).run(
     req.trip.id,
     data.name,
@@ -827,7 +850,8 @@ router.post('/:id/places', requireParticipant, requireGroupMember, (req, res) =>
     req.trip.id,
     data.url ?? null,
     data.notes ?? null,
-    data.sort ?? 0,
+    data.sort ?? null,
+    req.trip.id,
     req.user.id,
   );
   const place = db.prepare('SELECT * FROM trip_places WHERE id = ?').get(Number(result.lastInsertRowid));

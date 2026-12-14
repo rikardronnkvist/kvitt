@@ -1,5 +1,6 @@
 const EARTH_RADIUS_METERS = 6_371_008.8;
 const MAX_DISTANCE_METERS = 1_000;
+export const MAX_WEATHER_PLACES = 3;
 const radians = (degrees) => degrees * Math.PI / 180;
 
 function distanceMeters(a, b) {
@@ -13,7 +14,7 @@ function distanceMeters(a, b) {
 }
 
 export function groupWeatherPlaces(places) {
-  const selected = places.filter((place) => place.show_weather);
+  const selected = places.slice(0, MAX_WEATHER_PLACES);
   const visited = new Set();
   const groups = [];
   for (let i = 0; i < selected.length; i += 1) {

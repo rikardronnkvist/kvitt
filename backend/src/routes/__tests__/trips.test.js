@@ -401,6 +401,35 @@ describe('trip proposals', () => {
     expect((await request('GET', `/api/trips/${trip.id}/places`, adminId)).body.find((place) => place.id === places[1].id).show_weather).toBe(false);
   });
 
+  it('reorders places atomically, rejects stale or unauthorized orders and appends new places', async () => {
+    const trip = await createProposal();
+    await request('POST', `/api/trips/${trip.id}/confirm`, adminId, {
+      option_id: trip.date_options[0].id, participant_ids: [adminId],
+    });
+    const ids = [];
+    for (let index = 0; index < 4; index += 1) {
+      const created = await request('POST', `/api/trips/${trip.id}/places`, adminId, { name: `Plats ${index}`, lat: 59, lng: 18 });
+      ids.push(created.body.id);
+    }
+    const order = [ids[3], ids[1], ids[0], ids[2]];
+    const path = `/api/trips/${trip.id}/places/order`;
+    const reordered = await request('PUT', path, adminId, { place_ids: order });
+    expect(reordered.status).toBe(200);
+    expect(reordered.body.map((place) => place.id)).toEqual(order);
+    expect((await request('GET', `/api/trips/${trip.id}/places`, adminId)).body.map((place) => place.id)).toEqual(order);
+    expect((await request('PUT', path, adminId, { place_ids: [ids[0], ids[0], ids[2], ids[3]] })).status).toBe(409);
+    expect((await request('PUT', path, adminId, { place_ids: ids.slice(0, 3) })).status).toBe(409);
+    expect((await request('PUT', path, adminId, { place_ids: [ids[0], ids[1], ids[2], 999999] })).status).toBe(409);
+    expect((await request('PUT', path, adminId, { place_ids: ['1'] })).status).toBe(400);
+    expect((await request('PUT', path, outsiderId, { place_ids: ids })).status).toBe(404);
+    expect((await request('GET', `/api/trips/${trip.id}/places`, adminId)).body.map((place) => place.id)).toEqual(order);
+    const added = await request('POST', `/api/trips/${trip.id}/places`, adminId, { name: 'Sist', lat: 59, lng: 18 });
+    expect((await request('GET', `/api/trips/${trip.id}/places`, adminId)).body.map((place) => place.id))
+      .toEqual([...order, added.body.id]);
+    db.prepare("UPDATE trips SET archived_at = '2027-01-01' WHERE id = ?").run(trip.id);
+    expect((await request('PUT', path, adminId, { place_ids: [...order, added.body.id] })).status).toBe(409);
+  });
+
   it('shows current forecasts even when the trip is far in the future', async () => {
     const futureDate = new Date(Date.now() + 180 * 86_400_000).toISOString().slice(0, 10);
     const now = new Date();

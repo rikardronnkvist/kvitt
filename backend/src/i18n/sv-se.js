@@ -97,6 +97,7 @@ export const tripMessages = {
   alreadyConfirmed: 'Resan är redan bekräftad.',
   dateOptionNotFound: 'Datumförslaget hittades inte.',
   placeNotFound: 'Platsen hittades inte.',
+  placeOrderChanged: 'Platslistan har ändrats. Ladda om och försök igen.',
   placeResolveFailed: 'Kunde inte läsa ut en plats från länken',
   placeholderCannotEdit: 'Platshållare kan inte lägga till platser.',
   voteNeedsMultipleDates: 'Omröstning kräver minst två datumförslag.',
