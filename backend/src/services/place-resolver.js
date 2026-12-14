@@ -1,4 +1,5 @@
 import { domainToASCII } from 'node:url';
+import { lookup } from 'node:dns/promises';
 
 const NUMBER = '[+-]?(?:\\d+(?:\\.\\d+)?|\\.\\d+)';
 const coordinatesPattern = new RegExp(`^\\s*(${NUMBER})\\s*,\\s*(${NUMBER})\\s*$`, 'u');
@@ -32,6 +33,57 @@ function canonicalHostname(hostname) {
   const ascii = domainToASCII(hostname).toLowerCase().replace(/\.+$/u, '');
   if (!ascii) throw new PlaceResolutionError();
   return ascii;
+}
+
+function parseIpv4(address) {
+  const parts = address.split('.');
+  if (parts.length !== 4) return null;
+  const nums = parts.map((part) => {
+    if (!/^\d+$/u.test(part)) return NaN;
+    return Number(part);
+  });
+  if (nums.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return null;
+  return nums;
+}
+
+function isPrivateOrSpecialIpv4(address) {
+  const octets = parseIpv4(address);
+  if (!octets) return true;
+  const [a, b] = octets;
+  if (a === 0 || a === 10 || a === 127) return true;
+  if (a === 169 && b === 254) return true;
+  if (a === 172 && b >= 16 && b <= 31) return true;
+  if (a === 192 && b === 168) return true;
+  if (a === 100 && b >= 64 && b <= 127) return true;
+  if (a >= 224) return true;
+  return false;
+}
+
+function isPrivateOrSpecialIpv6(address) {
+  const normalized = address.toLowerCase();
+  if (normalized === '::1' || normalized === '::') return true;
+  if (normalized.startsWith('fe80:')) return true;
+  if (normalized.startsWith('fc') || normalized.startsWith('fd')) return true;
+  if (normalized.startsWith('ff')) return true;
+  const mapped = normalized.match(/::ffff:(\d+\.\d+\.\d+\.\d+)$/u);
+  if (mapped) return isPrivateOrSpecialIpv4(mapped[1]);
+  return false;
+}
+
+function isPublicIp(address) {
+  if (address.includes(':')) return !isPrivateOrSpecialIpv6(address);
+  return !isPrivateOrSpecialIpv4(address);
+}
+
+async function assertPublicResolvableHostname(hostname) {
+  let records;
+  try {
+    records = await lookup(hostname, { all: true, verbatim: true });
+  } catch (error) {
+    throw new PlaceResolutionError('Host resolution failed', { cause: error });
+  }
+  if (!Array.isArray(records) || records.length === 0) throw new PlaceResolutionError();
+  if (!records.every((record) => isPublicIp(record.address))) throw new PlaceResolutionError();
 }
 
 function isAllowedShortHost(hostname) {
@@ -77,6 +129,7 @@ export async function resolvePlace(input) {
   const signal = AbortSignal.timeout(5000);
   for (let hop = 0; hop < 3; hop += 1) {
     if (!isShortUrl(url)) throw new PlaceResolutionError();
+    await assertPublicResolvableHostname(url.hostname);
     let response;
     try {
       response = await fetch(url, { redirect: 'manual', signal });
