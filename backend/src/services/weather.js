@@ -3,7 +3,9 @@ import { find as findTimeZones } from 'geo-tz/all';
 import { getTimes } from 'suncalc';
 
 const MET_FORECAST_URL = 'https://api.met.no/weatherapi/locationforecast/2.0/compact';
+const OPEN_METEO_URL = 'https://api.open-meteo.com/v1/forecast';
 const DEFAULT_CACHE_SECONDS = 60 * 60;
+const PROVIDER_TIMEOUT_MS = 10_000;
 
 export function roundCacheCoordinates(lat, lng) {
   return {
@@ -130,6 +132,127 @@ function selectForecast(forecast, startDate, endDate) {
   return startDate && endDate ? filtered : filtered.slice(0, 7);
 }
 
+function dateOffset(date, days) {
+  return new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+}
+
+function openMeteoSymbol(code, isDay) {
+  const suffix = isDay ? 'day' : 'night';
+  if (code === 0) return `clearsky_${suffix}`;
+  if (code === 1) return `fair_${suffix}`;
+  if (code === 2) return `partlycloudy_${suffix}`;
+  if (code === 3) return 'cloudy';
+  if ([45, 48].includes(code)) return 'fog';
+  if ([51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82].includes(code)) return 'rain';
+  if ([71, 73, 75, 77, 85, 86].includes(code)) return 'snow';
+  if ([95, 96, 99].includes(code)) return 'thunder';
+  return null;
+}
+
+function openMeteoSamples(payload) {
+  const hourly = payload?.hourly;
+  const fields = ['time', 'temperature_2m', 'wind_speed_10m', 'precipitation', 'weather_code', 'is_day'];
+  if (!hourly || fields.some((field) => !Array.isArray(hourly[field]) || hourly[field].length !== hourly.time.length)) {
+    throw new WeatherUnavailableError();
+  }
+  return hourly.time.flatMap((time, index) => {
+    const temperature = hourly.temperature_2m[index];
+    const wind = hourly.wind_speed_10m[index];
+    // Open-Meteo's precipitation belongs to the hour ending at its timestamp.
+    const precipitation = hourly.time[index + 1] === time + 3600 ? hourly.precipitation[index + 1] : null;
+    const code = hourly.weather_code[index];
+    const isDay = hourly.is_day[index];
+    if (![time, temperature, wind, precipitation, code, isDay].every(Number.isFinite)) return [];
+    const date = new Date(time * 1000);
+    if (!Number.isFinite(date.getTime())) return [];
+    return [{ time: date.toISOString(), temperature, wind, precipitation, symbolCode: openMeteoSymbol(code, isDay) }];
+  });
+}
+
+export async function getOpenMeteoWeather({
+  lat, lng, dbInstance = db, fetchImpl = fetch, now = new Date(),
+  timeZone = findTimeZones(lat, lng)[0],
+}) {
+  const coordinates = roundCacheCoordinates(lat, lng);
+  const formatter = weatherFormatter(timeZone);
+  const today = localParts(now, formatter).date;
+  const firstDate = dateOffset(today, -3);
+  const select = (samples) => {
+    const counts = new Map();
+    for (const sample of samples) {
+      const date = localParts(new Date(sample.time), formatter).date;
+      if (!counts.has(date)) counts.set(date, new Set());
+      counts.get(date).add(sample.time);
+    }
+    const expected = new Map();
+    const start = Date.parse(`${dateOffset(today, -5)}T00:00:00Z`);
+    for (let hour = 0; hour < 15 * 24; hour += 1) {
+      const date = localParts(new Date(start + hour * 3_600_000), formatter).date;
+      expected.set(date, (expected.get(date) ?? 0) + 1);
+    }
+    const completeDays = summarizeWeather(samples, formatter).filter((day) => counts.get(day.date).size === expected.get(day.date));
+    const history = completeDays.filter((day) => day.date >= firstDate && day.date < today);
+    const forecast = completeDays.filter((day) => day.date >= today && day.date <= dateOffset(today, 7));
+    const todayForecast = forecast.find((day) => day.date === today);
+    if (todayForecast) Object.assign(todayForecast, solarTimes(today, formatter, lat, lng));
+    return { history: history.length === 3 ? history : [], forecast };
+  };
+  const stored = dbInstance.prepare('SELECT payload, expires_at FROM weather_history_cache WHERE lat = ? AND lng = ?')
+    .get(coordinates.lat, coordinates.lng);
+  const cached = stored ? JSON.parse(stored.payload) : null;
+  const cachedWeather = () => {
+    const result = select(cached.samples);
+    if (cached.version !== 2) result.forecast = [];
+    return { ...result, time_zone: timeZone, today };
+  };
+  const currentUtcDate = now.toISOString().slice(0, 10);
+  if (cached?.version === 2 && cached.utcDate === currentUtcDate && stored.expires_at > now.toISOString()) {
+    return { ...cachedWeather(), stale: false };
+  }
+
+  let samples;
+  try {
+    const url = new URL(OPEN_METEO_URL);
+    url.searchParams.set('latitude', String(coordinates.lat));
+    url.searchParams.set('longitude', String(coordinates.lng));
+    url.searchParams.set('hourly', 'temperature_2m,wind_speed_10m,precipitation,weather_code,is_day');
+    url.searchParams.set('wind_speed_unit', 'ms');
+    url.searchParams.set('timeformat', 'unixtime');
+    url.searchParams.set('timezone', 'GMT');
+    url.searchParams.set('past_days', '5');
+    url.searchParams.set('forecast_days', '10');
+    let response;
+    try {
+      response = await fetchImpl(url, { signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS) });
+    } catch {
+      throw new WeatherUnavailableError();
+    }
+    if (!response.ok) throw new WeatherUnavailableError();
+    let payload;
+    try {
+      payload = await response.json();
+    } catch {
+      throw new WeatherUnavailableError();
+    }
+    samples = openMeteoSamples(payload);
+    const selected = select(samples);
+    if (!selected.history.length && !selected.forecast.length) throw new WeatherUnavailableError();
+  } catch (error) {
+    if (!(error instanceof WeatherUnavailableError)) throw error;
+    if (cached?.samples) {
+      const selected = cachedWeather();
+      if (selected.history.length || selected.forecast.length) return { ...selected, stale: true };
+    }
+    throw new WeatherUnavailableError();
+  }
+  dbInstance.prepare(`
+    INSERT INTO weather_history_cache (lat, lng, payload, expires_at) VALUES (?, ?, ?, ?)
+    ON CONFLICT(lat, lng) DO UPDATE SET payload = excluded.payload, expires_at = excluded.expires_at
+  `).run(coordinates.lat, coordinates.lng, JSON.stringify({ version: 2, utcDate: currentUtcDate, samples }),
+    new Date(now.getTime() + DEFAULT_CACHE_SECONDS * 1000).toISOString());
+  return { ...select(samples), time_zone: timeZone, today, stale: false };
+}
+
 export class WeatherUnavailableError extends Error {
   constructor() {
     super('Weather provider unavailable');
@@ -185,7 +308,7 @@ export async function getWeatherForecast({
     const url = new URL(MET_FORECAST_URL);
     url.searchParams.set('lat', String(coordinates.lat));
     url.searchParams.set('lon', String(coordinates.lng));
-    response = await fetchImpl(url, { headers });
+    response = await fetchImpl(url, { headers, signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS) });
   } catch {
     if (cache) return cachedResult(true);
     throw new WeatherUnavailableError();

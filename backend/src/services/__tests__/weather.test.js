@@ -2,6 +2,7 @@ import Database from 'better-sqlite3';
 import { describe, expect, it, vi } from 'vitest';
 import {
   getWeatherForecast,
+  getOpenMeteoWeather,
   normalizeWeatherForecast,
   roundCacheCoordinates,
 } from '../weather.js';
@@ -17,8 +18,27 @@ function createDb() {
       last_modified TEXT,
       PRIMARY KEY (lat, lng)
     );
+    CREATE TABLE weather_history_cache (
+      lat REAL NOT NULL,
+      lng REAL NOT NULL,
+      payload TEXT NOT NULL,
+      expires_at TEXT NOT NULL,
+      PRIMARY KEY (lat, lng)
+    );
   `.replace('lng REAL NOT NOT NULL', 'lng REAL NOT NULL'));
   return db;
+}
+
+function historyPayload() {
+  const time = Array.from({ length: 360 }, (_, hour) => Date.parse('2027-05-01T00:00:00Z') / 1000 + hour * 3600);
+  return { hourly: {
+    time,
+    temperature_2m: time.map((_, hour) => hour % 24),
+    wind_speed_10m: time.map(() => 4),
+    precipitation: time.map(() => 0.1),
+    weather_code: time.map((_, hour) => hour % 24 < 12 ? 2 : 61),
+    is_day: time.map((_, hour) => Number(hour % 24 >= 6 && hour % 24 < 18)),
+  } };
 }
 
 function providerPayload() {
@@ -68,6 +88,88 @@ function cachePayload() {
 }
 
 describe('weather service', () => {
+  it('fetches three local historical days, normalizes them and caches them separately', async () => {
+    const db = createDb();
+    const fetchImpl = vi.fn().mockResolvedValue(mockResponse({ payload: historyPayload() }));
+    const options = { lat: 59, lng: 18, timeZone: 'Europe/Stockholm', dbInstance: db, fetchImpl, now: new Date('2027-05-06T12:00:00Z') };
+    const result = await getOpenMeteoWeather(options);
+    expect(result.stale).toBe(false);
+    expect(result.history.map((day) => day.date)).toEqual(['2027-05-03', '2027-05-04', '2027-05-05']);
+    expect(result.history[0]).toMatchObject({
+      min_temp: 0, max_temp: 23, precip_mm: 2.4, wind_max: 4,
+      periods: { night: 'partlycloudy_night', morning: 'partlycloudy_day', afternoon: 'rain', evening: 'rain' },
+    });
+    expect(result.forecast.map((day) => day.date)).toEqual([
+      '2027-05-06', '2027-05-07', '2027-05-08', '2027-05-09',
+      '2027-05-10', '2027-05-11', '2027-05-12', '2027-05-13',
+    ]);
+    expect(result.forecast[0]).toMatchObject({ min_temp: 0, max_temp: 23, precip_mm: 2.4, wind_max: 4 });
+    const url = fetchImpl.mock.calls[0][0];
+    expect(url.hostname).toBe('api.open-meteo.com');
+    expect(url.searchParams.get('wind_speed_unit')).toBe('ms');
+    expect(url.searchParams.get('timeformat')).toBe('unixtime');
+    expect(url.searchParams.get('forecast_days')).toBe('10');
+    expect(await getOpenMeteoWeather(options)).toEqual(result);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns stale historical data on provider failure and reports missing history', async () => {
+    const db = createDb();
+    const options = { lat: 59, lng: 18, timeZone: 'UTC', dbInstance: db, now: new Date('2027-05-06T12:00:00Z') };
+    await getOpenMeteoWeather({ ...options, fetchImpl: vi.fn().mockResolvedValue(mockResponse({ payload: historyPayload() })) });
+    const stale = await getOpenMeteoWeather({ ...options, now: new Date('2027-05-06T14:00:00Z'), fetchImpl: vi.fn().mockRejectedValue(new Error('down')) });
+    expect(stale.stale).toBe(true);
+    expect(stale.history).toHaveLength(3);
+    await expect(getOpenMeteoWeather({ ...options, dbInstance: createDb(), fetchImpl: vi.fn().mockResolvedValue(mockResponse({ payload: { hourly: {} } })) }))
+      .rejects.toMatchObject({ status: 503 });
+    const incomplete = historyPayload();
+    incomplete.hourly.temperature_2m[60] = null;
+    const partial = await getOpenMeteoWeather({ ...options, dbInstance: createDb(), fetchImpl: vi.fn().mockResolvedValue(mockResponse({ payload: incomplete })) });
+    expect(partial.history).toEqual([]);
+    expect(partial.forecast).toHaveLength(8);
+    await expect(getOpenMeteoWeather({ ...options, now: new Date('2027-05-20T14:00:00Z'), fetchImpl: vi.fn().mockRejectedValue(new Error('down')) }))
+      .rejects.toMatchObject({ status: 503 });
+  });
+
+  it('accepts a 23-hour historical day across daylight saving time', async () => {
+    const payload = historyPayload();
+    payload.hourly.time = payload.hourly.time.map((_, hour) => Date.parse('2027-03-25T00:00:00Z') / 1000 + hour * 3600);
+    const result = await getOpenMeteoWeather({
+      lat: 59, lng: 18, timeZone: 'Europe/Stockholm', dbInstance: createDb(),
+      fetchImpl: vi.fn().mockResolvedValue(mockResponse({ payload })), now: new Date('2027-03-30T12:00:00Z'),
+    });
+
+    expect(result.history.map((day) => day.date)).toEqual(['2027-03-27', '2027-03-28', '2027-03-29']);
+    expect(result.history[1].precip_mm).toBe(2.3);
+  });
+
+  it('attributes Open-Meteo precipitation to the preceding hour', async () => {
+    const payload = historyPayload();
+    payload.hourly.precipitation.fill(0);
+    const midnight = payload.hourly.time.indexOf(Date.parse('2027-05-07T00:00:00Z') / 1000);
+    payload.hourly.precipitation[midnight] = 5;
+    const result = await getOpenMeteoWeather({
+      lat: 59, lng: 18, timeZone: 'UTC', dbInstance: createDb(),
+      fetchImpl: vi.fn().mockResolvedValue(mockResponse({ payload })), now: new Date('2027-05-06T12:00:00Z'),
+    });
+    expect(result.forecast[0].precip_mm).toBe(5);
+    expect(result.forecast[1].precip_mm).toBe(0);
+  });
+
+  it('uses a legacy history-only cache as stale history, not as a forecast', async () => {
+    const db = createDb();
+    const options = { lat: 59, lng: 18, timeZone: 'UTC', dbInstance: db, now: new Date('2027-05-06T12:00:00Z') };
+    await getOpenMeteoWeather({ ...options, fetchImpl: vi.fn().mockResolvedValue(mockResponse({ payload: historyPayload() })) });
+    const row = db.prepare('SELECT payload FROM weather_history_cache').get();
+    const payload = JSON.parse(row.payload);
+    delete payload.version;
+    db.prepare('UPDATE weather_history_cache SET payload = ?').run(JSON.stringify(payload));
+    const fallback = await getOpenMeteoWeather({ ...options, fetchImpl: vi.fn().mockRejectedValue(new Error('down')) });
+    expect(fallback.stale).toBe(true);
+    expect(fallback.history).toHaveLength(3);
+    expect(fallback.forecast).toEqual([]);
+  });
+
   it('normalizes MET timeseries into a daily summary', () => {
     expect(normalizeWeatherForecast(providerPayload())).toEqual([
       {

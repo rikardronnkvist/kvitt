@@ -413,8 +413,17 @@ describe('trip proposals', () => {
       name: 'Test', lat: 27.7172, lng: 85.324,
     });
     vi.stubEnv('WEATHER_USER_AGENT', 'Kvitt test');
+    db.prepare('DELETE FROM weather_history_cache WHERE lat = ? AND lng = ?').run(27.717, 85.324);
+    db.prepare('DELETE FROM weather_cache WHERE lat = ? AND lng = ?').run(27.717, 85.324);
+    const utcMidnight = Date.parse(`${now.toISOString().slice(0, 10)}T00:00:00Z`);
+    const time = Array.from({ length: 360 }, (_, hour) => (utcMidnight - 5 * 86_400_000) / 1000 + hour * 3600);
     const originalFetch = globalThis.fetch;
+    const openResponse = () => Promise.resolve(new Response(JSON.stringify({ hourly: {
+      time, temperature_2m: time.map(() => 10), wind_speed_10m: time.map(() => 3),
+      precipitation: time.map(() => 0), weather_code: time.map(() => 0), is_day: time.map(() => 1),
+    } }), { status: 200 }));
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation((input, options) => {
+      if (String(input).startsWith('https://api.open-meteo.com/')) return openResponse();
       if (!String(input).startsWith('https://api.met.no/')) return originalFetch(input, options);
       return Promise.resolve(new Response(JSON.stringify({
         properties: { timeseries: [{ time: now.toISOString(), data: { instant: { details: { air_temperature: 10, wind_speed: 3 } } } }] },
@@ -423,8 +432,34 @@ describe('trip proposals', () => {
     try {
       const response = await request('GET', `/api/trips/${trip.id}/places/${place.body.id}/weather`, adminId);
       expect(response.status).toBe(200);
-      expect(response.body.forecast.map((day) => day.date)).toEqual([today]);
+      expect(response.body.forecast).toHaveLength(4);
+      expect(response.body.forecast.at(-1).date).toBe(today);
       expect(response.body.time_zone).toBe('Asia/Kathmandu');
+      expect(response.body.history_unavailable).toBe(false);
+      expect(response.body.open_meteo_forecast).toHaveLength(8);
+      expect(response.body.open_meteo_forecast[0].date).toBe(today);
+      expect(response.body.yr_unavailable).toBe(false);
+      db.prepare('DELETE FROM weather_history_cache WHERE lat = ? AND lng = ?').run(27.717, 85.324);
+      fetchSpy.mockImplementation((input, options) => {
+        if (String(input).startsWith('https://api.open-meteo.com/')) return Promise.reject(new Error('offline'));
+        return originalFetch(input, options);
+      });
+      const unavailable = await request('GET', `/api/trips/${trip.id}/places/${place.body.id}/weather`, adminId);
+      expect(unavailable.status).toBe(200);
+      expect(unavailable.body.history_unavailable).toBe(true);
+      expect(unavailable.body.open_meteo_unavailable).toBe(true);
+      expect(unavailable.body.forecast.map((day) => day.date)).toEqual([today]);
+      db.prepare('DELETE FROM weather_cache WHERE lat = ? AND lng = ?').run(27.717, 85.324);
+      fetchSpy.mockImplementation((input, options) => {
+        if (String(input).startsWith('https://api.open-meteo.com/')) return openResponse();
+        if (String(input).startsWith('https://api.met.no/')) return Promise.reject(new Error('offline'));
+        return originalFetch(input, options);
+      });
+      const noYr = await request('GET', `/api/trips/${trip.id}/places/${place.body.id}/weather`, adminId);
+      expect(noYr.status).toBe(200);
+      expect(noYr.body.yr_unavailable).toBe(true);
+      expect(noYr.body.open_meteo_forecast).toHaveLength(8);
+      expect(noYr.body.forecast).toHaveLength(3);
       expect(fetchSpy).toHaveBeenCalled();
     } finally {
       fetchSpy.mockRestore();

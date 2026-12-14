@@ -449,24 +449,31 @@ function WeatherView({ base, onError }) {
   return (
     <section className="flex flex-col gap-4" aria-label={t('trip.weather')}>
       <p className="m-0 text-sm text-secondary">{t('trip.weatherForecastPeriod')}</p>
+      <p className="m-0 text-xs text-secondary">{t('trip.weatherModelsNote')}</p>
       {groups.map((group) => {
         const result = weather[group[0].id];
         return (
           <article key={group[0].id} className="card flex flex-col gap-3 p-4">
             <div className="flex items-start justify-between gap-3">
               <h2 className="m-0 text-base font-semibold">{placeNames.format(group.map((place) => place.name))}</h2>
-              {result?.stale && <span className="text-xs text-secondary">{t('trip.weatherStale')}</span>}
+              {result?.stale && <span className="text-xs text-secondary">{t('trip.weatherYrStale')}</span>}
             </div>
+            {result?.history_unavailable && <p className="m-0 text-sm text-secondary">{t('trip.weatherHistoryUnavailable')}</p>}
+            {result?.history_stale && !result?.open_meteo_stale && <p className="m-0 text-sm text-secondary">{t('trip.weatherHistoryStale')}</p>}
+            {result?.open_meteo_stale && <p className="m-0 text-sm text-secondary">{t('trip.weatherOpenMeteoStale')}</p>}
+            {result?.yr_unavailable && <p className="m-0 text-sm text-secondary">{t('trip.weatherYrUnavailable')}</p>}
+            {result?.open_meteo_unavailable && <p className="m-0 text-sm text-secondary">{t('trip.weatherOpenMeteoUnavailable')}</p>}
             {result?.error ? (
               <p className="m-0 text-sm text-secondary">{result.error}</p>
-            ) : result?.forecast?.length ? (
-              <WeatherForecast forecast={result.forecast} today={result.today} />
+            ) : result?.forecast?.length || result?.open_meteo_forecast?.length ? (
+              <WeatherForecast forecast={result.forecast} openMeteoForecast={result.open_meteo_forecast} today={result.today} />
             ) : (
               <p className="m-0 text-sm text-secondary">{t('trip.weatherNoForecast')}</p>
             )}
           </article>
         );
       })}
+      <p className="m-0 text-xs text-secondary">{t('trip.weatherHistorySource')} <a href="https://open-meteo.com/" target="_blank" rel="noreferrer" className="underline">Open-Meteo</a></p>
     </section>
   );
 }

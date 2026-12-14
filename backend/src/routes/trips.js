@@ -11,7 +11,7 @@ import { calculateMemberBalances } from '../utils/balance.js';
 import { getFrontendPublicOrigin, getTrippPublicOrigin } from '../utils/public-origin.js';
 import { tripMessages } from '../i18n/sv-se.js';
 import { renameGroupAndLinkedTrip, uniqueTripSlug } from '../utils/trip-group.js';
-import { getWeatherForecast, WeatherUnavailableError } from '../services/weather.js';
+import { getWeatherForecast, getOpenMeteoWeather, WeatherUnavailableError } from '../services/weather.js';
 import { PlaceResolutionError, resolvePlace } from '../services/place-resolver.js';
 
 const router = express.Router();
@@ -884,18 +884,32 @@ router.get('/:id/places/:placeId/weather', requireParticipant, requireGroupMembe
     return res.status(404).json({ error: tripMessages.invalidData });
   }
 
-  try {
-    const result = await getWeatherForecast({
-      lat: place.lat,
-      lng: place.lng,
-    });
-    return res.json({ ...result, forecast: result.forecast });
-  } catch (error) {
-    if (error instanceof WeatherUnavailableError) {
-      return res.status(503).json({ error: tripMessages.weatherUnavailable });
+  const options = { lat: place.lat, lng: place.lng, now: new Date() };
+  const optionalWeather = async (operation) => {
+    try {
+      return await operation(options);
+    } catch (error) {
+      if (error instanceof WeatherUnavailableError) return null;
+      throw error;
     }
-    throw error;
-  }
+  };
+  const [yr, openMeteo] = await Promise.all([
+    optionalWeather(getWeatherForecast),
+    optionalWeather(getOpenMeteoWeather),
+  ]);
+  if (!yr && !openMeteo) return res.status(503).json({ error: tripMessages.weatherUnavailable });
+  return res.json({
+    forecast: [...(openMeteo?.history ?? []), ...(yr?.forecast ?? [])],
+    stale: yr?.stale ?? false,
+    time_zone: (yr ?? openMeteo).time_zone,
+    today: (yr ?? openMeteo).today,
+    yr_unavailable: !yr || !yr.forecast.length,
+    open_meteo_forecast: openMeteo?.forecast ?? [],
+    open_meteo_unavailable: !openMeteo?.forecast.length,
+    open_meteo_stale: openMeteo?.stale ?? false,
+    history_unavailable: !openMeteo?.history.length,
+    history_stale: Boolean(openMeteo?.stale && openMeteo.history.length),
+  });
 });
 
 export default router;
