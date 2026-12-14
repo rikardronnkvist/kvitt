@@ -148,6 +148,12 @@
   "trip": {
     "navigation": "Resemeny",
     "overview": "Översikt",
+    "details": "Reseinformation",
+    "notes": "Anteckningar",
+    "notesEdit": "Redigera anteckningar",
+    "notesEmpty": "Inga anteckningar ännu.",
+    "markdownHint": "Skriv med Markdown.",
+    "markdownImage": "Öppna bild",
     "lists": "Listor",
     "listsUpcoming": "Upcoming Feature",
     "places": "Platser",

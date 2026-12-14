@@ -51,6 +51,7 @@ export default function NewTrip() {
       </label>
       <label className="flex flex-col gap-1 text-sm font-semibold" htmlFor="trip-description">
         {t('newTrip.description')}
+        <span className="text-xs font-normal text-secondary">{t('trip.markdownHint')}</span>
         <textarea id="trip-description" className="field font-normal" rows={3} maxLength={1000} placeholder={t('newTrip.descriptionPlaceholder')} value={form.description} onChange={update('description')} />
       </label>
 

@@ -22,7 +22,9 @@ Cleanup runs in a database transaction. Removal counts and failures are logged i
 ### Tripp API compatibility
 The `response_deadline` field is no longer part of the Tripp API: it is ignored in create/update requests and omitted from trip and invitation responses. Existing SQLite databases can retain the unused nullable column; no destructive migration is required.
 
-`PATCH /api/trips/:id` accepts a `description` of up to 1,000 characters; surrounding whitespace is trimmed, and an empty string or `null` clears it. Trip admins can edit proposals; editing a confirmed linked trip also requires ownership of its Kvitt group. Archived trips and groups remain read-only. Trip responses expose `can_edit_description` for this permission.
+Trip descriptions support Markdown, up to 1,000 characters; an empty or whitespace-only string or `null` clears the description. Only the trip creator can edit a proposal's description; after confirmation, only the linked Kvitt group owner can edit it. Trip responses expose `can_edit_description` for this permission. Markdown images are displayed as links rather than loaded automatically.
+
+Trip participants can view and edit shared Markdown notes on the overview. `PUT /api/trips/:id/notes` accepts `notes` and `previous_notes` (each a string up to 10,000 characters or `null`); an empty `notes` string clears the notes. The previous value is required to detect concurrent edits, which are rejected with HTTP 409 without overwriting either editor's work. Archived trips and linked groups remain read-only. Trip responses include `notes` and `can_edit_notes`.
 
 Changing or clearing `theme_color` through `PATCH /api/groups/:id` requires group ownership. Linked trip responses include `group.is_owner` for the caller and expose `can_update_theme` only for the group's owner; proposal themes remain editable by trip admins.
 

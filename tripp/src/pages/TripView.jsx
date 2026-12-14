@@ -11,7 +11,9 @@ import DateRangeFields from '../components/DateRangeFields.jsx';
 import ErrorText from '../components/ErrorText.jsx';
 import KvittBalancePanel from '../components/KvittBalancePanel.jsx';
 import KvittTransactions from '../components/KvittTransactions.jsx';
+import MarkdownText from '../components/MarkdownText.jsx';
 import ModalShell from '../components/ModalShell.jsx';
+import TripNotes from '../components/TripNotes.jsx';
 import WeatherForecast from '../components/WeatherForecast.jsx';
 import { formatRange, formatRangeDetail } from '../lib/format.js';
 import { getCurrentUserId } from '../lib/session.js';
@@ -37,6 +39,43 @@ function Section({ title, children }) {
     <section className="flex flex-col gap-2">
       <h2 className="m-0 text-sm font-semibold uppercase tracking-wide text-secondary">{title}</h2>
       {children}
+    </section>
+  );
+}
+
+function TripSummaryDetails({ trip }) {
+  const isProposal = trip.status === 'proposal';
+  return (
+    <section className="grid gap-4 md:grid-cols-[minmax(0,1.2fr)_minmax(18rem,0.8fr)]" aria-label={t('trip.details')}>
+      <section className="trip-summary-panel rounded-[1.75rem] border p-4">
+        <h2 className="m-0 text-sm font-semibold uppercase tracking-wide text-secondary">{t('trip.participantsTitle')}</h2>
+        <ul className="m-0 mt-2 flex list-none flex-col gap-2 p-0">
+          {[...trip.participants].sort((a, b) => a.full_name.localeCompare(b.full_name, 'sv-SE')).map((person) => (
+            <li key={person.id} className="flex min-w-0 items-center gap-2">
+              <Avatar person={person} size={24} />
+              <span className="min-w-0 flex-1 break-words text-sm font-semibold">{person.full_name}</span>
+              {isProposal && (
+                <span className="shrink-0 text-xs" style={{ color: answerColor[person.interest] || 'var(--text-secondary)' }}>
+                  {person.interest ? interestLabels[person.interest] : t('trip.noInterestAnswer')}
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+      </section>
+      <section className="trip-summary-panel rounded-lg border p-4">
+        <h2 className="m-0 text-sm font-semibold uppercase tracking-wide text-secondary">
+          {isProposal ? t('trips.dateLabel') : t('trip.confirmedTitle')}
+        </h2>
+        <p className="m-0 mt-3 flex items-start gap-2 text-sm font-semibold">
+          <CalendarDays size={18} className="shrink-0" aria-hidden="true" />
+          {isProposal
+            ? trip.date_options.length === 1
+              ? `${formatRange(trip.date_options[0].start_date, trip.date_options[0].end_date)} · ${formatRangeDetail(trip.date_options[0].start_date, trip.date_options[0].end_date)}`
+              : t('trips.datesOpen')
+            : `${formatRange(trip.start_date, trip.end_date)} · ${formatRangeDetail(trip.start_date, trip.end_date)}`}
+        </p>
+      </section>
     </section>
   );
 }
@@ -759,7 +798,7 @@ export default function TripView() {
                   {isArchived ? t('trip.archivedStatus') : isProposal ? t('trips.statusProposal') : t('trips.statusConfirmed')}
                 </span>
               </div>
-              {trip.description && <p className="m-0 whitespace-pre-line text-sm">{trip.description}</p>}
+              {trip.description && <MarkdownText>{trip.description}</MarkdownText>}
             </div>
             <div className="flex flex-wrap gap-2">
               {isProposal && !isArchived && canEditSettings && (
@@ -774,41 +813,20 @@ export default function TripView() {
               {isProposal && archivedActions}
             </div>
           </div>
-          <div className="grid gap-4 md:grid-cols-[minmax(0,1.2fr)_minmax(18rem,0.8fr)]">
-            <section className="trip-summary-panel rounded-[1.75rem] border p-4">
-              <h2 className="m-0 text-sm font-semibold uppercase tracking-wide text-secondary">{t('trip.participantsTitle')}</h2>
-              <ul className="m-0 mt-2 flex list-none flex-col gap-2 p-0">
-                {[...trip.participants].sort((a, b) => a.full_name.localeCompare(b.full_name, 'sv-SE')).map((person) => (
-                  <li key={person.id} className="flex min-w-0 items-center gap-2">
-                    <Avatar person={person} size={24} />
-                    <span className="min-w-0 flex-1 break-words text-sm font-semibold">
-                      {person.full_name}
-                    </span>
-                    {isProposal && (
-                      <span className="shrink-0 text-xs" style={{ color: answerColor[person.interest] || 'var(--text-secondary)' }}>
-                        {person.interest ? interestLabels[person.interest] : t('trip.noInterestAnswer')}
-                      </span>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </section>
-            <section className="trip-summary-panel rounded-lg border p-4">
-              <h2 className="m-0 text-sm font-semibold uppercase tracking-wide text-secondary">
-                {isProposal ? t('trips.dateLabel') : t('trip.confirmedTitle')}
-              </h2>
-              <p className="m-0 mt-3 flex items-start gap-2 text-sm font-semibold">
-                <CalendarDays size={18} className="shrink-0" aria-hidden="true" />
-                {isProposal
-                  ? trip.date_options.length === 1
-                    ? `${formatRange(trip.date_options[0].start_date, trip.date_options[0].end_date)} · ${formatRangeDetail(trip.date_options[0].start_date, trip.date_options[0].end_date)}`
-                    : t('trips.datesOpen')
-                  : `${formatRange(trip.start_date, trip.end_date)} · ${formatRangeDetail(trip.start_date, trip.end_date)}`}
-              </p>
-            </section>
-          </div>
+          {isProposal && <TripSummaryDetails trip={trip} />}
         </div>
       </section>}
+
+      {(!isConfirmed || activeView === 'overview') && (
+        <TripNotes key={trip.id} notes={trip.notes} canEdit={trip.can_edit_notes} onSave={async (notes, previousNotes) => {
+          try {
+            setTrip(await put(`${base}/notes`, { notes, previous_notes: previousNotes }));
+          } catch (err) {
+            if (err.status === 409) setTrip(await get(base));
+            throw err;
+          }
+        }} />
+      )}
 
       {isConfirmed && activeView === 'overview' && <OverviewWeather key={base} base={base} />}
 
@@ -859,6 +877,7 @@ export default function TripView() {
 
       <ErrorText message={error} />
       {isArchived && (!isConfirmed || activeView === 'overview' || activeView === 'settings') && <p className="m-0 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4 text-sm text-secondary">{t('trip.archivedNotice')}</p>}
+      {isConfirmed && activeView === 'overview' && <TripSummaryDetails trip={trip} />}
 
       {isConfirmed && activeView === 'settings' && (
         <h1 className="m-0 text-2xl font-bold">{t('trip.settingsTitle')}</h1>
@@ -885,11 +904,12 @@ export default function TripView() {
             {trip.can_edit_description && (
               <form className="flex flex-col items-start gap-3" onSubmit={(event) => {
                 event.preventDefault();
-                run(() => patch(base, { description: descriptionDraft.trim() || null }), (result) => setDescriptionDraft(result.description ?? ''));
+                run(() => patch(base, { description: descriptionDraft.trim() ? descriptionDraft : null }), (result) => setDescriptionDraft(result.description ?? ''));
               }}>
                 <label htmlFor="trip-description" className="text-sm font-semibold">{t('newTrip.description')}</label>
+                <p className="m-0 text-sm text-secondary">{t('trip.markdownHint')}</p>
                 <textarea id="trip-description" className="field" rows={4} maxLength={1000} value={descriptionDraft} onChange={(event) => setDescriptionDraft(event.target.value)} disabled={busy} />
-                <button type="submit" className="btn-secondary" disabled={busy || descriptionDraft.trim() === (trip.description ?? '').trim()}>{t('common.save')}</button>
+                <button type="submit" className="btn-secondary" disabled={busy || descriptionDraft === (trip.description ?? '')}>{t('common.save')}</button>
               </form>
             )}
             {trip.can_update_theme && (

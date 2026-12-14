@@ -93,6 +93,8 @@ export const tripMessages = {
   invalidData: 'Ogiltiga uppgifter för resan.',
   invalidDateRange: 'Slutdatum måste vara samma dag som eller efter startdatum.',
   adminRequired: 'Endast resans administratörer kan göra detta.',
+  descriptionOwnerRequired: 'Endast resans ägare kan redigera beskrivningen.',
+  notesChanged: 'Anteckningarna har ändrats av någon annan. Kopiera din text och öppna redigeringen igen.',
   notProposal: 'Resan är redan bekräftad.',
   alreadyConfirmed: 'Resan är redan bekräftad.',
   dateOptionNotFound: 'Datumförslaget hittades inte.',

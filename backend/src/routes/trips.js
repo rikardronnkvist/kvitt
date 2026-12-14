@@ -47,6 +47,8 @@ function daysBetween(start, end) {
 const isoDate = z.string().trim().refine(isValidIsoDate);
 const optionalText = (max) => z.string().trim().max(max).optional().nullable()
   .transform((value) => (value ? value : null));
+const optionalMarkdown = (max) => z.string().max(max).optional().nullable()
+  .transform((value) => (value === undefined ? undefined : value?.trim() ? value : null));
 
 const dateRange = z.object({
   start_date: isoDate,
@@ -61,14 +63,14 @@ const answerSchema = z.enum(['yes', 'maybe', 'no']);
 const createTripSchema = z.object({
   name: z.string().trim().min(1).max(80),
   area: optionalText(120),
-  description: optionalText(1000),
+  description: optionalMarkdown(1000),
   date_options: z.array(dateRange).min(1).max(MAX_DATE_OPTIONS),
 });
 
 const updateTripSchema = z.object({
   name: z.string().trim().min(1).max(100).optional(),
   area: optionalText(120),
-  description: optionalText(1000),
+  description: optionalMarkdown(1000),
   theme_color: z.string().trim().max(50).nullable().optional(),
 });
 
@@ -87,6 +89,10 @@ const placeSchema = z.object({
 });
 const updatePlaceSchema = placeSchema.partial();
 const placeOrderSchema = z.object({ place_ids: z.array(z.number().int().positive()).min(1) });
+const notesSchema = z.object({
+  notes: z.string().max(10000).nullable(),
+  previous_notes: z.string().max(10000).nullable(),
+});
 
 const confirmSchema = z.object({
   option_id: z.number().int().positive().optional(),
@@ -109,7 +115,7 @@ function parseTripId(value) {
 
 function getTrip(tripId) {
   return db.prepare(`
-    SELECT t.id, t.name, t.slug, t.area, t.description, t.theme_color, t.status, t.group_id, t.start_date, t.end_date,
+    SELECT t.id, t.name, t.slug, t.area, t.description, t.notes, t.theme_color, t.status, t.group_id, t.start_date, t.end_date,
            t.created_by, t.created_at, t.confirmed_at, t.archived_at,
            g.slug AS group_slug, g.name AS group_name, g.theme_color AS group_theme_color,
            g.archived_at AS group_archived_at, g.created_by AS group_created_by
@@ -187,6 +193,12 @@ function getActiveInvite(tripId) {
   `).get(tripId);
 }
 
+function canEditDescription(trip, userId) {
+  if (trip.archived_at || trip.group_archived_at) return false;
+  const ownerId = trip.group_id ? trip.group_created_by : trip.created_by;
+  return ownerId !== null && Number(ownerId) === Number(userId);
+}
+
 function buildInviteUrl(token) {
   const origin = getTrippPublicOrigin();
   return origin ? `${origin}/join/${token}` : null;
@@ -251,11 +263,13 @@ function serializeTrip(trip, userId, role) {
     slug: trip.slug,
     area: trip.area,
     description: trip.description,
+    notes: trip.notes,
     theme_color: trip.group_id ? trip.group_theme_color : trip.theme_color,
     theme_reference_id: trip.group_id ?? trip.id,
     can_update_theme: canUpdateTheme,
     can_rename: canEditDetails,
-    can_edit_description: canEditDetails,
+    can_edit_description: canEditDescription(trip, userId),
+    can_edit_notes: !trip.archived_at && !trip.group_archived_at,
     can_manage_archive: canManageArchive,
     can_archive: canManageArchive && !trip.archived_at && (!trip.group_id || (groupBalances !== null && groupBalances.every((member) => member.balance === 0))),
     archived_at: trip.archived_at,
@@ -340,7 +354,7 @@ router.post('/', (req, res) => {
     const result = db.prepare(`
       INSERT INTO trips (name, slug, area, description, created_by)
       VALUES (?, ?, ?, ?, ?)
-    `).run(data.name, uniqueTripSlug(data.name), data.area, data.description, req.user.id);
+    `).run(data.name, uniqueTripSlug(data.name), data.area, data.description ?? null, req.user.id);
     const tripId = Number(result.lastInsertRowid);
     db.prepare("INSERT INTO trip_participants (trip_id, user_id, role, interest) VALUES (?, ?, 'admin', 'yes')").run(tripId, req.user.id);
     for (const option of data.date_options) {
@@ -406,10 +420,35 @@ function changeTripArchive(req, res, archive) {
 router.post('/:id/archive', requireParticipant, requireTripAdmin, (req, res) => changeTripArchive(req, res, true));
 router.post('/:id/unarchive', requireParticipant, requireTripAdmin, (req, res) => changeTripArchive(req, res, false));
 
-router.patch('/:id', requireParticipant, requireTripAdmin, (req, res) => {
+router.put('/:id/notes', requireParticipant, (req, res) => {
+  if (req.trip.group_archived_at) return res.status(409).json({ error: tripMessages.groupArchived });
+  const parsed = notesSchema.safeParse(req.body);
+  if (!parsed.success) return badRequest(res, parsed);
+  const { notes, previous_notes: previousNotes } = parsed.data;
+  const result = db.prepare(`
+    UPDATE trips SET notes = ?, updated_at = CURRENT_TIMESTAMP
+    WHERE id = ? AND notes IS ?
+  `).run(notes === '' ? null : notes, req.trip.id, previousNotes);
+  if (!result.changes) return res.status(409).json({ error: tripMessages.notesChanged });
+  return res.json(serializeTrip(getTrip(req.trip.id), req.user.id, req.tripRole));
+});
+
+router.patch('/:id', requireParticipant, (req, res) => {
   const parsed = updateTripSchema.safeParse(req.body);
   if (!parsed.success) {
     return badRequest(res, parsed);
+  }
+
+  const editingDescription = Object.hasOwn(req.body ?? {}, 'description');
+  const editingOtherFields = ['name', 'area', 'theme_color'].some((key) => Object.hasOwn(req.body ?? {}, key));
+  if (editingDescription && req.trip.group_archived_at) {
+    return res.status(409).json({ error: tripMessages.groupArchived });
+  }
+  if (editingDescription && !canEditDescription(req.trip, req.user.id)) {
+    return res.status(403).json({ error: tripMessages.descriptionOwnerRequired });
+  }
+  if (req.tripRole !== 'admin' && (!editingDescription || editingOtherFields)) {
+    return res.status(403).json({ error: tripMessages.adminRequired });
   }
 
   if (req.trip.status !== 'proposal') {

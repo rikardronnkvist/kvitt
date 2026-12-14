@@ -640,6 +640,7 @@ function createTripSchema() {
       slug TEXT,
       area TEXT,
       description TEXT,
+      notes TEXT,
       theme_color TEXT,
       status TEXT NOT NULL DEFAULT 'proposal' CHECK (status IN ('proposal', 'confirmed')),
       group_id INTEGER UNIQUE REFERENCES groups(id) ON DELETE SET NULL,
@@ -780,6 +781,9 @@ function createTripSchema() {
   }
   if (!tableHasColumn(db.prepare('PRAGMA table_info(trips)').all(), 'theme_color')) {
     db.exec('ALTER TABLE trips ADD COLUMN theme_color TEXT');
+  }
+  if (!tableHasColumn(db.prepare('PRAGMA table_info(trips)').all(), 'notes')) {
+    db.exec('ALTER TABLE trips ADD COLUMN notes TEXT');
   }
   if (!tableHasColumn(db.prepare('PRAGMA table_info(trips)').all(), 'slug')) {
     db.exec('ALTER TABLE trips ADD COLUMN slug TEXT');
