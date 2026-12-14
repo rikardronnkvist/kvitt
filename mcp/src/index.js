@@ -262,6 +262,24 @@ server.registerTool('list_trip_lists', {
   }
 });
 
+server.registerTool('create_trip_list', {
+  description: 'Create a shared list on a confirmed trip. Use list_trips to find the trip ID. Requires trips:write and membership in the trip and its linked group.',
+  annotations: { destructiveHint: false },
+  inputSchema: {
+    trip_id: z.coerce.number().int().positive(),
+    name: z.string().trim().min(1).max(64),
+  },
+}, async ({ trip_id: tripId, name }, extra) => {
+  try {
+    return textResult(await authenticatedRequest(extra, `/api/trips/${tripId}/lists`, {
+      method: 'POST',
+      body: JSON.stringify({ name }),
+    }));
+  } catch (error) {
+    return errorResult(error);
+  }
+});
+
 server.registerTool('add_trip_list_item', {
   description: 'Add an item to an existing shared list on a confirmed trip. Use list_trips and list_trip_lists to find the trip and list IDs. Requires trips:write and membership in the trip and its linked group.',
   annotations: { destructiveHint: false },
@@ -279,6 +297,46 @@ server.registerTool('add_trip_list_item', {
   } catch (error) {
     return errorResult(error);
   }
+});
+
+const tripListItemResponseSchema = z.object({
+  id: z.number().int().positive(),
+  text: z.string(),
+  checked: z.boolean(),
+  checked_by: z.object({ id: z.number().int().positive(), full_name: z.string() }).nullable(),
+}).passthrough();
+
+server.registerTool('add_trip_list_items', {
+  description: 'Add multiple items to an existing shared list on a confirmed trip, in order. Requires trips:write and membership in the trip and its linked group. On failure, returns added_items, the current_item with unknown outcome, and remaining_items; check the list before retrying.',
+  annotations: { destructiveHint: false },
+  inputSchema: {
+    trip_id: z.coerce.number().int().positive(),
+    list_id: z.coerce.number().int().positive(),
+    items: z.array(z.string().trim().min(1).max(64)).min(1),
+  },
+}, async ({ trip_id: tripId, list_id: listId, items }, extra) => {
+  const addedItems = [];
+  for (const [index, text] of items.entries()) {
+    try {
+      const item = await authenticatedRequest(extra, `/api/trips/${tripId}/lists/${listId}/items`, {
+        method: 'POST',
+        body: JSON.stringify({ text }),
+      });
+      addedItems.push(tripListItemResponseSchema.parse(item));
+    } catch (error) {
+      return {
+        ...textResult({
+          added_items: addedItems,
+          current_item: text,
+          current_item_status: 'unknown',
+          remaining_items: items.slice(index + 1),
+          error: error.message,
+        }),
+        isError: true,
+      };
+    }
+  }
+  return textResult(addedItems);
 });
 
 server.registerTool('list_places', {

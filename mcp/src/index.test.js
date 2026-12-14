@@ -184,8 +184,14 @@ before(async () => {
     if (req.params.tripId !== '11') return res.status(404).json({ error: 'Resan hittades inte.' });
     return res.json([{ id: 22, name: 'Att handla', items: [] }]);
   });
+  backend.post('/api/trips/:tripId/lists', (req, res) => {
+    if (req.params.tripId !== '11') return res.status(404).json({ error: 'Resan hittades inte.' });
+    return res.status(201).json({ id: 22, name: req.body.name, items: [] });
+  });
   backend.post('/api/trips/:tripId/lists/:listId/items', (req, res) => {
     if (req.params.tripId !== '11' || req.params.listId !== '22') return res.status(404).json({ error: 'Listan hittades inte.' });
+    if (req.body.text === 'Misslyckas') return res.status(500).json({ error: 'Testfel' });
+    if (req.body.text === 'Ogiltigt svar') return res.status(201).send('invalid JSON');
     return res.status(201).json({ id: 33, text: req.body.text, checked: false, checked_by: null });
   });
   backend.post('/api/trips/:tripId/places/resolve', (req, res) => {
@@ -264,6 +270,81 @@ test('rejects invalid items and propagates trip scope or membership errors', asy
   const missingList = await callTool('kvitt_pat_trip', 'add_trip_list_item', { trip_id: 11, list_id: 99, text: 'Kaffe' });
   assert.equal(missingList.isError, true);
   assert.equal(missingList.content[0].text, 'Listan hittades inte.');
+});
+
+test('creates a trip list with the caller token and validates its name', async () => {
+  const result = await callTool('kvitt_oat_trip', 'create_trip_list', { trip_id: 11, name: ' Att ta med ' });
+  assert.deepEqual(JSON.parse(result.content[0].text), { id: 22, name: 'Att ta med', items: [] });
+  assert.deepEqual(tripRequests, [{
+    method: 'POST', path: '/api/trips/11/lists', body: { name: 'Att ta med' }, authorization: 'Bearer kvitt_oat_trip',
+  }]);
+  assert.equal((await callTool('kvitt_pat_trip', 'create_trip_list', { trip_id: 11, name: ' '.repeat(3) })).isError, true);
+  assert.equal((await callTool('kvitt_pat_trip', 'create_trip_list', { trip_id: 11, name: 'x'.repeat(65) })).isError, true);
+  assert.notEqual((await callTool('kvitt_pat_trip', 'create_trip_list', { trip_id: 11, name: 'x'.repeat(64) })).isError, true);
+  const forbidden = await callTool('kvitt_pat_test', 'create_trip_list', { trip_id: 11, name: 'Nekad' });
+  assert.equal(forbidden.isError, true);
+  assert.equal(forbidden.content[0].text, 'Saknar resebehörighet.');
+  const missingTrip = await callTool('kvitt_pat_trip', 'create_trip_list', { trip_id: 99, name: 'Nekad' });
+  assert.equal(missingTrip.isError, true);
+  assert.equal(missingTrip.content[0].text, 'Resan hittades inte.');
+});
+
+test('adds multiple validated trip list items in order', async () => {
+  const args = { trip_id: 11, list_id: 22 };
+  for (const items of [[], ['Kaffe', '  '], ['Kaffe', 'x'.repeat(65)]]) {
+    assert.equal((await callTool('kvitt_pat_trip', 'add_trip_list_items', { ...args, items })).isError, true);
+  }
+  assert.equal(tripRequests.length, 0);
+  const result = await callTool('kvitt_oat_trip', 'add_trip_list_items', { ...args, items: [' Kaffe ', 'x'.repeat(64)] });
+  assert.deepEqual(JSON.parse(result.content[0].text).map((item) => item.text), ['Kaffe', 'x'.repeat(64)]);
+  assert.deepEqual(tripRequests.map(({ method, path, body, authorization }) => ({ method, path, body, authorization })), [
+    { method: 'POST', path: '/api/trips/11/lists/22/items', body: { text: 'Kaffe' }, authorization: 'Bearer kvitt_oat_trip' },
+    { method: 'POST', path: '/api/trips/11/lists/22/items', body: { text: 'x'.repeat(64) }, authorization: 'Bearer kvitt_oat_trip' },
+  ]);
+});
+
+test('reports partial additions and stops after an item fails', async () => {
+  const result = await callTool('kvitt_pat_trip', 'add_trip_list_items', {
+    trip_id: 11, list_id: 22, items: ['Kaffe', 'Misslyckas', 'Mjölk'],
+  });
+  assert.equal(result.isError, true);
+  assert.deepEqual(JSON.parse(result.content[0].text), {
+    added_items: [{ id: 33, text: 'Kaffe', checked: false, checked_by: null }],
+    current_item: 'Misslyckas',
+    current_item_status: 'unknown',
+    remaining_items: ['Mjölk'],
+    error: 'Testfel',
+  });
+  assert.deepEqual(tripRequests.map(({ body }) => body.text), ['Kaffe', 'Misslyckas']);
+});
+
+test('reports an unknown outcome if the backend returns an invalid item', async () => {
+  const result = await callTool('kvitt_pat_trip', 'add_trip_list_items', {
+    trip_id: 11, list_id: 22, items: ['Ogiltigt svar', 'Mjölk'],
+  });
+  assert.equal(result.isError, true);
+  const error = JSON.parse(result.content[0].text);
+  assert.deepEqual(error.added_items, []);
+  assert.equal(error.current_item, 'Ogiltigt svar');
+  assert.equal(error.current_item_status, 'unknown');
+  assert.deepEqual(error.remaining_items, ['Mjölk']);
+  assert.ok(error.error);
+  assert.equal(tripRequests.length, 1);
+});
+
+test('reports trip authorization and list errors for bulk additions', async () => {
+  const args = { trip_id: 11, list_id: 22, items: ['Kaffe', 'Mjölk'] };
+  const forbidden = await callTool('kvitt_pat_test', 'add_trip_list_items', args);
+  assert.equal(forbidden.isError, true);
+  assert.deepEqual(JSON.parse(forbidden.content[0].text), {
+    added_items: [], current_item: 'Kaffe', current_item_status: 'unknown',
+    remaining_items: ['Mjölk'], error: 'Saknar resebehörighet.',
+  });
+  assert.equal(tripRequests.length, 0);
+  const missing = await callTool('kvitt_pat_trip', 'add_trip_list_items', { ...args, list_id: 99 });
+  assert.equal(missing.isError, true);
+  assert.equal(JSON.parse(missing.content[0].text).error, 'Listan hittades inte.');
+  assert.equal(tripRequests.length, 1);
 });
 
 test('resolves a Google Maps link and adds a place with the caller token', async () => {

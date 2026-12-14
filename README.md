@@ -161,7 +161,7 @@ Tripp is a separate PWA in [`tripp/`](tripp/) built as its own container (`kvitt
 
 Trip tables are always created by the migrations, so enabling Tripp later needs no extra step. API tokens and OAuth clients need `trips:read` for `GET /api/trips…` and `trips:write` for changes; accepting an invite requires an interactive session.
 
-The MCP tools `list_trips`, `list_trip_lists` and `add_trip_list_item` discover trips and shared lists and add items. `list_places`, `resolve_place` and `add_place` list, resolve and save trip places. New OAuth connections request trip scopes by default, with separate consent for trip write access; existing connections may require renewed consent.
+The MCP tools `list_trips`, `list_trip_lists`, `create_trip_list`, `add_trip_list_item` and `add_trip_list_items` discover trips and shared lists, create lists and add items. `list_places`, `resolve_place` and `add_place` list, resolve and save trip places. New OAuth connections request trip scopes by default, with separate consent for trip write access; existing connections may require renewed consent.
 
 For a shared backend and RP ID, an example production configuration is:
 
