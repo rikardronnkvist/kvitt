@@ -1,10 +1,18 @@
-import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors } from '@dnd-kit/core';
+import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useDroppable, useSensor, useSensors } from '@dnd-kit/core';
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { GripVertical, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { del, get, patch, post, put } from '../api/client.js';
 import { t } from '../lib/i18n.js';
+
+const outstandingDropId = 'outstanding-drop-zone';
+
+export function isReactivateDrop(items, draggedId, targetId) {
+  const item = items.find((entry) => entry.id === draggedId);
+  const target = items.find((entry) => entry.id === targetId);
+  return Boolean(item?.checked && (targetId === outstandingDropId || (target && !target.checked)));
+}
 
 export function reorderListItems(items, draggedId, targetId) {
   const item = items.find((entry) => entry.id === draggedId);
@@ -20,17 +28,21 @@ export function ListItemRow({ item, readOnly, busy, onToggle, onEdit, onDelete, 
   return (
     <div className="card flex min-w-0 items-center gap-2 p-2">
       {dragHandle}
-      <label className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-3">
-        <input type="checkbox" className="h-6 w-6 shrink-0" checked={item.checked} disabled={readOnly || busy} onChange={(event) => onToggle(item, event.target.checked)} />
-        <span className={`min-w-0 flex-1 break-words text-sm font-semibold ${item.checked ? 'text-secondary line-through' : ''}`}>{item.text}</span>
-      </label>
-      {item.checked && <span className="max-w-28 break-words text-right text-xs text-secondary">{item.checked_by?.full_name ?? t('trip.listItemUnknownPerson')}</span>}
-      {!readOnly && (
-        <div className="flex shrink-0">
-          <button type="button" className="flex h-11 w-9 items-center justify-center text-secondary" disabled={busy} aria-label={t('trip.listItemEdit', { text: item.text })} onClick={() => onEdit(item)}><Pencil size={16} aria-hidden="true" /></button>
-          <button type="button" className="flex h-11 w-9 items-center justify-center text-secondary" disabled={busy} aria-label={t('trip.listItemDelete', { text: item.text })} onClick={() => onDelete(item)}><Trash2 size={16} aria-hidden="true" /></button>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex min-w-0 items-center gap-2">
+          <label className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-3">
+            <input type="checkbox" className="h-6 w-6 shrink-0" checked={item.checked} disabled={readOnly || busy} onChange={(event) => onToggle(item, event.target.checked)} />
+            <span className={`min-w-0 flex-1 break-words text-sm font-semibold ${item.checked ? 'text-secondary line-through' : ''}`}>{item.text}</span>
+          </label>
+          {!readOnly && (
+            <div className="flex shrink-0">
+              {!item.checked && <button type="button" className="flex h-11 w-9 items-center justify-center text-secondary" disabled={busy} aria-label={t('trip.listItemEdit', { text: item.text })} onClick={() => onEdit(item)}><Pencil size={16} aria-hidden="true" /></button>}
+              <button type="button" className="flex h-11 w-9 items-center justify-center text-secondary" disabled={busy} aria-label={t('trip.listItemDelete', { text: item.text })} onClick={() => onDelete(item)}><Trash2 size={16} aria-hidden="true" /></button>
+            </div>
+          )}
         </div>
-      )}
+        {item.checked && <span className="break-words text-right text-xs text-secondary">{item.checked_by?.full_name ?? t('trip.listItemUnknownPerson')}</span>}
+      </div>
     </div>
   );
 }
@@ -50,6 +62,15 @@ function SortableListItem({ item, readOnly, busy, ...props }) {
   );
 }
 
+function OutstandingDropZone() {
+  const { setNodeRef, isOver } = useDroppable({ id: outstandingDropId });
+  return (
+    <div ref={setNodeRef} className={`rounded-lg border border-dashed p-3 text-center text-sm text-secondary ${isOver ? 'border-[var(--accent)]' : 'border-[var(--border)]'}`}>
+      {t('trip.listReactivateDrop')}
+    </div>
+  );
+}
+
 export default function TripLists({ base, readOnly, onError }) {
   const [lists, setLists] = useState(null);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -61,6 +82,7 @@ export default function TripLists({ base, readOnly, onError }) {
   const [itemText, setItemText] = useState('');
   const [editingItem, setEditingItem] = useState(null);
   const [showDone, setShowDone] = useState(true);
+  const [draggedId, setDraggedId] = useState(null);
   const active = useRef(false);
   const version = useRef(0);
   const locked = useRef(false);
@@ -170,7 +192,12 @@ export default function TripLists({ base, readOnly, onError }) {
     },
   };
   const reorder = ({ active: dragged, over }) => {
+    setDraggedId(null);
     if (!over || dragged.id === over.id || busy) return;
+    if (isReactivateDrop(selected.items, dragged.id, over.id)) {
+      void mutate(() => patch(`${base}/lists/${selected.id}/items/${dragged.id}`, { checked: false }));
+      return;
+    }
     const itemIds = reorderListItems(selected.items, dragged.id, over.id);
     if (!itemIds) return;
     void mutate(async () => {
@@ -234,12 +261,20 @@ export default function TripLists({ base, readOnly, onError }) {
               <button type="button" className="btn-secondary" onClick={() => setRenaming(false)}>{t('common.cancel')}</button>
             </form>
           )}
-          <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={reorder} accessibility={{
+          <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={({ active: dragged }) => setDraggedId(dragged.id)} onDragCancel={() => setDraggedId(null)} onDragEnd={reorder} accessibility={{
             screenReaderInstructions: { draggable: t('trip.listDragInstructions') },
             announcements: {
               onDragStart: ({ active: dragged }) => t('trip.listDragStarted', { text: selected.items.find((item) => item.id === dragged.id)?.text }),
-              onDragOver: ({ active: dragged, over }) => over && (dragged.id === over.id || reorderListItems(selected.items, dragged.id, over.id)) ? t('trip.listDragOver', { text: selected.items.find((item) => item.id === dragged.id)?.text, target: selected.items.find((item) => item.id === over.id)?.text }) : t('trip.listDragOutside'),
-              onDragEnd: ({ active: dragged, over }) => over && reorderListItems(selected.items, dragged.id, over.id) ? t('trip.listDragDropped', { text: selected.items.find((item) => item.id === dragged.id)?.text }) : t('trip.listDragCancelled'),
+              onDragOver: ({ active: dragged, over }) => {
+                const item = selected.items.find((entry) => entry.id === dragged.id);
+                const target = selected.items.find((entry) => entry.id === over?.id);
+                if (isReactivateDrop(selected.items, dragged.id, over?.id)) return t('trip.listDragReactivate', { text: item.text });
+                return over && (dragged.id === over.id || reorderListItems(selected.items, dragged.id, over.id)) ? t('trip.listDragOver', { text: item?.text, target: target?.text }) : t('trip.listDragOutside');
+              },
+              onDragEnd: ({ active: dragged, over }) => {
+                const item = selected.items.find((entry) => entry.id === dragged.id);
+                return over && (reorderListItems(selected.items, dragged.id, over.id) || isReactivateDrop(selected.items, dragged.id, over.id)) ? t('trip.listDragDropped', { text: item?.text }) : t('trip.listDragCancelled');
+              },
               onDragCancel: () => t('trip.listDragCancelled'),
             },
           }}>
@@ -248,10 +283,11 @@ export default function TripLists({ base, readOnly, onError }) {
                 {outstanding.map((item) => <SortableListItem key={item.id} item={item} {...itemProps} />)}
               </ul>
             </SortableContext>
+            {selected.items.find((item) => item.id === draggedId)?.checked && <OutstandingDropZone />}
             {!readOnly && (
               <form className="flex gap-2" onSubmit={saveItem}>
                 <label className="sr-only" htmlFor="trip-list-item">{t('trip.listItemText')}</label>
-                <input id="trip-list-item" className="field min-w-0 flex-1" maxLength={200} required value={itemText} placeholder={t('trip.listItemPlaceholder')} onChange={(event) => setItemText(event.target.value)} />
+                <input id="trip-list-item" className="field min-w-0 flex-1" maxLength={64} required value={itemText} placeholder={t('trip.listItemPlaceholder')} onChange={(event) => setItemText(event.target.value)} />
                 <button type="submit" className="btn-primary flex h-11 min-w-11 items-center justify-center" disabled={busy || !itemText.trim()} aria-label={editingItem ? t('common.save') : t('trip.listItemAdd')}>
                   {editingItem ? t('common.save') : <Plus size={20} aria-hidden="true" />}
                 </button>

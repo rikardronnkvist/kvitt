@@ -90,7 +90,7 @@ const placeSchema = z.object({
 const updatePlaceSchema = placeSchema.partial();
 const placeOrderSchema = z.object({ place_ids: z.array(z.number().int().positive()).min(1) });
 const listSchema = z.object({ name: z.string().trim().min(1).max(64) }).strict();
-const listItemSchema = z.object({ text: z.string().trim().min(1).max(200) }).strict();
+const listItemSchema = z.object({ text: z.string().trim().min(1).max(64) }).strict();
 const listItemOrderSchema = z.object({ item_ids: z.array(z.number().int().positive()).min(1) }).strict();
 const updateListItemSchema = listItemSchema.partial().extend({ checked: z.boolean().optional() })
   .refine((value) => value.text !== undefined || value.checked !== undefined);
@@ -925,8 +925,19 @@ router.patch('/:id/lists/:listId/items/:itemId', requireParticipant, requireGrou
   const checked = parsed.data.checked ?? Boolean(item.checked);
   const checkedBy = parsed.data.checked === undefined ? item.checked_by
     : checked ? (item.checked ? item.checked_by : req.user.id) : null;
-  db.prepare('UPDATE trip_list_items SET text = ?, checked = ?, checked_by = ? WHERE id = ?')
-    .run(parsed.data.text ?? item.text, Number(checked), checkedBy, item.id);
+  const completing = !item.checked && checked;
+  const reactivating = Boolean(item.checked) && !checked;
+  db.prepare(`
+    UPDATE trip_list_items SET text = ?, checked = ?, checked_by = ?,
+      sort = CASE
+        WHEN ? THEN (SELECT COALESCE(MIN(sort) - 1, 0) FROM trip_list_items WHERE list_id = ?)
+        WHEN ? THEN (SELECT COALESCE(MAX(sort) + 1, 0) FROM trip_list_items WHERE list_id = ?)
+        ELSE sort
+      END
+    WHERE id = ?
+  `).run(parsed.data.text ?? item.text, Number(checked), checkedBy,
+    completing ? 1 : 0, parseTripId(req.params.listId),
+    reactivating ? 1 : 0, parseTripId(req.params.listId), item.id);
   touchTrip(req.trip.id);
   return res.json(serializeListItem(getListItem(req.trip.id, req.params.listId, item.id)));
 });

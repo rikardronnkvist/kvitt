@@ -713,7 +713,7 @@ function createTripSchema() {
     CREATE TABLE IF NOT EXISTS trip_list_items (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       list_id INTEGER NOT NULL REFERENCES trip_lists(id) ON DELETE CASCADE,
-      text TEXT NOT NULL CHECK (length(trim(text)) BETWEEN 1 AND 200),
+      text TEXT NOT NULL CHECK (length(trim(text)) BETWEEN 1 AND 64),
       checked INTEGER NOT NULL DEFAULT 0 CHECK (checked IN (0, 1)),
       checked_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
       sort INTEGER NOT NULL DEFAULT 0,

@@ -1364,7 +1364,12 @@ describe('shared trip lists', () => {
     const listPath = `${base}/${list.body.id}`;
     expect((await request('PATCH', listPath, memberId, { name: 'Inför' })).body.name).toBe('Inför');
     expect((await request('POST', `${listPath}/items`, memberId, { text: '' })).status).toBe(400);
-    expect((await request('POST', `${listPath}/items`, memberId, { text: 'x'.repeat(201) })).status).toBe(400);
+    expect((await request('POST', `${listPath}/items`, memberId, { text: 'x'.repeat(65) })).status).toBe(400);
+    const boundaryItem = await request('POST', `${listPath}/items`, memberId, { text: 'x'.repeat(64) });
+    expect(boundaryItem.status).toBe(201);
+    expect((await request('PATCH', `${listPath}/items/${boundaryItem.body.id}`, memberId, { text: 'x'.repeat(65) })).status).toBe(400);
+    expect((await request('PATCH', `${listPath}/items/${boundaryItem.body.id}`, memberId, { text: 'y'.repeat(64) })).status).toBe(200);
+    expect((await request('DELETE', `${listPath}/items/${boundaryItem.body.id}`, memberId)).status).toBe(204);
     const item = await request('POST', `${listPath}/items`, memberId, { text: ' Pasta 2 paket ' });
     expect(item.status).toBe(201);
     expect(item.body).toEqual({ id: expect.any(Number), text: 'Pasta 2 paket', checked: false, checked_by: null });
@@ -1449,6 +1454,32 @@ describe('shared trip lists', () => {
     expect((await request('GET', base, adminId)).body[0].items.map((item) => item.id)).toEqual([third.id, first.id, second.id, fourth.id]);
     initializeDatabase();
     expect((await request('GET', base, adminId)).body[0].items.map((item) => item.id)).toEqual([third.id, first.id, second.id, fourth.id]);
+  });
+
+  it('moves completed items to the top and reactivated items to the bottom', async () => {
+    const trip = await createProposal();
+    await request('POST', `/api/trips/${trip.id}/confirm`, adminId, {
+      option_id: trip.date_options[0].id, participant_ids: [adminId],
+    });
+    const base = `/api/trips/${trip.id}/lists`;
+    const list = (await request('POST', base, adminId, { name: 'Att göra' })).body;
+    const itemsPath = `${base}/${list.id}/items`;
+    const first = (await request('POST', itemsPath, adminId, { text: 'Första' })).body;
+    const second = (await request('POST', itemsPath, adminId, { text: 'Andra' })).body;
+    const third = (await request('POST', itemsPath, adminId, { text: 'Tredje' })).body;
+    const ids = async (checked) => (await request('GET', base, adminId)).body[0].items.filter((item) => item.checked === checked).map((item) => item.id);
+
+    expect((await request('PATCH', `${itemsPath}/${first.id}`, adminId, { checked: true })).status).toBe(200);
+    expect((await request('PATCH', `${itemsPath}/${third.id}`, adminId, { checked: true })).status).toBe(200);
+    expect(await ids(true)).toEqual([third.id, first.id]);
+    expect((await request('PATCH', `${itemsPath}/${first.id}`, adminId, { checked: false })).status).toBe(200);
+    expect(await ids(false)).toEqual([second.id, first.id]);
+    expect((await request('PATCH', `${itemsPath}/${third.id}`, adminId, { checked: false })).status).toBe(200);
+    expect(await ids(false)).toEqual([second.id, first.id, third.id]);
+    expect((await request('PATCH', `${itemsPath}/${second.id}`, adminId, { checked: false })).status).toBe(200);
+    expect(await ids(false)).toEqual([second.id, first.id, third.id]);
+    initializeDatabase();
+    expect(await ids(false)).toEqual([second.id, first.id, third.id]);
   });
 
   it('upgrades existing list items without losing them', async () => {

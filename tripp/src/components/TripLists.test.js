@@ -15,8 +15,12 @@ test('shows who checked an item and keeps archived items read-only', async () =>
     const render = (props) => renderToStaticMarkup(React.createElement(ListItemRow, { item, ...props }));
     const editable = render({ readOnly: false, busy: false });
     assert.match(editable, /checked=""/u);
-    assert.match(editable, /Lisa Test/u);
-    assert.match(editable, /aria-label="Redigera Kaffe"/u);
+    assert.match(editable, /Kaffe<\/span>.*<\/label>.*<span class="break-words text-right text-xs text-secondary">Lisa Test<\/span>/u);
+    assert.doesNotMatch(editable, /aria-label="Redigera Kaffe"/u);
+    assert.match(editable, /aria-label="Ta bort Kaffe"/u);
+    const outstanding = render({ item: { ...item, checked: false }, readOnly: false, busy: false });
+    assert.match(outstanding, /aria-label="Redigera Kaffe"/u);
+    assert.doesNotMatch(outstanding, /Lisa Test/u);
     const readOnly = render({ readOnly: true, busy: false });
     assert.match(readOnly, /disabled=""/u);
     assert.doesNotMatch(readOnly, /Redigera Kaffe|Ta bort Kaffe/u);
@@ -30,7 +34,7 @@ test('shows who checked an item and keeps archived items read-only', async () =>
 test('reorders checked and unchecked items separately without losing their other positions', async () => {
   const server = await createServer({ root, logLevel: 'silent', server: { middlewareMode: true } });
   try {
-    const { reorderListItems } = await server.ssrLoadModule('/src/components/TripLists.jsx');
+    const { isReactivateDrop, reorderListItems } = await server.ssrLoadModule('/src/components/TripLists.jsx');
     const items = [
       { id: 1, checked: false }, { id: 2, checked: true },
       { id: 3, checked: false }, { id: 4, checked: true }, { id: 5, checked: false },
@@ -40,6 +44,11 @@ test('reorders checked and unchecked items separately without losing their other
     assert.equal(reorderListItems(items, 1, 2), null);
     assert.equal(reorderListItems(items, 1, 1), null);
     assert.equal(reorderListItems(items, 1, 99), null);
+    assert.equal(isReactivateDrop(items, 2, 1), true);
+    assert.equal(isReactivateDrop(items, 2, 'outstanding-drop-zone'), true);
+    assert.equal(isReactivateDrop(items, 1, 2), false);
+    assert.equal(isReactivateDrop(items, 2, 4), false);
+    assert.equal(isReactivateDrop(items, 2, 99), false);
   } finally {
     await server.close();
   }

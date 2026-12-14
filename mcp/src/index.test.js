@@ -254,9 +254,10 @@ test('discovers trips and lists and adds an item with the caller token', async (
 });
 
 test('rejects invalid items and propagates trip scope or membership errors', async () => {
-  assert.equal((await callTool('kvitt_pat_trip', 'add_trip_list_item', { trip_id: 11, list_id: 22, text: 'x'.repeat(201) })).isError, true);
+  assert.equal((await callTool('kvitt_pat_trip', 'add_trip_list_item', { trip_id: 11, list_id: 22, text: 'x'.repeat(65) })).isError, true);
   assert.equal((await callTool('kvitt_pat_trip', 'add_trip_list_item', { trip_id: 11, list_id: 22, text: '   ' })).isError, true);
   assert.equal(tripRequests.length, 0);
+  assert.notEqual((await callTool('kvitt_pat_trip', 'add_trip_list_item', { trip_id: 11, list_id: 22, text: 'x'.repeat(64) })).isError, true);
   const missingScope = await callTool('kvitt_pat_test', 'list_trips', {});
   assert.equal(missingScope.isError, true);
   assert.equal(missingScope.content[0].text, 'Saknar resebehörighet.');

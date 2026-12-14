@@ -268,7 +268,7 @@ server.registerTool('add_trip_list_item', {
   inputSchema: {
     trip_id: z.coerce.number().int().positive(),
     list_id: z.coerce.number().int().positive(),
-    text: z.string().trim().min(1).max(200),
+    text: z.string().trim().min(1).max(64),
   },
 }, async ({ trip_id: tripId, list_id: listId, text }, extra) => {
   try {
