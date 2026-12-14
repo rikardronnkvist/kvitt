@@ -17,6 +17,8 @@ export const OAUTH_DEFAULT_SCOPES = Object.freeze([
   API_TOKEN_SCOPES.settlementsRead,
   API_TOKEN_SCOPES.expensesWrite,
   API_TOKEN_SCOPES.groupsWrite,
+  API_TOKEN_SCOPES.tripsRead,
+  API_TOKEN_SCOPES.tripsWrite,
 ]);
 
 function withoutTrailingSlash(value) {

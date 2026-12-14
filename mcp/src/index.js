@@ -16,7 +16,7 @@ const publicUrl = process.env.KVITT_PUBLIC_URL?.replace(/\/$/u, '');
 const resourceUrl = process.env.MCP_RESOURCE_URL?.replace(/\/$/u, '')
   || (publicUrl ? `${publicUrl}/mcp` : null);
 const port = Number(process.env.PORT) || 3001;
-const supportedScopes = ['groups:read', 'expenses:read', 'settlements:read', 'expenses:write', 'groups:write'];
+const supportedScopes = ['groups:read', 'expenses:read', 'settlements:read', 'expenses:write', 'groups:write', 'trips:read', 'trips:write'];
 const defaultScopes = [...supportedScopes];
 const tokenCacheTtlMs = 60_000;
 const allowedOrigins = new Set(
@@ -239,6 +239,48 @@ server.registerTool('get_group', {
   }
 });
 
+server.registerTool('list_trips', {
+  description: 'List trips available to the authenticated user. Requires trips:read. Use the trip id with list_trip_lists, list_places and other trip tools.',
+  annotations: { readOnlyHint: true },
+}, async (extra) => {
+  try {
+    return textResult(await authenticatedRequest(extra, '/api/trips'));
+  } catch (error) {
+    return errorResult(error);
+  }
+});
+
+server.registerTool('list_trip_lists', {
+  description: 'List shared lists and their items for a confirmed trip. Requires trips:read and membership in the trip and its linked group.',
+  annotations: { readOnlyHint: true },
+  inputSchema: { trip_id: z.coerce.number().int().positive() },
+}, async ({ trip_id: tripId }, extra) => {
+  try {
+    return textResult(await authenticatedRequest(extra, `/api/trips/${tripId}/lists`));
+  } catch (error) {
+    return errorResult(error);
+  }
+});
+
+server.registerTool('add_trip_list_item', {
+  description: 'Add an item to an existing shared list on a confirmed trip. Use list_trips and list_trip_lists to find the trip and list IDs. Requires trips:write and membership in the trip and its linked group.',
+  annotations: { destructiveHint: false },
+  inputSchema: {
+    trip_id: z.coerce.number().int().positive(),
+    list_id: z.coerce.number().int().positive(),
+    text: z.string().trim().min(1).max(200),
+  },
+}, async ({ trip_id: tripId, list_id: listId, text }, extra) => {
+  try {
+    return textResult(await authenticatedRequest(extra, `/api/trips/${tripId}/lists/${listId}/items`, {
+      method: 'POST',
+      body: JSON.stringify({ text }),
+    }));
+  } catch (error) {
+    return errorResult(error);
+  }
+});
+
 server.registerTool('list_places', {
   description: 'List places for a trip where the authenticated user is a member of the trip group.',
   annotations: { readOnlyHint: true },
@@ -251,8 +293,26 @@ server.registerTool('list_places', {
   }
 });
 
+server.registerTool('resolve_place', {
+  description: 'Resolve decimal coordinates or a Google Maps link to coordinates and, when available, a name and URL without saving it. Requires trips:write; use the result with add_place.',
+  annotations: { readOnlyHint: true },
+  inputSchema: {
+    trip_id: z.coerce.number().int().positive(),
+    input: z.string().trim().min(1).max(8192),
+  },
+}, async ({ trip_id: tripId, input }, extra) => {
+  try {
+    return textResult(await authenticatedRequest(extra, `/api/trips/${tripId}/places/resolve`, {
+      method: 'POST',
+      body: JSON.stringify({ input }),
+    }));
+  } catch (error) {
+    return errorResult(error);
+  }
+});
+
 server.registerTool('add_place', {
-  description: 'Add a crag, accommodation, parking area or other place to a trip. Requires permission to write trips.',
+  description: 'Add a crag, accommodation, parking area or other place to a confirmed trip. Requires trips:write. Use resolve_place first to extract coordinates from a Google Maps link.',
   annotations: { destructiveHint: false },
   inputSchema: {
     trip_id: z.coerce.number().int().positive(),

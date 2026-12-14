@@ -106,16 +106,18 @@ describe('OAuth authorization server routes', () => {
     const metadata = await (await request('/.well-known/oauth-authorization-server')).json();
     expect(metadata.scopes_supported).toEqual(expect.arrayContaining(['trips:read', 'trips:write']));
 
-    for (const allow of [false, true]) {
-      const response = await postJson('/api/oauth/authorize/decision', {
-        ...authorizationInput({ scope: 'trips:read trips:write' }),
-        approved: true, allow_write: false, allow_trip_write: allow,
-      });
-      expect(response.status).toBe(200);
-      const grant = db.prepare('SELECT scopes FROM oauth_grants WHERE user_id = ? AND client_id = ?').get(userId, registration.client_id);
-      const scopes = JSON.parse(grant.scopes);
-      expect(scopes).toContain('trips:read');
-      expect(scopes.includes('trips:write')).toBe(allow);
+    for (const scope of ['trips:read trips:write', undefined]) {
+      for (const allow of [false, true]) {
+        const response = await postJson('/api/oauth/authorize/decision', {
+          ...authorizationInput({ scope }),
+          approved: true, allow_write: false, allow_trip_write: allow,
+        });
+        expect(response.status).toBe(200);
+        const grant = db.prepare('SELECT scopes FROM oauth_grants WHERE user_id = ? AND client_id = ?').get(userId, registration.client_id);
+        const scopes = JSON.parse(grant.scopes);
+        expect(scopes).toContain('trips:read');
+        expect(scopes.includes('trips:write')).toBe(allow);
+      }
     }
   });
 
@@ -198,7 +200,7 @@ describe('OAuth authorization server routes', () => {
     const validationResponse = await postJson('/api/oauth/authorize/validate', requestInput);
     expect(validationResponse.status).toBe(200);
     await expect(validationResponse.json()).resolves.toMatchObject({
-      requested_scopes: ['groups:read', 'expenses:read', 'settlements:read', 'expenses:write', 'groups:write'],
+      requested_scopes: ['groups:read', 'expenses:read', 'settlements:read', 'expenses:write', 'groups:write', 'trips:read', 'trips:write'],
     });
 
     const decisionResponse = await postJson('/api/oauth/authorize/decision', {
@@ -214,6 +216,8 @@ describe('OAuth authorization server routes', () => {
     `).get(userId, registration.client_id, 'https://kvitt.example/mcp');
     expect(JSON.parse(grant.scopes)).toContain('expenses:write');
     expect(JSON.parse(grant.scopes)).toContain('groups:write');
+    expect(JSON.parse(grant.scopes)).toContain('trips:read');
+    expect(JSON.parse(grant.scopes)).not.toContain('trips:write');
   });
 
   it('omits groups:write unless group write is explicitly allowed', async () => {

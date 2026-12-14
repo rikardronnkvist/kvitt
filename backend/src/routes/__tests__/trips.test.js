@@ -1320,6 +1320,24 @@ describe('api token scopes', () => {
     const none = insertApiToken(['groups:read']);
     expect((await request('GET', '/api/trips', null, undefined, none)).status).toBe(403);
   });
+
+  it('enforces trip scopes for list items and places', async () => {
+    const trip = await createProposal();
+    await request('POST', `/api/trips/${trip.id}/confirm`, adminId, {
+      option_id: trip.date_options[0].id, participant_ids: [adminId],
+    });
+    const base = `/api/trips/${trip.id}`;
+    const list = (await request('POST', `${base}/lists`, adminId, { name: 'Att handla' })).body;
+    const readOnly = insertApiToken(['trips:read']);
+    const writeOnly = insertApiToken(['trips:write']);
+    expect((await request('GET', `${base}/lists`, null, undefined, readOnly)).status).toBe(200);
+    expect((await request('POST', `${base}/lists/${list.id}/items`, null, { text: 'Kaffe' }, readOnly)).status).toBe(403);
+    expect((await request('POST', `${base}/places`, null, { name: 'Plats', lat: 59, lng: 18 }, readOnly)).status).toBe(403);
+    expect((await request('GET', `${base}/lists`, null, undefined, writeOnly)).status).toBe(403);
+    expect((await request('POST', `${base}/lists/${list.id}/items`, null, { text: 'Kaffe' }, writeOnly)).status).toBe(201);
+    expect((await request('POST', `${base}/places/resolve`, null, { input: '59, 18' }, writeOnly)).body).toEqual({ lat: 59, lng: 18 });
+    expect((await request('POST', `${base}/places`, null, { name: 'Plats', lat: 59, lng: 18 }, writeOnly)).status).toBe(201);
+  });
 });
 
 describe('shared trip lists', () => {

@@ -9,6 +9,17 @@ const identities = new Map([
     user: { id: 7, full_name: 'Pat User', user_handle: 'pat-user' },
     token: { id: 'pat-id', scopes: ['groups:read'] },
   }],
+  ['kvitt_pat_trip', {
+    user: { id: 7, full_name: 'Pat User', user_handle: 'pat-user' },
+    token: { id: 'trip-pat-id', scopes: ['trips:read', 'trips:write'] },
+  }],
+  ['kvitt_oat_trip', {
+    user: { id: 8, full_name: 'OAuth User', user_handle: 'oauth-user' },
+    token: {
+      type: 'oauth', id: 'trip-access-id', grant_id: 'trip-grant-id', client_id: 'trip-client-id',
+      expires_at: futureExpiry, scopes: ['trips:read', 'trips:write'],
+    },
+  }],
   ['kvitt_oat_first', {
     user: { id: 8, full_name: 'OAuth User', user_handle: 'oauth-user' },
     token: {
@@ -52,6 +63,7 @@ let expenseRequests;
 let groupDetailRequests;
 let groupWriteRequests;
 let placeRequests;
+let tripRequests;
 let backendServer;
 let mcpServer;
 let mcpUrl;
@@ -160,6 +172,25 @@ before(async () => {
     groupWriteRequests.push({ path: req.path, body: req.body });
     res.status(201).json({ id: 99, full_name: req.body.display_name, is_placeholder: 1 });
   });
+  backend.use('/api/trips', (req, res, next) => {
+    const identity = identities.get(tokenFrom(req));
+    const scope = req.method === 'GET' ? 'trips:read' : 'trips:write';
+    if (!identity?.token.scopes.includes(scope)) return res.status(403).json({ error: 'Saknar resebehörighet.' });
+    tripRequests.push({ method: req.method, path: req.originalUrl, body: req.body, authorization: req.headers.authorization });
+    return next();
+  });
+  backend.get('/api/trips', (_req, res) => res.json([{ id: 11, name: 'Testresa', status: 'confirmed' }]));
+  backend.get('/api/trips/:tripId/lists', (req, res) => {
+    if (req.params.tripId !== '11') return res.status(404).json({ error: 'Resan hittades inte.' });
+    return res.json([{ id: 22, name: 'Att handla', items: [] }]);
+  });
+  backend.post('/api/trips/:tripId/lists/:listId/items', (req, res) => {
+    if (req.params.tripId !== '11' || req.params.listId !== '22') return res.status(404).json({ error: 'Listan hittades inte.' });
+    return res.status(201).json({ id: 33, text: req.body.text, checked: false, checked_by: null });
+  });
+  backend.post('/api/trips/:tripId/places/resolve', (req, res) => {
+    return res.json({ lat: 59.1, lng: 18.2, name: 'Plats', url: req.body.input });
+  });
   backend.post('/api/trips/:tripId/places', (req, res) => {
     placeRequests.push({ tripId: req.params.tripId, body: req.body });
     res.status(201).json({ id: 1, ...req.body });
@@ -190,6 +221,7 @@ beforeEach(() => {
   groupDetailRequests = [];
   groupWriteRequests = [];
   placeRequests = [];
+  tripRequests = [];
 });
 
 after(async () => {
@@ -199,11 +231,53 @@ after(async () => {
 
 test('add_place forwards Markdown notes without trimming whitespace', async () => {
   const notes = '    code\n\n**Notes**  \nNext line';
-  const result = await callTool('kvitt_pat_test', 'add_place', {
+  const result = await callTool('kvitt_pat_trip', 'add_place', {
     trip_id: 11, name: 'Place', lat: 59, lng: 18, notes,
   });
   assert.notEqual(result.isError, true);
   assert.deepEqual(placeRequests, [{ tripId: '11', body: { name: 'Place', lat: 59, lng: 18, notes } }]);
+});
+
+test('discovers trips and lists and adds an item with the caller token', async () => {
+  const trips = await callTool('kvitt_pat_trip', 'list_trips', {});
+  assert.deepEqual(JSON.parse(trips.content[0].text), [{ id: 11, name: 'Testresa', status: 'confirmed' }]);
+  const lists = await callTool('kvitt_oat_trip', 'list_trip_lists', { trip_id: 11 });
+  assert.deepEqual(JSON.parse(lists.content[0].text), [{ id: 22, name: 'Att handla', items: [] }]);
+  const item = await callTool('kvitt_oat_trip', 'add_trip_list_item', { trip_id: 11, list_id: 22, text: ' Kaffe 2 paket ' });
+  assert.deepEqual(JSON.parse(item.content[0].text), { id: 33, text: 'Kaffe 2 paket', checked: false, checked_by: null });
+  assert.deepEqual(tripRequests.map(({ method, path, authorization }) => ({ method, path, authorization })), [
+    { method: 'GET', path: '/api/trips', authorization: 'Bearer kvitt_pat_trip' },
+    { method: 'GET', path: '/api/trips/11/lists', authorization: 'Bearer kvitt_oat_trip' },
+    { method: 'POST', path: '/api/trips/11/lists/22/items', authorization: 'Bearer kvitt_oat_trip' },
+  ]);
+  assert.deepEqual(tripRequests[2].body, { text: 'Kaffe 2 paket' });
+});
+
+test('rejects invalid items and propagates trip scope or membership errors', async () => {
+  assert.equal((await callTool('kvitt_pat_trip', 'add_trip_list_item', { trip_id: 11, list_id: 22, text: 'x'.repeat(201) })).isError, true);
+  assert.equal((await callTool('kvitt_pat_trip', 'add_trip_list_item', { trip_id: 11, list_id: 22, text: '   ' })).isError, true);
+  assert.equal(tripRequests.length, 0);
+  const missingScope = await callTool('kvitt_pat_test', 'list_trips', {});
+  assert.equal(missingScope.isError, true);
+  assert.equal(missingScope.content[0].text, 'Saknar resebehörighet.');
+  const missingList = await callTool('kvitt_pat_trip', 'add_trip_list_item', { trip_id: 11, list_id: 99, text: 'Kaffe' });
+  assert.equal(missingList.isError, true);
+  assert.equal(missingList.content[0].text, 'Listan hittades inte.');
+});
+
+test('resolves a Google Maps link and adds a place with the caller token', async () => {
+  const url = 'https://maps.app.goo.gl/example';
+  const resolved = await callTool('kvitt_oat_trip', 'resolve_place', { trip_id: 11, input: url });
+  assert.deepEqual(JSON.parse(resolved.content[0].text), { lat: 59.1, lng: 18.2, name: 'Plats', url });
+  const place = await callTool('kvitt_oat_trip', 'add_place', {
+    trip_id: 11, name: 'Plats', lat: 59.1, lng: 18.2, url,
+  });
+  assert.equal(JSON.parse(place.content[0].text).name, 'Plats');
+  assert.deepEqual(tripRequests.map(({ method, path, authorization }) => ({ method, path, authorization })), [
+    { method: 'POST', path: '/api/trips/11/places/resolve', authorization: 'Bearer kvitt_oat_trip' },
+    { method: 'POST', path: '/api/trips/11/places', authorization: 'Bearer kvitt_oat_trip' },
+  ]);
+  assert.deepEqual(tripRequests[0].body, { input: url });
 });
 
 test('serves protected resource metadata at both RFC 9728 paths', async () => {
@@ -214,7 +288,7 @@ test('serves protected resource metadata at both RFC 9728 paths', async () => {
   assert.deepEqual(await pathMetadata.json(), {
     resource: `${publicUrl}/mcp`,
     authorization_servers: [publicUrl],
-    scopes_supported: ['groups:read', 'expenses:read', 'settlements:read', 'expenses:write', 'groups:write'],
+    scopes_supported: ['groups:read', 'expenses:read', 'settlements:read', 'expenses:write', 'groups:write', 'trips:read', 'trips:write'],
     bearer_methods_supported: ['header'],
     resource_name: 'Kvitt',
   });
@@ -249,7 +323,7 @@ test('returns discovery challenges for missing and invalid tokens', async () => 
   const missingChallenge = missing.headers.get('www-authenticate');
   assert.equal(missing.status, 401);
   assert.match(missingChallenge, /resource_metadata="https:\/\/kvitt\.example\/\.well-known\/oauth-protected-resource\/mcp"/u);
-  assert.match(missingChallenge, /scope="groups:read expenses:read settlements:read expenses:write groups:write"/u);
+  assert.match(missingChallenge, /scope="groups:read expenses:read settlements:read expenses:write groups:write trips:read trips:write"/u);
   assert.doesNotMatch(missingChallenge, /error="invalid_token"/u);
 
   const invalid = await mcpRequest('kvitt_oat_invalid', { jsonrpc: '2.0', method: 'initialize' });
