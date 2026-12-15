@@ -127,6 +127,14 @@ html, body {
   border-left: 4px solid var(--trip-color);
 }
 
+.trip-content-theme {
+  --accent: color-mix(in srgb, var(--trip-color) 60%, var(--text));
+  --accent-strong: color-mix(in srgb, var(--accent) 88%, var(--text));
+  --accent-soft: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  --on-accent: var(--surface);
+  accent-color: var(--accent);
+}
+
 .trip-view-with-navigation {
   padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
 }

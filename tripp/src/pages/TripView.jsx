@@ -38,7 +38,7 @@ const isTripViewDisabled = (id, isProposal, notInterested) => isProposal
 
 export function TripBottomNav({ activeView, isProposal, notInterested, canAccessSettings, onSelect, composerRef }) {
   return (
-    <div className="trip-bottom-bar">
+    <div className="trip-bottom-bar trip-content-theme">
       <div ref={composerRef} />
       <nav className="trip-bottom-nav" aria-label={t('trip.navigation')}>
         <div className="trip-bottom-nav-grid">
@@ -294,8 +294,8 @@ function SortablePlace({ place, index, readOnly, busy, children }) {
     <article ref={setNodeRef} style={{
       transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0.6 : undefined,
       position: 'relative', zIndex: isDragging ? 1 : undefined,
-      borderColor: index === 0 ? 'var(--highlight)' : undefined,
-      background: index === 0 ? 'color-mix(in srgb, var(--highlight) 8%, var(--surface))' : undefined,
+      borderColor: index === 0 ? 'var(--trip-color)' : undefined,
+      background: index === 0 ? 'color-mix(in srgb, var(--trip-color) 8%, var(--surface))' : undefined,
     }} className="card grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-1 gap-y-1 p-2 sm:grid-cols-[auto_minmax(0,1fr)_auto]">
       {children(dragHandle)}
     </article>
@@ -865,7 +865,7 @@ export default function TripView() {
 
       {isConfirmed && activeView === 'kvitt' && (
         <section className="flex flex-col items-start gap-4" aria-label={t('account.kvittLink')}>
-          <h1 className="m-0 text-2xl font-bold">{t('account.kvittLink')}</h1>
+          <h1 className="sr-only">{t('account.kvittLink')}</h1>
           <div className="w-full">
             {Array.isArray(trip.group?.balances)
               ? <KvittBalancePanel balances={trip.group.balances} people={people} />
@@ -881,15 +881,15 @@ export default function TripView() {
       )}
 
       {activeView === 'lists' && (
-        <section className="flex flex-col gap-4" aria-label={t('trip.lists')}>
-          <h1 className="m-0 text-2xl font-bold">{t('trip.lists')}</h1>
+        <section className="trip-content-theme flex flex-col gap-4" aria-label={t('trip.lists')}>
+          <h1 className="sr-only">{t('trip.lists')}</h1>
           <TripLists key={base} base={base} readOnly={!trip.can_edit_notes} onError={setError} composerTarget={composerTarget} />
         </section>
       )}
 
       {activeView === 'places' && (
-        <section className="flex flex-col gap-4" aria-label={t('trip.places')}>
-          <h1 className="m-0 text-2xl font-bold">{t('trip.places')}</h1>
+        <section className="trip-content-theme flex flex-col gap-4" aria-label={t('trip.places')}>
+          <h1 className="sr-only">{t('trip.places')}</h1>
           <PlacesView
             trip={trip}
             base={base}
@@ -903,7 +903,7 @@ export default function TripView() {
 
       {activeView === 'weather' && (
         <section className="flex flex-col gap-4" aria-label={t('trip.weather')}>
-          <h1 className="m-0 text-2xl font-bold">{t('trip.weather')}</h1>
+          <h1 className="sr-only">{t('trip.weather')}</h1>
           <WeatherView base={base} onError={setError} />
         </section>
       )}
@@ -913,7 +913,7 @@ export default function TripView() {
       {isConfirmed && activeView === 'overview' && <TripSummaryDetails trip={trip} />}
 
       {activeView === 'settings' && (
-        <h1 className="m-0 text-2xl font-bold">{t('trip.settingsTitle')}</h1>
+        <h1 className="sr-only">{t('trip.settingsTitle')}</h1>
       )}
       {activeView === 'settings' && archivedActions}
       {!isArchived && canEditSettings && canAccessSettings && (
