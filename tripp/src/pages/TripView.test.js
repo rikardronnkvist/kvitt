@@ -7,6 +7,33 @@ import { createServer } from 'vite';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 
+test('shows proposal navigation with only Kvitt disabled and preserves settings permissions', async () => {
+  const server = await createServer({ root, logLevel: 'silent', server: { middlewareMode: true } });
+  try {
+    const { TripBottomNav } = await server.ssrLoadModule('/src/pages/TripView.jsx');
+    const render = (props) => renderToStaticMarkup(React.createElement(TripBottomNav, {
+      activeView: 'overview', isProposal: true, canAccessSettings: true, onSelect: () => {}, ...props,
+    }));
+    const proposal = render({});
+    for (const label of ['Översikt', 'Listor', 'Platser', 'Väder', 'Inställningar']) {
+      assert.match(proposal, new RegExp(`<button(?![^>]*disabled)[^>]*>(?:(?!<\\/button>).)*${label}<\\/button>`, 'u'));
+    }
+    assert.match(proposal, /<button[^>]*disabled=""[^>]*>(?:(?!<\/button>).)*Kvitt<\/button>/u);
+    const notInterested = render({ notInterested: true });
+    for (const label of ['Listor', 'Platser', 'Väder']) {
+      assert.match(notInterested, new RegExp(`<button[^>]*disabled=""[^>]*>(?:(?!<\\/button>).)*${label}<\\/button>`, 'u'));
+      assert.doesNotMatch(render({ isProposal: false, notInterested: true }), new RegExp(`<button[^>]*disabled=""[^>]*>(?:(?!<\\/button>).)*${label}<\\/button>`, 'u'));
+    }
+    for (const label of ['Översikt', 'Inställningar']) {
+      assert.match(notInterested, new RegExp(`<button(?![^>]*disabled)[^>]*>(?:(?!<\\/button>).)*${label}<\\/button>`, 'u'));
+    }
+    assert.doesNotMatch(render({ isProposal: false }), /<button[^>]*disabled=""[^>]*>(?:(?!<\/button>).)*Kvitt<\/button>/u);
+    assert.doesNotMatch(render({ canAccessSettings: false }), /Inställningar/u);
+  } finally {
+    await server.close();
+  }
+});
+
 test('opens weather from the first three places', async () => {
   const server = await createServer({ root, logLevel: 'silent', server: { middlewareMode: true } });
   try {

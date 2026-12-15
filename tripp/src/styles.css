@@ -170,9 +170,14 @@ html, body {
   cursor: pointer;
 }
 
-.trip-bottom-nav-item:is(:hover, [aria-current="page"]) {
+.trip-bottom-nav-item:not(:disabled):is(:hover, [aria-current="page"]) {
   background: var(--accent-soft);
   color: var(--accent);
+}
+
+.trip-bottom-nav-item:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
 }
 
 .field {

@@ -251,7 +251,7 @@ server.registerTool('list_trips', {
 });
 
 server.registerTool('list_trip_lists', {
-  description: 'List shared lists and their items for a confirmed trip. Requires trips:read and membership in the trip and its linked group.',
+  description: 'List shared lists and their items for a trip. Requires trips:read and trip membership; confirmed trips also require linked group membership.',
   annotations: { readOnlyHint: true },
   inputSchema: { trip_id: z.coerce.number().int().positive() },
 }, async ({ trip_id: tripId }, extra) => {
@@ -263,7 +263,7 @@ server.registerTool('list_trip_lists', {
 });
 
 server.registerTool('create_trip_list', {
-  description: 'Create a shared list on a confirmed trip. Use list_trips to find the trip ID. Requires trips:write and membership in the trip and its linked group.',
+  description: 'Create a shared list on a trip. Use list_trips to find the trip ID. Requires trips:write and trip membership; confirmed trips also require linked group membership.',
   annotations: { destructiveHint: false },
   inputSchema: {
     trip_id: z.coerce.number().int().positive(),
@@ -281,7 +281,7 @@ server.registerTool('create_trip_list', {
 });
 
 server.registerTool('add_trip_list_item', {
-  description: 'Add an item to an existing shared list on a confirmed trip. Use list_trips and list_trip_lists to find the trip and list IDs. Requires trips:write and membership in the trip and its linked group.',
+  description: 'Add an item to an existing shared trip list. Use list_trips and list_trip_lists to find the trip and list IDs. Requires trips:write and trip membership; confirmed trips also require linked group membership.',
   annotations: { destructiveHint: false },
   inputSchema: {
     trip_id: z.coerce.number().int().positive(),
@@ -307,7 +307,7 @@ const tripListItemResponseSchema = z.object({
 }).passthrough();
 
 server.registerTool('add_trip_list_items', {
-  description: 'Add multiple items to an existing shared list on a confirmed trip, in order. Requires trips:write and membership in the trip and its linked group. On failure, returns added_items, the current_item with unknown outcome, and remaining_items; check the list before retrying.',
+  description: 'Add multiple items to an existing shared trip list, in order. Requires trips:write and trip membership; confirmed trips also require linked group membership. On failure, returns added_items, the current_item with unknown outcome, and remaining_items; check the list before retrying.',
   annotations: { destructiveHint: false },
   inputSchema: {
     trip_id: z.coerce.number().int().positive(),
@@ -340,7 +340,7 @@ server.registerTool('add_trip_list_items', {
 });
 
 server.registerTool('list_places', {
-  description: 'List places for a trip where the authenticated user is a member of the trip group.',
+  description: 'List places for a trip. Requires trip membership; confirmed trips also require linked group membership.',
   annotations: { readOnlyHint: true },
   inputSchema: { trip_id: z.coerce.number().int().positive() },
 }, async ({ trip_id: tripId }, extra) => {
@@ -370,7 +370,7 @@ server.registerTool('resolve_place', {
 });
 
 server.registerTool('add_place', {
-  description: 'Add a crag, accommodation, parking area or other place to a confirmed trip. Requires trips:write. Use resolve_place first to extract coordinates from a Google Maps link.',
+  description: 'Add a crag, accommodation, parking area or other place to a trip. Requires trips:write and trip membership; confirmed trips also require linked group membership. Use resolve_place first to extract coordinates from a Google Maps link.',
   annotations: { destructiveHint: false },
   inputSchema: {
     trip_id: z.coerce.number().int().positive(),

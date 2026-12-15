@@ -12,7 +12,6 @@ import ErrorText from '../components/ErrorText.jsx';
 import KvittBalancePanel from '../components/KvittBalancePanel.jsx';
 import KvittTransactions from '../components/KvittTransactions.jsx';
 import MarkdownText from '../components/MarkdownText.jsx';
-import ModalShell from '../components/ModalShell.jsx';
 import TripNotes from '../components/TripNotes.jsx';
 import TripLists from '../components/TripLists.jsx';
 import WeatherForecast from '../components/WeatherForecast.jsx';
@@ -34,6 +33,30 @@ const tripViews = [
   { id: 'kvitt', label: 'account.kvittLink', Icon: Wallet },
   { id: 'settings', label: 'trip.settings', Icon: Settings },
 ];
+const isTripViewDisabled = (id, isProposal, notInterested) => isProposal
+  && (id === 'kvitt' || (notInterested && ['lists', 'places', 'weather'].includes(id)));
+
+export function TripBottomNav({ activeView, isProposal, notInterested, canAccessSettings, onSelect }) {
+  return (
+    <nav className="trip-bottom-nav" aria-label={t('trip.navigation')}>
+      <div className="trip-bottom-nav-grid">
+        {tripViews.filter(({ id }) => id !== 'settings' || canAccessSettings).map(({ id, label, Icon }) => (
+          <button
+            key={id}
+            type="button"
+            className="trip-bottom-nav-item"
+            disabled={isTripViewDisabled(id, isProposal, notInterested)}
+            aria-current={activeView === id ? 'page' : undefined}
+            onClick={() => onSelect(id)}
+          >
+            <Icon size={20} aria-hidden="true" />
+            {t(label)}
+          </button>
+        ))}
+      </div>
+    </nav>
+  );
+}
 
 function Section({ title, children }) {
   return (
@@ -277,6 +300,7 @@ function SortablePlace({ place, index, readOnly, busy, children }) {
 }
 
 export function PlacesView({ trip, base, busy, onBusyChange, onError, onOpenWeather }) {
+  const readOnly = !trip.can_edit_notes;
   const [places, setPlaces] = useState(null);
   const [loading, setLoading] = useState(true);
   const [formOpen, setFormOpen] = useState(false);
@@ -489,7 +513,7 @@ export function PlacesView({ trip, base, busy, onBusyChange, onError, onOpenWeat
   return (
     <section className="flex flex-col gap-3" aria-label={t('trip.places')}>
       {!places?.length && <p className="m-0 text-sm text-secondary">{t('trip.placesEmpty')}</p>}
-      {places?.length > 0 && <p className="m-0 text-sm text-secondary">{t(trip.archived_at ? 'trip.placesWeatherHint' : 'trip.placesOrderHint')}</p>}
+      {places?.length > 0 && <p className="m-0 text-sm text-secondary">{t(readOnly ? 'trip.placesWeatherHint' : 'trip.placesOrderHint')}</p>}
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={reorder} accessibility={{
         screenReaderInstructions: { draggable: t('trip.placeDragInstructions') },
         announcements: {
@@ -501,7 +525,7 @@ export function PlacesView({ trip, base, busy, onBusyChange, onError, onOpenWeat
       }}>
         <SortableContext items={(places ?? []).map((place) => place.id)} strategy={verticalListSortingStrategy}>
           {places?.map((place, index) => (
-            <SortablePlace key={place.id} place={place} index={index} readOnly={Boolean(trip.archived_at)} busy={busy}>
+            <SortablePlace key={place.id} place={place} index={index} readOnly={readOnly} busy={busy}>
               {(dragHandle) => (
                 <>
                   <h2 className="col-span-2 m-0 min-w-0 truncate text-base font-semibold sm:col-span-1 sm:col-start-2 sm:row-start-1" title={place.name}>{place.name}</h2>
@@ -516,7 +540,7 @@ export function PlacesView({ trip, base, busy, onBusyChange, onError, onOpenWeat
                     <button type="button" className="flex h-11 w-11 items-center justify-center text-secondary" disabled={sharingPlaceId !== null} aria-label={t('trip.placeShareNamed', { name: place.name })} title={t('trip.placeShare')} onClick={() => void share(place)}>
                       <SendHorizontal size={17} aria-hidden="true" />
                     </button>
-                    {!trip.archived_at && (
+                    {!readOnly && (
                       <>
                         <button type="button" className="flex h-11 w-11 items-center justify-center text-secondary" disabled={busy} aria-label={t('trip.placeEditNamed', { name: place.name })} title={t('trip.placeEditAction')} aria-expanded={editingId === place.id} onClick={() => editingId === place.id ? reset() : edit(place)}>
                           <Pencil size={17} aria-hidden="true" />
@@ -529,7 +553,7 @@ export function PlacesView({ trip, base, busy, onBusyChange, onError, onOpenWeat
                   </div>
                   {copiedPlaceId === place.id && <p role="status" className="col-span-full m-0 text-xs text-secondary">{t('trip.placeLinkCopied', { name: place.name })}</p>}
                   {place.notes && <div className="col-span-full min-w-0"><MarkdownText>{place.notes}</MarkdownText></div>}
-                  {!trip.archived_at && formOpen && editingId === place.id && <div className="col-span-full">{placeForm}</div>}
+                  {!readOnly && formOpen && editingId === place.id && <div className="col-span-full">{placeForm}</div>}
                 </>
               )}
             </SortablePlace>
@@ -537,7 +561,7 @@ export function PlacesView({ trip, base, busy, onBusyChange, onError, onOpenWeat
         </SortableContext>
       </DndContext>
 
-      {!trip.archived_at && (formOpen ? (!editingId && placeForm) : (
+      {!readOnly && (formOpen ? (!editingId && placeForm) : (
         <button type="button" className="btn-secondary flex items-center justify-center gap-1" onClick={() => setFormOpen(true)}>
           <Plus size={16} aria-hidden="true" />{t('trip.placeAdd')}
         </button>
@@ -669,7 +693,6 @@ export default function TripView() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [newOption, setNewOption] = useState(null);
-  const [settingsOpen, setSettingsOpen] = useState(false);
   const [selectedView, setSelectedView] = useState('overview');
   const [nameDraft, setNameDraft] = useState('');
   const [descriptionDraft, setDescriptionDraft] = useState('');
@@ -719,12 +742,14 @@ export default function TripView() {
   }, [trip?.id, trip?.status, slug, busy, navigate]);
 
   useEffect(() => {
-    if (trip?.archived_at) setSettingsOpen(false);
-  }, [trip?.archived_at]);
-
-  useEffect(() => {
     setSelectedView('overview');
   }, [trip?.id]);
+
+  useEffect(() => {
+    if (trip?.status === 'proposal' && trip.my_interest === 'no') {
+      setSelectedView((view) => isTripViewDisabled(view, true, true) ? 'overview' : view);
+    }
+  }, [trip?.status, trip?.my_interest]);
 
   const run = async (action, after) => {
     setBusy(true);
@@ -760,7 +785,9 @@ export default function TripView() {
   const isArchived = Boolean(trip.archived_at);
   const canEditSettings = trip.can_rename || trip.can_edit_description || trip.can_update_theme || trip.can_manage_archive;
   const isGroupOwner = trip.group?.is_owner === true;
-  const activeView = selectedView === 'settings' && !isGroupOwner ? 'overview' : selectedView;
+  const canAccessSettings = isProposal ? canEditSettings : isGroupOwner;
+  const notInterested = trip.my_interest === 'no';
+  const activeView = (selectedView === 'settings' && !canAccessSettings) || isTripViewDisabled(selectedView, isProposal, notInterested) ? 'overview' : selectedView;
   const base = `/api/trips/${trip.id}`;
   const theme = getTripTheme(trip);
 
@@ -788,8 +815,8 @@ export default function TripView() {
   );
 
   return (
-    <div className={`trip-view flex flex-col gap-6${isConfirmed ? ' trip-view-with-navigation' : ''}`} style={{ '--trip-color': theme.base }}>
-      {(!isConfirmed || activeView === 'overview') && <section className="trip-summary overflow-hidden rounded-xl border border-[var(--border)]">
+    <div className="trip-view trip-view-with-navigation flex flex-col gap-6" style={{ '--trip-color': theme.base }}>
+      {activeView === 'overview' && <section className="trip-summary overflow-hidden rounded-xl border border-[var(--border)]">
         <div className="h-1.5 w-full" style={{ background: theme.base }} />
         <div className="flex flex-col gap-6 p-5 sm:p-7">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
@@ -807,7 +834,7 @@ export default function TripView() {
                 <button type="button" className="btn-secondary flex items-center justify-center gap-2 text-sm" onClick={() => {
                   setNameDraft(trip.name);
                   setDescriptionDraft(trip.description ?? '');
-                  setSettingsOpen(true);
+                  setSelectedView('settings');
                 }}>
                   <Settings size={16} aria-hidden="true" />{t('trip.settings')}
                 </button>
@@ -819,7 +846,7 @@ export default function TripView() {
         </div>
       </section>}
 
-      {(!isConfirmed || activeView === 'overview') && (
+      {isConfirmed && activeView === 'overview' && (
         <TripNotes key={trip.id} notes={trip.notes} canEdit={trip.can_edit_notes} onSave={async (notes, previousNotes) => {
           try {
             setTrip(await put(`${base}/notes`, { notes, previous_notes: previousNotes }));
@@ -849,14 +876,14 @@ export default function TripView() {
         </section>
       )}
 
-      {isConfirmed && activeView === 'lists' && (
+      {activeView === 'lists' && (
         <section className="flex flex-col gap-4" aria-label={t('trip.lists')}>
           <h1 className="m-0 text-2xl font-bold">{t('trip.lists')}</h1>
           <TripLists key={base} base={base} readOnly={!trip.can_edit_notes} onError={setError} />
         </section>
       )}
 
-      {isConfirmed && activeView === 'places' && (
+      {activeView === 'places' && (
         <section className="flex flex-col gap-4" aria-label={t('trip.places')}>
           <h1 className="m-0 text-2xl font-bold">{t('trip.places')}</h1>
           <PlacesView
@@ -870,7 +897,7 @@ export default function TripView() {
         </section>
       )}
 
-      {isConfirmed && activeView === 'weather' && (
+      {activeView === 'weather' && (
         <section className="flex flex-col gap-4" aria-label={t('trip.weather')}>
           <h1 className="m-0 text-2xl font-bold">{t('trip.weather')}</h1>
           <WeatherView base={base} onError={setError} />
@@ -878,19 +905,15 @@ export default function TripView() {
       )}
 
       <ErrorText message={error} />
-      {isArchived && (!isConfirmed || activeView === 'overview' || activeView === 'settings') && <p className="m-0 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4 text-sm text-secondary">{t('trip.archivedNotice')}</p>}
+      {isArchived && (activeView === 'overview' || activeView === 'settings') && <p className="m-0 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4 text-sm text-secondary">{t('trip.archivedNotice')}</p>}
       {isConfirmed && activeView === 'overview' && <TripSummaryDetails trip={trip} />}
 
-      {isConfirmed && activeView === 'settings' && (
+      {activeView === 'settings' && (
         <h1 className="m-0 text-2xl font-bold">{t('trip.settingsTitle')}</h1>
       )}
-      {isConfirmed && activeView === 'settings' && archivedActions}
-      {!isArchived && canEditSettings && (isConfirmed ? isGroupOwner : settingsOpen) && (
-        <SettingsContainer
-          inline={isConfirmed}
-          hidden={isConfirmed && activeView !== 'settings'}
-          onClose={() => setSettingsOpen(false)}
-        >
+      {activeView === 'settings' && archivedActions}
+      {!isArchived && canEditSettings && canAccessSettings && (
+        <div hidden={activeView !== 'settings'} className="card p-4 sm:p-6">
           <div className="flex flex-col gap-5">
             <ErrorText message={error} />
             {trip.can_rename && (
@@ -953,7 +976,7 @@ export default function TripView() {
                   title={trip.can_archive !== true ? t('trip.archiveHint') : undefined}
                   onClick={() => {
                     if (window.confirm(t('trip.archiveConfirm'))) {
-                      run(() => post(`${base}/archive`), () => setSettingsOpen(false));
+                      run(() => post(`${base}/archive`));
                     }
                   }}
                 >
@@ -962,10 +985,10 @@ export default function TripView() {
               </div>
             )}
           </div>
-        </SettingsContainer>
+        </div>
       )}
 
-      {isProposal && !isArchived && !trip.is_creator && (
+      {isProposal && activeView === 'overview' && !isArchived && !trip.is_creator && (
         <Section title={t('trip.interestTitle')}>
           <AnswerButtons
             label={t('trip.interestTitle')}
@@ -977,7 +1000,7 @@ export default function TripView() {
         </Section>
       )}
 
-      {isProposal && (
+      {isProposal && activeView === 'overview' && (
         <Section title={t('trip.datesTitle')}>
           {trip.date_options.length === 0 && <p className="m-0 text-sm text-secondary">{t('trip.noDates')}</p>}
           {trip.my_interest === 'no' && <p className="m-0 text-sm text-secondary">{t('trip.notInterestedDateHint')}</p>}
@@ -1020,7 +1043,7 @@ export default function TripView() {
         </Section>
       )}
 
-      {isAdmin && isProposal && !isArchived && (
+      {isAdmin && isProposal && activeView === 'overview' && !isArchived && (
         <>
           <Section title={t('trip.inviteTitle')}>
             <InviteCard
@@ -1040,33 +1063,10 @@ export default function TripView() {
           </Section>
         </>
       )}
-      {isConfirmed && (
-        <nav className="trip-bottom-nav" aria-label={t('trip.navigation')}>
-          <div className="trip-bottom-nav-grid">
-            {tripViews.filter(({ id }) => id !== 'settings' || isGroupOwner).map(({ id, label, Icon }) => (
-              <button
-                key={id}
-                type="button"
-                className="trip-bottom-nav-item"
-                aria-current={activeView === id ? 'page' : undefined}
-                onClick={() => {
-                  setSelectedView(id);
-                  window.scrollTo({ top: 0 });
-                }}
-              >
-                <Icon size={20} aria-hidden="true" />
-                {t(label)}
-              </button>
-            ))}
-          </div>
-        </nav>
-      )}
+      <TripBottomNav activeView={activeView} isProposal={isProposal} notInterested={notInterested} canAccessSettings={canAccessSettings} onSelect={(id) => {
+        setSelectedView(id);
+        window.scrollTo({ top: 0 });
+      }} />
     </div>
   );
-}
-
-function SettingsContainer({ inline, hidden, onClose, children }) {
-  return inline
-    ? <div hidden={hidden} className="card p-4 sm:p-6">{children}</div>
-    : <ModalShell title={t('trip.settingsTitle')} onClose={onClose}>{children}</ModalShell>;
 }

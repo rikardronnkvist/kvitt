@@ -161,20 +161,15 @@ function requireTripAdmin(req, res, next) {
   return next();
 }
 
-function requireGroupMember(req, res, next) {
+function requireTripContentAccess(req, res, next) {
   if (!req.trip.group_id) {
-    return res.status(404).json({ error: tripMessages.notFound });
+    return req.trip.status === 'proposal' ? next() : res.status(404).json({ error: tripMessages.notFound });
   }
   const member = db.prepare('SELECT 1 FROM group_members WHERE group_id = ? AND user_id = ?')
     .get(req.trip.group_id, req.user.id);
   if (!member) {
     return res.status(404).json({ error: tripMessages.notFound });
   }
-  return next();
-}
-
-function requireConfirmedTrip(req, res, next) {
-  if (req.trip.status !== 'confirmed') return res.status(404).json({ error: tripMessages.notFound });
   if (req.trip.group_archived_at && !['GET', 'HEAD'].includes(req.method)) {
     return res.status(409).json({ error: tripMessages.groupArchived });
   }
@@ -845,7 +840,7 @@ function serializeListItem(item) {
   };
 }
 
-router.get('/:id/lists', requireParticipant, requireGroupMember, requireConfirmedTrip, (req, res) => {
+router.get('/:id/lists', requireParticipant, requireTripContentAccess, (req, res) => {
   const lists = db.prepare('SELECT id, name FROM trip_lists WHERE trip_id = ? ORDER BY id').all(req.trip.id);
   const items = db.prepare(`
     SELECT i.id, i.list_id, i.text, i.checked, i.checked_by, u.full_name AS checked_by_name
@@ -860,7 +855,7 @@ router.get('/:id/lists', requireParticipant, requireGroupMember, requireConfirme
   return res.json([...byList.values()]);
 });
 
-router.post('/:id/lists', requireParticipant, requireGroupMember, requireConfirmedTrip, (req, res) => {
+router.post('/:id/lists', requireParticipant, requireTripContentAccess, (req, res) => {
   const parsed = listSchema.safeParse(req.body);
   if (!parsed.success) return badRequest(res, parsed);
   const result = db.prepare('INSERT INTO trip_lists (trip_id, name) VALUES (?, ?)').run(req.trip.id, parsed.data.name);
@@ -868,7 +863,7 @@ router.post('/:id/lists', requireParticipant, requireGroupMember, requireConfirm
   return res.status(201).json({ id: Number(result.lastInsertRowid), name: parsed.data.name, items: [] });
 });
 
-router.patch('/:id/lists/:listId', requireParticipant, requireGroupMember, requireConfirmedTrip, (req, res) => {
+router.patch('/:id/lists/:listId', requireParticipant, requireTripContentAccess, (req, res) => {
   const list = getTripList(req.trip.id, req.params.listId);
   if (!list) return res.status(404).json({ error: tripMessages.listNotFound });
   const parsed = listSchema.safeParse(req.body);
@@ -878,7 +873,7 @@ router.patch('/:id/lists/:listId', requireParticipant, requireGroupMember, requi
   return res.json({ id: list.id, name: parsed.data.name });
 });
 
-router.delete('/:id/lists/:listId', requireParticipant, requireGroupMember, requireConfirmedTrip, (req, res) => {
+router.delete('/:id/lists/:listId', requireParticipant, requireTripContentAccess, (req, res) => {
   const list = getTripList(req.trip.id, req.params.listId);
   if (!list) return res.status(404).json({ error: tripMessages.listNotFound });
   db.prepare('DELETE FROM trip_lists WHERE id = ?').run(list.id);
@@ -886,7 +881,7 @@ router.delete('/:id/lists/:listId', requireParticipant, requireGroupMember, requ
   return res.status(204).end();
 });
 
-router.post('/:id/lists/:listId/items', requireParticipant, requireGroupMember, requireConfirmedTrip, (req, res) => {
+router.post('/:id/lists/:listId/items', requireParticipant, requireTripContentAccess, (req, res) => {
   const list = getTripList(req.trip.id, req.params.listId);
   if (!list) return res.status(404).json({ error: tripMessages.listNotFound });
   const parsed = listItemSchema.safeParse(req.body);
@@ -899,7 +894,7 @@ router.post('/:id/lists/:listId/items', requireParticipant, requireGroupMember, 
   return res.status(201).json(serializeListItem(getListItem(req.trip.id, list.id, Number(result.lastInsertRowid))));
 });
 
-router.put('/:id/lists/:listId/items/order', requireParticipant, requireGroupMember, requireConfirmedTrip, (req, res) => {
+router.put('/:id/lists/:listId/items/order', requireParticipant, requireTripContentAccess, (req, res) => {
   const list = getTripList(req.trip.id, req.params.listId);
   if (!list) return res.status(404).json({ error: tripMessages.listNotFound });
   const parsed = listItemOrderSchema.safeParse(req.body);
@@ -917,7 +912,7 @@ router.put('/:id/lists/:listId/items/order', requireParticipant, requireGroupMem
   return res.status(204).end();
 });
 
-router.patch('/:id/lists/:listId/items/:itemId', requireParticipant, requireGroupMember, requireConfirmedTrip, (req, res) => {
+router.patch('/:id/lists/:listId/items/:itemId', requireParticipant, requireTripContentAccess, (req, res) => {
   const item = getListItem(req.trip.id, req.params.listId, req.params.itemId);
   if (!item) return res.status(404).json({ error: tripMessages.listItemNotFound });
   const parsed = updateListItemSchema.safeParse(req.body);
@@ -942,7 +937,7 @@ router.patch('/:id/lists/:listId/items/:itemId', requireParticipant, requireGrou
   return res.json(serializeListItem(getListItem(req.trip.id, req.params.listId, item.id)));
 });
 
-router.delete('/:id/lists/:listId/items/:itemId', requireParticipant, requireGroupMember, requireConfirmedTrip, (req, res) => {
+router.delete('/:id/lists/:listId/items/:itemId', requireParticipant, requireTripContentAccess, (req, res) => {
   const item = getListItem(req.trip.id, req.params.listId, req.params.itemId);
   if (!item) return res.status(404).json({ error: tripMessages.listItemNotFound });
   db.prepare('DELETE FROM trip_list_items WHERE id = ?').run(item.id);
@@ -965,7 +960,7 @@ function serializePlace(place) {
   };
 }
 
-router.get('/:id/places', requireParticipant, requireGroupMember, (req, res) => {
+router.get('/:id/places', requireParticipant, requireTripContentAccess, (req, res) => {
   const places = db.prepare(`
     SELECT id, trip_id, name, lat, lng, show_weather, url, notes, sort, created_by
     FROM trip_places
@@ -975,7 +970,7 @@ router.get('/:id/places', requireParticipant, requireGroupMember, (req, res) => 
   return res.json(places);
 });
 
-router.put('/:id/places/order', requireParticipant, requireGroupMember, (req, res) => {
+router.put('/:id/places/order', requireParticipant, requireTripContentAccess, (req, res) => {
   const parsed = placeOrderSchema.safeParse(req.body);
   if (!parsed.success) return badRequest(res, parsed);
   const ids = parsed.data.place_ids;
@@ -996,7 +991,7 @@ router.put('/:id/places/order', requireParticipant, requireGroupMember, (req, re
   return res.json(places);
 });
 
-router.post('/:id/places/resolve', requireParticipant, requireGroupMember, async (req, res) => {
+router.post('/:id/places/resolve', requireParticipant, requireTripContentAccess, async (req, res) => {
   try {
     return res.json(await resolvePlace(req.body?.input));
   } catch (error) {
@@ -1005,7 +1000,7 @@ router.post('/:id/places/resolve', requireParticipant, requireGroupMember, async
   }
 });
 
-router.post('/:id/places', requireParticipant, requireGroupMember, (req, res) => {
+router.post('/:id/places', requireParticipant, requireTripContentAccess, (req, res) => {
   const parsed = placeSchema.safeParse(req.body);
   if (!parsed.success) {
     return badRequest(res, parsed);
@@ -1037,7 +1032,7 @@ router.post('/:id/places', requireParticipant, requireGroupMember, (req, res) =>
   return res.status(201).json(serializePlace(place));
 });
 
-router.patch('/:id/places/:placeId', requireParticipant, requireGroupMember, (req, res) => {
+router.patch('/:id/places/:placeId', requireParticipant, requireTripContentAccess, (req, res) => {
   const placeId = /^\d+$/u.test(String(req.params.placeId)) ? Number(req.params.placeId) : null;
   const place = placeId ? db.prepare('SELECT * FROM trip_places WHERE id = ? AND trip_id = ?').get(placeId, req.trip.id) : null;
   if (!place) {
@@ -1067,7 +1062,7 @@ router.patch('/:id/places/:placeId', requireParticipant, requireGroupMember, (re
   return res.json(serializePlace(updated));
 });
 
-router.delete('/:id/places/:placeId', requireParticipant, requireGroupMember, (req, res) => {
+router.delete('/:id/places/:placeId', requireParticipant, requireTripContentAccess, (req, res) => {
   const placeId = /^\d+$/u.test(String(req.params.placeId)) ? Number(req.params.placeId) : null;
   const place = placeId ? db.prepare('SELECT id FROM trip_places WHERE id = ? AND trip_id = ?').get(placeId, req.trip.id) : null;
   if (!place) {
@@ -1078,7 +1073,7 @@ router.delete('/:id/places/:placeId', requireParticipant, requireGroupMember, (r
   return res.status(204).end();
 });
 
-router.get('/:id/places/:placeId/weather', requireParticipant, requireGroupMember, async (req, res) => {
+router.get('/:id/places/:placeId/weather', requireParticipant, requireTripContentAccess, async (req, res) => {
   const placeId = /^\d+$/u.test(String(req.params.placeId)) ? Number(req.params.placeId) : null;
   const place = placeId ? db.prepare('SELECT lat, lng FROM trip_places WHERE id = ? AND trip_id = ?').get(placeId, req.trip.id) : null;
   if (!place) {

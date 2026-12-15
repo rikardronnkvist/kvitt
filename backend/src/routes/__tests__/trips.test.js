@@ -560,12 +560,10 @@ describe('trip proposals', () => {
     const now = new Date();
     const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kathmandu', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
     const trip = await createProposal({ date_options: [{ start_date: futureDate, end_date: futureDate }] });
-    await request('POST', `/api/trips/${trip.id}/confirm`, adminId, {
-      option_id: trip.date_options[0].id, participant_ids: [adminId],
-    });
     const place = await request('POST', `/api/trips/${trip.id}/places`, adminId, {
       name: 'Test', lat: 27.7172, lng: 85.324,
     });
+    expect(place.status).toBe(201);
     vi.stubEnv('WEATHER_USER_AGENT', 'Kvitt test');
     db.prepare('DELETE FROM weather_history_cache WHERE lat = ? AND lng = ?').run(27.717, 85.324);
     db.prepare('DELETE FROM weather_cache WHERE lat = ? AND lng = ?').run(27.717, 85.324);
@@ -593,6 +591,9 @@ describe('trip proposals', () => {
       expect(response.body.open_meteo_forecast).toHaveLength(8);
       expect(response.body.open_meteo_forecast[0].date).toBe(today);
       expect(response.body.yr_unavailable).toBe(false);
+      expect((await request('POST', `/api/trips/${trip.id}/confirm`, adminId, {
+        option_id: trip.date_options[0].id, participant_ids: [adminId],
+      })).status).toBe(200);
       db.prepare('DELETE FROM weather_history_cache WHERE lat = ? AND lng = ?').run(27.717, 85.324);
       fetchSpy.mockImplementation((input, options) => {
         if (String(input).startsWith('https://api.open-meteo.com/')) return Promise.reject(new Error('offline'));
@@ -1341,10 +1342,68 @@ describe('api token scopes', () => {
 });
 
 describe('shared trip lists', () => {
+  it('lets proposal participants use lists and places and preserves them after confirmation', async () => {
+    const trip = await createProposal();
+    await inviteMember(trip.id);
+    const base = `/api/trips/${trip.id}`;
+    const list = await request('POST', `${base}/lists`, memberId, { name: 'Att göra' });
+    expect(list.status).toBe(201);
+    const item = await request('POST', `${base}/lists/${list.body.id}/items`, memberId, { text: 'Boka' });
+    expect(item.status).toBe(201);
+    expect((await request('POST', `${base}/places/resolve`, memberId, { input: '59, 18' })).body)
+      .toEqual({ lat: 59, lng: 18 });
+    const place = await request('POST', `${base}/places`, memberId, { name: 'Resmål', lat: 59, lng: 18 });
+    expect(place.status).toBe(201);
+    expect((await request('GET', `${base}/lists`, adminId)).body[0].items[0].text).toBe('Boka');
+    expect((await request('GET', `${base}/places`, adminId)).body[0].name).toBe('Resmål');
+    expect((await request('GET', `${base}/lists`, outsiderId)).status).toBe(404);
+    expect((await request('GET', `${base}/places`, outsiderId)).status).toBe(404);
+    expect((await request('GET', `${base}/places/${place.body.id}/weather`, outsiderId)).status).toBe(404);
+    expect((await request('POST', `${base}/archive`, adminId)).status).toBe(200);
+    expect((await request('GET', `${base}/lists`, memberId)).status).toBe(200);
+    expect((await request('GET', `${base}/places`, memberId)).status).toBe(200);
+    expect((await request('POST', `${base}/lists`, memberId, { name: 'Nekad' })).status).toBe(409);
+    expect((await request('POST', `${base}/places`, memberId, { name: 'Nekad', lat: 59, lng: 18 })).status).toBe(409);
+    expect((await request('POST', `${base}/unarchive`, adminId)).status).toBe(200);
+
+    expect((await request('POST', `${base}/confirm`, adminId, {
+      option_id: trip.date_options[0].id, participant_ids: [adminId],
+    })).status).toBe(200);
+    expect((await request('GET', `${base}/lists`, adminId)).body[0].items[0].text).toBe('Boka');
+    expect((await request('GET', `${base}/places`, adminId)).body[0].name).toBe('Resmål');
+    expect((await request('GET', `${base}/lists`, memberId)).status).toBe(404);
+    expect((await request('GET', `${base}/places`, memberId)).status).toBe(404);
+    expect((await request('POST', `${base}/archive`, adminId)).status).toBe(200);
+    expect((await request('GET', `${base}/lists`, adminId)).status).toBe(200);
+    expect((await request('GET', `${base}/places`, adminId)).status).toBe(200);
+    expect((await request('POST', `${base}/lists`, adminId, { name: 'Nekad' })).status).toBe(409);
+    expect((await request('POST', `${base}/places`, adminId, { name: 'Nekad', lat: 59, lng: 18 })).status).toBe(409);
+  });
+
+  it('requires linked group membership for confirmed trip content', async () => {
+    const trip = await createProposal();
+    await inviteMember(trip.id);
+    const confirmed = await request('POST', `/api/trips/${trip.id}/confirm`, adminId, {
+      option_id: trip.date_options[0].id, participant_ids: [adminId, memberId],
+    });
+    const base = `/api/trips/${trip.id}`;
+    db.prepare('DELETE FROM group_members WHERE group_id = ? AND user_id = ?').run(confirmed.body.group.id, memberId);
+    expect((await request('GET', `${base}/lists`, memberId)).status).toBe(404);
+    expect((await request('POST', `${base}/lists`, memberId, { name: 'Nekad' })).status).toBe(404);
+    expect((await request('GET', `${base}/places`, memberId)).status).toBe(404);
+    expect((await request('POST', `${base}/places`, memberId, { name: 'Nekad', lat: 59, lng: 18 })).status).toBe(404);
+    expect((await request('GET', `${base}/places/1/weather`, memberId)).status).toBe(404);
+    db.prepare("UPDATE groups SET archived_at = datetime('now') WHERE id = ?").run(confirmed.body.group.id);
+    expect((await request('GET', `${base}/lists`, adminId)).status).toBe(200);
+    expect((await request('GET', `${base}/places`, adminId)).status).toBe(200);
+    expect((await request('POST', `${base}/lists`, adminId, { name: 'Nekad' })).status).toBe(409);
+    expect((await request('POST', `${base}/places`, adminId, { name: 'Nekad', lat: 59, lng: 18 })).status).toBe(409);
+  });
+
   it('lets confirmed trip members manage lists and records who checked each item', async () => {
     const trip = await createProposal();
     const base = `/api/trips/${trip.id}/lists`;
-    expect((await request('GET', base, adminId)).status).toBe(404);
+    expect((await request('GET', base, adminId)).body).toEqual([]);
     await inviteMember(trip.id);
     const confirmed = await request('POST', `/api/trips/${trip.id}/confirm`, adminId, {
       option_id: trip.date_options[0].id, participant_ids: [adminId, memberId],
