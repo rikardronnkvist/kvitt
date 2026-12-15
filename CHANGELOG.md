@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.4.12 - 2026-12-15
+
 ### Added
 - Administrators can edit users' phone numbers when phone support is enabled.
 
@@ -12,6 +14,8 @@
 ### Changed
 - After login with a current-RP passkey, also remove passkeys whose RP ID is unknown.
 - Sort the admin user list by the latest logged activity, with users without logged events last.
+- Improve the admin user list layout, including on mobile devices.
+- Refine trip list and overview actions; completed list items can be deleted without confirmation.
 
 ## 1.4.11 - 2026-12-15
 
