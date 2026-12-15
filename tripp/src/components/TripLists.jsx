@@ -1,12 +1,16 @@
 import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useDroppable, useSensor, useSensors } from '@dnd-kit/core';
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { GripVertical, Pencil, Plus, Trash2 } from 'lucide-react';
+import { ChevronDown, GripVertical, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { del, get, patch, post, put } from '../api/client.js';
 import { t } from '../lib/i18n.js';
+import ErrorText from './ErrorText.jsx';
+import ModalShell from './ModalShell.jsx';
 
 const outstandingDropId = 'outstanding-drop-zone';
+const listActionClass = 'flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-dashed border-[var(--accent)] text-[var(--accent)] disabled:opacity-40';
 
 export function isReactivateDrop(items, draggedId, targetId) {
   const item = items.find((entry) => entry.id === draggedId);
@@ -71,14 +75,37 @@ function OutstandingDropZone() {
   );
 }
 
-export default function TripLists({ base, readOnly, onError }) {
+export function TripListOptions({ lists, selectedId, readOnly, busy, onSelect, onRename, onDelete }) {
+  return (
+    <ul className="m-0 flex list-none flex-col gap-2 p-0">
+      {lists.map((list) => (
+        <li key={list.id} className="flex items-center gap-2">
+          <button type="button" className={`min-h-11 min-w-0 flex-1 rounded-lg border px-3 py-2 text-left text-sm font-semibold ${selectedId === list.id ? 'border-[var(--accent)] bg-[var(--accent-soft)]' : 'border-[var(--border)]'}`}
+            aria-pressed={selectedId === list.id} disabled={busy} onClick={() => onSelect(list.id)}>
+            <span className="break-words">{list.name}</span> ({list.items.filter((item) => !item.checked).length})
+          </button>
+          {!readOnly && (
+            <>
+              <button type="button" className={listActionClass} disabled={busy} aria-label={t('trip.listRename', { name: list.name })} onClick={() => onRename(list)}><Pencil size={20} aria-hidden="true" /></button>
+              <button type="button" className={listActionClass} disabled={busy} aria-label={t('trip.listDelete', { name: list.name })} onClick={() => onDelete(list)}><Trash2 size={20} aria-hidden="true" /></button>
+            </>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export default function TripLists({ base, readOnly, onError, composerTarget }) {
   const [lists, setLists] = useState(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [selectedId, setSelectedId] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [listModalOpen, setListModalOpen] = useState(false);
+  const [modalError, setModalError] = useState('');
   const [creating, setCreating] = useState(false);
   const [listName, setListName] = useState('');
-  const [renaming, setRenaming] = useState(false);
+  const [renamingId, setRenamingId] = useState(null);
   const [itemText, setItemText] = useState('');
   const [editingItem, setEditingItem] = useState(null);
   const [showDone, setShowDone] = useState(true);
@@ -97,6 +124,7 @@ export default function TripLists({ base, readOnly, onError }) {
       const result = await get(`${base}/lists`);
       if (active.current && requestVersion === version.current) {
         setLists(result);
+        setSelectedId((id) => result.some((list) => list.id === id) ? id : result[0]?.id ?? null);
         setLoadFailed(false);
       }
     } catch (error) {
@@ -131,12 +159,16 @@ export default function TripLists({ base, readOnly, onError }) {
     version.current += 1;
     setBusy(true);
     onError('');
+    setModalError('');
     try {
       const result = await action();
       after?.(result);
       await load();
     } catch (error) {
-      if (active.current) onError(error.message);
+      if (active.current) {
+        onError(error.message);
+        if (listModalOpen) setModalError(error.message);
+      }
     } finally {
       locked.current = false;
       if (active.current) setBusy(false);
@@ -144,13 +176,16 @@ export default function TripLists({ base, readOnly, onError }) {
   };
 
   const selected = lists?.find((list) => list.id === selectedId) ?? lists?.[0];
+  const renamingList = lists?.find((list) => list.id === renamingId);
   const outstanding = selected?.items.filter((item) => !item.checked) ?? [];
   const completed = selected?.items.filter((item) => item.checked) ?? [];
   const select = (id) => {
     setSelectedId(id);
     setEditingItem(null);
-    setRenaming(false);
+    setRenamingId(null);
+    setCreating(false);
     setItemText('');
+    setListModalOpen(false);
   };
   const createList = (event) => {
     event.preventDefault();
@@ -160,12 +195,13 @@ export default function TripLists({ base, readOnly, onError }) {
       setCreating(false);
       setEditingItem(null);
       setItemText('');
+      setListModalOpen(false);
     });
   };
   const renameList = (event) => {
     event.preventDefault();
-    void mutate(() => patch(`${base}/lists/${selected.id}`, { name: listName }), () => {
-      setRenaming(false);
+    void mutate(() => patch(`${base}/lists/${renamingList.id}`, { name: listName }), () => {
+      setRenamingId(null);
       setListName('');
     });
   };
@@ -219,48 +255,52 @@ export default function TripLists({ base, readOnly, onError }) {
   );
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className={`flex flex-col gap-3 ${selected && !readOnly ? 'trip-lists-with-composer' : ''}`}>
       {readOnly && <p className="m-0 text-sm text-secondary">{t('trip.archivedNotice')}</p>}
-      <div className="flex flex-wrap items-center gap-2">
-        {lists.map((list) => (
-          <button key={list.id} type="button" aria-pressed={selected?.id === list.id} onClick={() => select(list.id)}
-            className={`min-h-11 max-w-full break-all rounded-full border px-4 text-sm font-semibold ${selected?.id === list.id ? 'trip-list-tab-selected' : 'border-[var(--border)] bg-[var(--surface)]'}`}>
-            {list.name} {list.items.filter((item) => !item.checked).length}
-          </button>
-        ))}
-        {!readOnly && <button type="button" className="flex h-11 w-11 items-center justify-center rounded-full border border-dashed border-[var(--accent)] text-[var(--accent)]" aria-label={t('trip.listNew')} onClick={() => { setCreating(true); setRenaming(false); setListName(''); }}><Plus size={20} aria-hidden="true" /></button>}
-      </div>
-      {creating && !readOnly && (
-        <form className="card flex flex-wrap items-end gap-2 p-3" onSubmit={createList}>
-          <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm font-semibold">{t('trip.listName')}
-            <input className="field" maxLength={64} required value={listName} placeholder={t('trip.listNamePlaceholder')} onChange={(event) => setListName(event.target.value)} />
-          </label>
-          <button type="submit" className="btn-primary" disabled={busy || !listName.trim()}>{t('trip.listCreate')}</button>
-          <button type="button" className="btn-secondary" onClick={() => setCreating(false)}>{t('common.cancel')}</button>
-        </form>
+      <button type="button" className="field flex min-h-11 items-center justify-between gap-2 text-left" aria-haspopup="dialog" disabled={busy}
+        onClick={() => { setModalError(''); setListModalOpen(true); }}>
+        <span className="min-w-0 break-words"><span className="sr-only">{t('trip.listSelect')}: </span>{selected ? `${selected.name} (${outstanding.length})` : t('trip.listSelect')}</span>
+        <ChevronDown size={20} className="shrink-0" aria-hidden="true" />
+      </button>
+      {listModalOpen && (
+        <ModalShell title={t('trip.listSelect')} onClose={() => { setListModalOpen(false); setCreating(false); setRenamingId(null); }}>
+          <div className="flex flex-col gap-3">
+            <ErrorText message={modalError} />
+            <TripListOptions lists={lists} selectedId={selected?.id} readOnly={readOnly} busy={busy} onSelect={select}
+              onRename={(list) => { setCreating(false); setRenamingId(list.id); setListName(list.name); }}
+              onDelete={(list) => {
+                if (window.confirm(t('trip.listDeleteConfirm', { name: list.name }))) {
+                  void mutate(() => del(`${base}/lists/${list.id}`), () => {
+                    if (selected?.id === list.id) { setSelectedId(null); setEditingItem(null); setItemText(''); }
+                    if (renamingId === list.id) setRenamingId(null);
+                  });
+                }
+              }} />
+            {!lists.length && <p className="m-0 text-sm text-secondary">{t('trip.listsEmpty')}</p>}
+            {!readOnly && !creating && <button type="button" className="btn-secondary flex items-center justify-center gap-2" disabled={busy} onClick={() => { setCreating(true); setRenamingId(null); setListName(''); }}><Plus size={20} aria-hidden="true" />{t('trip.listNew')}</button>}
+            {creating && !readOnly && (
+              <form className="flex flex-wrap items-end gap-2" onSubmit={createList}>
+                <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm font-semibold">{t('trip.listName')}
+                  <input className="field" maxLength={64} required value={listName} placeholder={t('trip.listNamePlaceholder')} onChange={(event) => setListName(event.target.value)} />
+                </label>
+                <button type="submit" className="btn-primary" disabled={busy || !listName.trim()}>{t('trip.listCreate')}</button>
+                <button type="button" className="btn-secondary" onClick={() => setCreating(false)}>{t('common.cancel')}</button>
+              </form>
+            )}
+            {renamingList && !readOnly && (
+              <form className="flex flex-wrap items-end gap-2" onSubmit={renameList}>
+                <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm font-semibold">{t('trip.listName')}
+                  <input className="field" maxLength={64} required value={listName} onChange={(event) => setListName(event.target.value)} />
+                </label>
+                <button type="submit" className="btn-primary" disabled={busy || !listName.trim()}>{t('common.save')}</button>
+                <button type="button" className="btn-secondary" onClick={() => setRenamingId(null)}>{t('common.cancel')}</button>
+              </form>
+            )}
+          </div>
+        </ModalShell>
       )}
-      {!selected && !creating && <p className="m-0 text-sm text-secondary">{t('trip.listsEmpty')}</p>}
       {selected && (
         <>
-          {!readOnly && (
-            <div className="flex justify-end">
-              <button type="button" className="flex h-11 w-11 items-center justify-center text-secondary" disabled={busy} aria-label={t('trip.listRename', { name: selected.name })} onClick={() => { setCreating(false); setRenaming(true); setListName(selected.name); }}><Pencil size={17} aria-hidden="true" /></button>
-              <button type="button" className="flex h-11 w-11 items-center justify-center text-secondary" disabled={busy} aria-label={t('trip.listDelete', { name: selected.name })} onClick={() => {
-                if (window.confirm(t('trip.listDeleteConfirm', { name: selected.name }))) {
-                  void mutate(() => del(`${base}/lists/${selected.id}`), () => { setSelectedId(null); setEditingItem(null); setRenaming(false); setItemText(''); });
-                }
-              }}><Trash2 size={17} aria-hidden="true" /></button>
-            </div>
-          )}
-          {renaming && !readOnly && (
-            <form className="flex flex-wrap items-end gap-2" onSubmit={renameList}>
-              <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm font-semibold">{t('trip.listName')}
-                <input className="field" maxLength={64} required value={listName} onChange={(event) => setListName(event.target.value)} />
-              </label>
-              <button type="submit" className="btn-primary" disabled={busy || !listName.trim()}>{t('common.save')}</button>
-              <button type="button" className="btn-secondary" onClick={() => setRenaming(false)}>{t('common.cancel')}</button>
-            </form>
-          )}
           <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={({ active: dragged }) => setDraggedId(dragged.id)} onDragCancel={() => setDraggedId(null)} onDragEnd={reorder} accessibility={{
             screenReaderInstructions: { draggable: t('trip.listDragInstructions') },
             announcements: {
@@ -284,15 +324,16 @@ export default function TripLists({ base, readOnly, onError }) {
               </ul>
             </SortableContext>
             {selected.items.find((item) => item.id === draggedId)?.checked && <OutstandingDropZone />}
-            {!readOnly && (
-              <form className="flex gap-2" onSubmit={saveItem}>
+            {!readOnly && composerTarget && createPortal(
+              <form className="trip-list-composer" onSubmit={saveItem}>
                 <label className="sr-only" htmlFor="trip-list-item">{t('trip.listItemText')}</label>
                 <input id="trip-list-item" className="field min-w-0 flex-1" maxLength={64} required value={itemText} placeholder={t('trip.listItemPlaceholder')} onChange={(event) => setItemText(event.target.value)} />
                 <button type="submit" className="btn-primary flex h-11 min-w-11 items-center justify-center" disabled={busy || !itemText.trim()} aria-label={editingItem ? t('common.save') : t('trip.listItemAdd')}>
                   {editingItem ? t('common.save') : <Plus size={20} aria-hidden="true" />}
                 </button>
                 {editingItem && <button type="button" className="btn-secondary" onClick={() => { setEditingItem(null); setItemText(''); }}>{t('common.cancel')}</button>}
-              </form>
+              </form>,
+              composerTarget,
             )}
             {completed.length > 0 && (
               <>

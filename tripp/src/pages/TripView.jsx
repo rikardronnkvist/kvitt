@@ -36,25 +36,28 @@ const tripViews = [
 const isTripViewDisabled = (id, isProposal, notInterested) => isProposal
   && (id === 'kvitt' || (notInterested && ['lists', 'places', 'weather'].includes(id)));
 
-export function TripBottomNav({ activeView, isProposal, notInterested, canAccessSettings, onSelect }) {
+export function TripBottomNav({ activeView, isProposal, notInterested, canAccessSettings, onSelect, composerRef }) {
   return (
-    <nav className="trip-bottom-nav" aria-label={t('trip.navigation')}>
-      <div className="trip-bottom-nav-grid">
-        {tripViews.filter(({ id }) => id !== 'settings' || canAccessSettings).map(({ id, label, Icon }) => (
-          <button
-            key={id}
-            type="button"
-            className="trip-bottom-nav-item"
-            disabled={isTripViewDisabled(id, isProposal, notInterested)}
-            aria-current={activeView === id ? 'page' : undefined}
-            onClick={() => onSelect(id)}
-          >
-            <Icon size={20} aria-hidden="true" />
-            {t(label)}
-          </button>
-        ))}
-      </div>
-    </nav>
+    <div className="trip-bottom-bar">
+      <div ref={composerRef} />
+      <nav className="trip-bottom-nav" aria-label={t('trip.navigation')}>
+        <div className="trip-bottom-nav-grid">
+          {tripViews.filter(({ id }) => id !== 'settings' || canAccessSettings).map(({ id, label, Icon }) => (
+            <button
+              key={id}
+              type="button"
+              className="trip-bottom-nav-item"
+              disabled={isTripViewDisabled(id, isProposal, notInterested)}
+              aria-current={activeView === id ? 'page' : undefined}
+              onClick={() => onSelect(id)}
+            >
+              <Icon size={20} aria-hidden="true" />
+              {t(label)}
+            </button>
+          ))}
+        </div>
+      </nav>
+    </div>
   );
 }
 
@@ -694,6 +697,7 @@ export default function TripView() {
   const [busy, setBusy] = useState(false);
   const [newOption, setNewOption] = useState(null);
   const [selectedView, setSelectedView] = useState('overview');
+  const [composerTarget, setComposerTarget] = useState(null);
   const [nameDraft, setNameDraft] = useState('');
   const [descriptionDraft, setDescriptionDraft] = useState('');
   const draftTripId = useRef(null);
@@ -879,7 +883,7 @@ export default function TripView() {
       {activeView === 'lists' && (
         <section className="flex flex-col gap-4" aria-label={t('trip.lists')}>
           <h1 className="m-0 text-2xl font-bold">{t('trip.lists')}</h1>
-          <TripLists key={base} base={base} readOnly={!trip.can_edit_notes} onError={setError} />
+          <TripLists key={base} base={base} readOnly={!trip.can_edit_notes} onError={setError} composerTarget={composerTarget} />
         </section>
       )}
 
@@ -1063,7 +1067,7 @@ export default function TripView() {
           </Section>
         </>
       )}
-      <TripBottomNav activeView={activeView} isProposal={isProposal} notInterested={notInterested} canAccessSettings={canAccessSettings} onSelect={(id) => {
+      <TripBottomNav activeView={activeView} isProposal={isProposal} notInterested={notInterested} canAccessSettings={canAccessSettings} composerRef={setComposerTarget} onSelect={(id) => {
         setSelectedView(id);
         window.scrollTo({ top: 0 });
       }} />

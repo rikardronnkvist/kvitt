@@ -841,7 +841,7 @@ function serializeListItem(item) {
 }
 
 router.get('/:id/lists', requireParticipant, requireTripContentAccess, (req, res) => {
-  const lists = db.prepare('SELECT id, name FROM trip_lists WHERE trip_id = ? ORDER BY id').all(req.trip.id);
+  const lists = db.prepare('SELECT id, name FROM trip_lists WHERE trip_id = ? ORDER BY activity_order DESC, id DESC').all(req.trip.id);
   const items = db.prepare(`
     SELECT i.id, i.list_id, i.text, i.checked, i.checked_by, u.full_name AS checked_by_name
     FROM trip_list_items i

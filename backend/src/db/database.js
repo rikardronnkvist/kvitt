@@ -707,6 +707,7 @@ function createTripSchema() {
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       trip_id INTEGER NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
       name TEXT NOT NULL CHECK (length(trim(name)) BETWEEN 1 AND 64),
+      activity_order INTEGER NOT NULL DEFAULT 0,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
 
@@ -744,6 +745,49 @@ function createTripSchema() {
     CREATE INDEX IF NOT EXISTS idx_trip_places_trip_id ON trip_places(trip_id);
     CREATE INDEX IF NOT EXISTS idx_trip_lists_trip_id ON trip_lists(trip_id);
     CREATE INDEX IF NOT EXISTS idx_trip_list_items_list_id ON trip_list_items(list_id);
+  `);
+  if (!tableHasColumn(db.prepare('PRAGMA table_info(trip_lists)').all(), 'activity_order')) {
+    db.transaction(() => {
+      db.exec(`
+        ALTER TABLE trip_lists ADD COLUMN activity_order INTEGER NOT NULL DEFAULT 0;
+        WITH ranked AS (
+          SELECT l.id, ROW_NUMBER() OVER (
+            PARTITION BY l.trip_id
+            ORDER BY MAX(COALESCE(l.created_at, ''), COALESCE((SELECT MAX(i.created_at) FROM trip_list_items i WHERE i.list_id = l.id), '')), l.id
+          ) AS position
+          FROM trip_lists l
+        )
+        UPDATE trip_lists SET activity_order = (SELECT position FROM ranked WHERE ranked.id = trip_lists.id);
+      `);
+    })();
+  }
+  db.exec(`
+    CREATE TRIGGER IF NOT EXISTS trip_list_activity_insert AFTER INSERT ON trip_lists
+    BEGIN
+      UPDATE trip_lists SET activity_order = (SELECT COALESCE(MAX(activity_order), 0) + 1 FROM trip_lists WHERE trip_id = NEW.trip_id)
+      WHERE id = NEW.id;
+    END;
+    CREATE TRIGGER IF NOT EXISTS trip_list_activity_rename AFTER UPDATE OF name ON trip_lists
+    WHEN OLD.name IS NOT NEW.name
+    BEGIN
+      UPDATE trip_lists SET activity_order = (SELECT COALESCE(MAX(activity_order), 0) + 1 FROM trip_lists WHERE trip_id = NEW.trip_id)
+      WHERE id = NEW.id;
+    END;
+    CREATE TRIGGER IF NOT EXISTS trip_list_activity_item_insert AFTER INSERT ON trip_list_items
+    BEGIN
+      UPDATE trip_lists SET activity_order = (SELECT COALESCE(MAX(activity_order), 0) + 1 FROM trip_lists WHERE trip_id = (SELECT trip_id FROM trip_lists WHERE id = NEW.list_id))
+      WHERE id = NEW.list_id;
+    END;
+    CREATE TRIGGER IF NOT EXISTS trip_list_activity_item_update AFTER UPDATE ON trip_list_items
+    BEGIN
+      UPDATE trip_lists SET activity_order = (SELECT COALESCE(MAX(activity_order), 0) + 1 FROM trip_lists WHERE trip_id = (SELECT trip_id FROM trip_lists WHERE id = NEW.list_id))
+      WHERE id = NEW.list_id;
+    END;
+    CREATE TRIGGER IF NOT EXISTS trip_list_activity_item_delete AFTER DELETE ON trip_list_items
+    BEGIN
+      UPDATE trip_lists SET activity_order = (SELECT COALESCE(MAX(activity_order), 0) + 1 FROM trip_lists WHERE trip_id = (SELECT trip_id FROM trip_lists WHERE id = OLD.list_id))
+      WHERE id = OLD.list_id;
+    END;
   `);
   if (!tableHasColumn(db.prepare('PRAGMA table_info(trip_list_items)').all(), 'sort')) {
     db.exec('ALTER TABLE trip_list_items ADD COLUMN sort INTEGER NOT NULL DEFAULT 0');

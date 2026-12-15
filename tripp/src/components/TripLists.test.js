@@ -7,6 +7,29 @@ import { createServer } from 'vite';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 
+test('selects and manages lists in activity order, respecting read-only access', async () => {
+  const server = await createServer({ root, logLevel: 'silent', server: { middlewareMode: true } });
+  try {
+    const { TripListOptions } = await server.ssrLoadModule('/src/components/TripLists.jsx');
+    const lists = [
+      { id: 2, name: 'Senaste', items: [{ checked: false }, { checked: true }] },
+      { id: 1, name: 'Äldre', items: [] },
+    ];
+    let selected;
+    const props = { lists, selectedId: 1, onSelect: (id) => { selected = id; } };
+    const markup = renderToStaticMarkup(React.createElement(TripListOptions, props));
+    assert.match(markup, /aria-pressed="false".*Senaste<\/span> \(1\).*aria-pressed="true".*Äldre<\/span> \(0\)/u);
+    assert.match(markup, /aria-label="Byt namn på Senaste"/u);
+    assert.match(markup, /aria-label="Ta bort Äldre"/u);
+    TripListOptions(props).props.children[0].props.children[0].props.onClick();
+    assert.equal(selected, 2);
+    const readOnly = renderToStaticMarkup(React.createElement(TripListOptions, { ...props, readOnly: true }));
+    assert.doesNotMatch(readOnly, /Byt namn|Ta bort/u);
+  } finally {
+    await server.close();
+  }
+});
+
 test('shows who checked an item and keeps archived items read-only', async () => {
   const server = await createServer({ root, logLevel: 'silent', server: { middlewareMode: true } });
   try {

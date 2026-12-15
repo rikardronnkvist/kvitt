@@ -1342,6 +1342,61 @@ describe('api token scopes', () => {
 });
 
 describe('shared trip lists', () => {
+  it('orders lists by their latest successful change and keeps that order across restarts', async () => {
+    const trip = await createProposal();
+    const base = `/api/trips/${trip.id}/lists`;
+    const first = (await request('POST', base, adminId, { name: 'Första' })).body;
+    const second = (await request('POST', base, adminId, { name: 'Andra' })).body;
+    const order = async () => (await request('GET', base, adminId)).body.map((list) => list.id);
+    const firstPath = `${base}/${first.id}`;
+    const secondPath = `${base}/${second.id}`;
+    expect(await order()).toEqual([second.id, first.id]);
+    expect((await request('PATCH', firstPath, adminId, { name: 'Ändrad' })).status).toBe(200);
+    expect(await order()).toEqual([first.id, second.id]);
+    const item = await request('POST', `${secondPath}/items`, adminId, { text: 'Sak' });
+    expect(item.status).toBe(201);
+    expect(await order()).toEqual([second.id, first.id]);
+    expect((await request('POST', `${firstPath}/items`, adminId, { text: 'Annan' })).status).toBe(201);
+    expect(await order()).toEqual([first.id, second.id]);
+    expect((await request('PATCH', `${secondPath}/items/${item.body.id}`, adminId, { checked: true })).status).toBe(200);
+    expect(await order()).toEqual([second.id, first.id]);
+    expect((await request('PATCH', firstPath, adminId, { name: 'Ändrad igen' })).status).toBe(200);
+    expect((await request('PUT', `${secondPath}/items/order`, adminId, { item_ids: [item.body.id] })).status).toBe(204);
+    expect(await order()).toEqual([second.id, first.id]);
+    expect((await request('PATCH', firstPath, adminId, { name: 'Sista' })).status).toBe(200);
+    expect((await request('DELETE', `${secondPath}/items/${item.body.id}`, adminId)).status).toBe(204);
+    expect(await order()).toEqual([second.id, first.id]);
+    expect((await request('PATCH', firstPath, adminId, { name: '' })).status).toBe(400);
+    expect(await order()).toEqual([second.id, first.id]);
+    initializeDatabase();
+    expect(await order()).toEqual([second.id, first.id]);
+  });
+
+  it('upgrades existing lists using the latest available creation date', async () => {
+    const trip = await createProposal();
+    const base = `/api/trips/${trip.id}/lists`;
+    const first = (await request('POST', base, adminId, { name: 'Första' })).body;
+    const second = (await request('POST', base, adminId, { name: 'Andra' })).body;
+    const item = (await request('POST', `${base}/${first.id}/items`, adminId, { text: 'Sak' })).body;
+    db.exec(`
+      DROP TRIGGER trip_list_activity_insert;
+      DROP TRIGGER trip_list_activity_rename;
+      DROP TRIGGER trip_list_activity_item_insert;
+      DROP TRIGGER trip_list_activity_item_update;
+      DROP TRIGGER trip_list_activity_item_delete;
+      ALTER TABLE trip_lists DROP COLUMN activity_order;
+    `);
+    db.prepare('UPDATE trip_lists SET created_at = ? WHERE id = ?').run('2026-01-01 00:00:00', first.id);
+    db.prepare('UPDATE trip_lists SET created_at = ? WHERE id = ?').run('2026-02-01 00:00:00', second.id);
+    db.prepare('UPDATE trip_list_items SET created_at = ? WHERE id = ?').run('2026-03-01 00:00:00', item.id);
+    initializeDatabase();
+    const lists = (await request('GET', base, adminId)).body;
+    expect(lists.map((list) => list.id)).toEqual([first.id, second.id]);
+    expect(lists[0].items).toEqual([item]);
+    initializeDatabase();
+    expect((await request('GET', base, adminId)).body.map((list) => list.id)).toEqual([first.id, second.id]);
+  });
+
   it('lets proposal participants use lists and places and preserves them after confirmation', async () => {
     const trip = await createProposal();
     await inviteMember(trip.id);
