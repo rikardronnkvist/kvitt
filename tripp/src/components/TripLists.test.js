@@ -54,6 +54,39 @@ test('shows who checked an item and keeps archived items read-only', async () =>
   }
 });
 
+test('deletes completed items directly and confirms outstanding items', async () => {
+  const server = await createServer({ root, logLevel: 'silent', server: { middlewareMode: true } });
+  const previousWindow = globalThis.window;
+  try {
+    const { ListItemRow } = await server.ssrLoadModule('/src/components/TripLists.jsx');
+    let confirmed = 0;
+    let answer = false;
+    const deleted = [];
+    globalThis.window = { confirm: () => { confirmed += 1; return answer; } };
+    const clickDelete = (item) => {
+      const row = ListItemRow({ item, onDelete: (value) => deleted.push(value.id) });
+      row.props.children[1].props.children[0].props.children[1].props.children[1].props.onClick();
+    };
+
+    clickDelete({ id: 1, text: 'Kaffe', checked: true });
+    assert.deepEqual(deleted, [1]);
+    assert.equal(confirmed, 0);
+
+    clickDelete({ id: 2, text: 'Te', checked: false });
+    assert.deepEqual(deleted, [1]);
+    assert.equal(confirmed, 1);
+
+    answer = true;
+    clickDelete({ id: 2, text: 'Te', checked: false });
+    assert.deepEqual(deleted, [1, 2]);
+    assert.equal(confirmed, 2);
+  } finally {
+    if (previousWindow === undefined) delete globalThis.window;
+    else globalThis.window = previousWindow;
+    await server.close();
+  }
+});
+
 test('reorders checked and unchecked items separately without losing their other positions', async () => {
   const server = await createServer({ root, logLevel: 'silent', server: { middlewareMode: true } });
   try {

@@ -41,7 +41,9 @@ export function ListItemRow({ item, readOnly, busy, onToggle, onEdit, onDelete, 
           {!readOnly && (
             <div className="flex shrink-0">
               {!item.checked && <button type="button" className="flex h-11 w-9 items-center justify-center text-secondary" disabled={busy} aria-label={t('trip.listItemEdit', { text: item.text })} onClick={() => onEdit(item)}><Pencil size={16} aria-hidden="true" /></button>}
-              <button type="button" className="flex h-11 w-9 items-center justify-center text-secondary" disabled={busy} aria-label={t('trip.listItemDelete', { text: item.text })} onClick={() => onDelete(item)}><Trash2 size={16} aria-hidden="true" /></button>
+              <button type="button" className="flex h-11 w-9 items-center justify-center text-secondary" disabled={busy} aria-label={t('trip.listItemDelete', { text: item.text })} onClick={() => {
+                if (item.checked || window.confirm(t('trip.listItemDeleteConfirm', { text: item.text }))) onDelete(item);
+              }}><Trash2 size={16} aria-hidden="true" /></button>
             </div>
           )}
         </div>
@@ -220,11 +222,9 @@ export default function TripLists({ base, readOnly, onError, composerTarget }) {
     onToggle: (item, checked) => void mutate(() => patch(`${base}/lists/${selected.id}/items/${item.id}`, { checked })),
     onEdit: (item) => { setEditingItem(item); setItemText(item.text); },
     onDelete: (item) => {
-      if (window.confirm(t('trip.listItemDeleteConfirm', { text: item.text }))) {
-        void mutate(() => del(`${base}/lists/${selected.id}/items/${item.id}`), () => {
-          if (editingItem?.id === item.id) { setEditingItem(null); setItemText(''); }
-        });
-      }
+      void mutate(() => del(`${base}/lists/${selected.id}/items/${item.id}`), () => {
+        if (editingItem?.id === item.id) { setEditingItem(null); setItemText(''); }
+      });
     },
   };
   const reorder = ({ active: dragged, over }) => {

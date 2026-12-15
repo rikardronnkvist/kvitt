@@ -877,18 +877,7 @@ export default function TripView() {
               </div>
               {trip.description && <MarkdownText>{trip.description}</MarkdownText>}
             </div>
-            <div className="flex flex-wrap gap-2">
-              {isProposal && !isArchived && canEditSettings && (
-                <button type="button" className="btn-secondary flex items-center justify-center gap-2 text-sm" onClick={() => {
-                  setNameDraft(trip.name);
-                  setDescriptionDraft(trip.description ?? '');
-                  setSelectedView('settings');
-                }}>
-                  <Settings size={16} aria-hidden="true" />{t('trip.settings')}
-                </button>
-              )}
-              {isProposal && archivedActions}
-            </div>
+            {isProposal && archivedActions}
           </div>
           {isProposal && <TripSummaryDetails trip={trip} />}
         </div>
