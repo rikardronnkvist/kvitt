@@ -298,6 +298,73 @@ describe('Devbox profile passkeys', () => {
   });
 });
 
+describe('admin user list', () => {
+  it('sorts users by their latest logged activity, with inactive users last', async () => {
+    db.prepare("UPDATE users SET created_at = '2026-01-02 00:00:00' WHERE id = ?").run(userId);
+    db.prepare("UPDATE users SET created_at = '2026-01-03 00:00:00' WHERE id = ?").run(otherUserId);
+    db.prepare(`
+      INSERT INTO users (id, full_name, user_handle, created_at) VALUES
+        (93003, 'Inactive First', 'inactive-first', '2026-01-01 00:00:00'),
+        (93004, 'Inactive Second', 'inactive-second', '2026-01-04 00:00:00'),
+        (93005, 'Same Activity', 'same-activity', '2026-01-01 00:00:00')
+    `).run();
+    insertActivity(groupAId, otherUserId, '2026-01-05 00:00:00');
+    insertActivity(groupAId, userId, '2026-01-06 00:00:00');
+    insertActivity(groupAId, otherUserId, '2026-01-07 00:00:00');
+    insertActivity(groupAId, 93005, '2026-01-06 00:00:00');
+    db.prepare(`
+      INSERT INTO activity_logs (event_type, action, actor_user_id, target_user_id, entity_type, created_at)
+      VALUES ('admin.user.updated', 'update', ?, 93004, 'user', '2026-01-08 00:00:00')
+    `).run(otherUserId);
+
+    const response = await fetch(`${baseUrl}/api/admin/users`, {
+      headers: { Authorization: `Bearer ${sessionToken}` },
+    });
+    expect(response.status).toBe(200);
+    expect((await response.json()).map((user) => user.id)).toEqual([
+      otherUserId, 93005, userId, 93003, 93004,
+    ]);
+  });
+});
+
+describe('admin user updates', () => {
+  it('updates, clears and preserves phone numbers while enforcing admin access and the phone setting', async () => {
+    const request = (body, token = sessionToken) => fetch(`${baseUrl}/api/admin/users/${otherUserId}`, {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const body = { full_name: 'Other User', is_admin: false };
+    const previousPhoneEnabled = process.env.KVITT_PHONE_ENABLED;
+    try {
+      process.env.KVITT_PHONE_ENABLED = 'true';
+      const nonAdmin = signToken(db.prepare('SELECT * FROM users WHERE id = ?').get(otherUserId));
+      expect((await request({ ...body, phone: '0701234567' }, nonAdmin)).status).toBe(403);
+      const updated = await request({ ...body, phone: ' 070-123 45 67 ' });
+      expect(updated.status).toBe(200);
+      expect(await updated.json()).toMatchObject({ phone: '070-123 45 67', is_placeholder: false });
+      const users = await (await fetch(`${baseUrl}/api/admin/users`, { headers: { Authorization: `Bearer ${sessionToken}` } })).json();
+      expect(users.find((user) => user.id === otherUserId).phone).toBe('070-123 45 67');
+      expect((await request({ ...body, phone: 'not a number' })).status).toBe(400);
+      expect((await request({ ...body, phone: '1'.repeat(31) })).status).toBe(400);
+      expect((await request(body)).status).toBe(200);
+      expect(db.prepare('SELECT phone FROM users WHERE id = ?').get(otherUserId).phone).toBe('070-123 45 67');
+      process.env.KVITT_PHONE_ENABLED = 'false';
+      expect((await request({ ...body, phone: '' })).status).toBe(200);
+      expect(db.prepare('SELECT phone FROM users WHERE id = ?').get(otherUserId).phone).toBe('070-123 45 67');
+      process.env.KVITT_PHONE_ENABLED = 'true';
+      expect((await request({ ...body, phone: '' })).status).toBe(200);
+      expect(db.prepare('SELECT phone FROM users WHERE id = ?').get(otherUserId).phone).toBeNull();
+      const logs = db.prepare("SELECT metadata_json FROM activity_logs WHERE event_type = 'admin.user.updated'").all();
+      expect(logs.some((entry) => JSON.parse(entry.metadata_json).phone_changed)).toBe(true);
+      expect(logs.every((entry) => !entry.metadata_json.includes('070-123 45 67'))).toBe(true);
+    } finally {
+      if (previousPhoneEnabled === undefined) delete process.env.KVITT_PHONE_ENABLED;
+      else process.env.KVITT_PHONE_ENABLED = previousPhoneEnabled;
+    }
+  });
+});
+
 describe('admin user deletion', () => {
   it('deletes the requested user without groups and their authentication records', async () => {
     const targetId = 93003;

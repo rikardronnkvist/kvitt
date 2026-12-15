@@ -8,6 +8,7 @@ import { GROUP_THEMES, getThemeForGroup } from '../lib/groupTheme.js';
 import { getUserDisplayName } from '../lib/users.js';
 import { t } from '../lib/i18n.js';
 import { DEFAULT_MILEAGE_RATE, resolveMileageRate } from '../lib/mileage.js';
+import { formatPhoneNumber, getPhonePlaceholder, sanitizePhoneInput } from '../lib/phone.js';
 
 function AdminSkeleton() {
   return (
@@ -204,6 +205,8 @@ function AdminUsersTab({
   generatingRecoveryUserId,
   savingUserId,
   deletingUserId,
+  phoneEnabled,
+  phoneFormat,
   handleUserDraftChange,
   handleSaveUser,
   handleGenerateRecoveryLink,
@@ -234,7 +237,9 @@ function AdminUsersTab({
           <AdminUserRow
             key={user.id}
             user={user}
-            draft={userDrafts[user.id] || { is_admin: false, full_name: '' }}
+            draft={userDrafts[user.id] || { is_admin: false, full_name: '', phone: '' }}
+            phoneEnabled={phoneEnabled}
+            phoneFormat={phoneFormat}
             recoveryUrl={recoveryUrls[user.id]}
             isGenerating={generatingRecoveryUserId === user.id}
             savingUserId={savingUserId}
@@ -252,11 +257,11 @@ function AdminUsersTab({
 }
 
 function getSaveButtonClass(isDirty) {
-  return `size-9 min-h-0 shrink-0 rounded-lg border p-0 text-sm font-semibold transition-colors ${isDirty ? 'border-[var(--accent)] bg-[var(--accent)] text-white hover:opacity-90' : 'cursor-not-allowed border-[var(--border-subtle)] bg-[var(--app-surface-strong)] text-[var(--text-muted)]'}`;
+  return `size-11 min-h-0 shrink-0 rounded-lg border p-0 text-sm font-semibold transition-colors sm:size-9 ${isDirty ? 'border-[var(--accent)] bg-[var(--accent)] text-white hover:opacity-90' : 'cursor-not-allowed border-[var(--border-subtle)] bg-[var(--app-surface-strong)] text-[var(--text-muted)]'}`;
 }
 
 function getDeleteButtonClass(hasGroups) {
-  return `size-9 min-h-0 shrink-0 rounded-lg border p-0 text-sm font-semibold transition-colors ${hasGroups ? 'cursor-not-allowed border-[var(--border-subtle)] bg-[var(--app-surface-strong)] text-[var(--text-muted)]' : 'border-[var(--danger)] bg-[var(--danger)] text-white hover:opacity-90'}`;
+  return `size-11 min-h-0 shrink-0 rounded-lg border p-0 text-sm font-semibold transition-colors sm:size-9 ${hasGroups ? 'cursor-not-allowed border-[var(--border-subtle)] bg-[var(--app-surface-strong)] text-[var(--text-muted)]' : 'border-[var(--danger)] bg-[var(--danger)] text-white hover:opacity-90'}`;
 }
 
 function AdminUserSaveButton({ userId, isDirty, isBusy, savingUserId, onSaveUser }) {
@@ -278,7 +283,7 @@ export function AdminUserRecoveryButton({ userId, isPlaceholder, isGenerating, i
   return (
     <button
       type="button"
-      className="size-9 min-h-0 shrink-0 rounded-lg border border-[var(--border-subtle)] bg-[var(--app-surface-strong)] p-0 text-sm font-semibold transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-40"
+      className="size-11 min-h-0 shrink-0 rounded-lg border border-[var(--border-subtle)] bg-[var(--app-surface-strong)] p-0 text-sm font-semibold transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-40 sm:size-9"
       onClick={() => onGenerateRecoveryLink(userId)}
       disabled={isGenerating || isPlaceholder || isBusy}
       title={t(isPlaceholder ? 'admin.placeholderCannotRecover' : 'admin.generateRecoveryLink')}
@@ -327,9 +332,11 @@ function AdminUserRecoveryUrl({ userId, recoveryUrl, onCopyRecoveryUrl }) {
   );
 }
 
-function AdminUserRow({
+export function AdminUserRow({
   user,
   draft,
+  phoneEnabled,
+  phoneFormat,
   recoveryUrl,
   isGenerating,
   savingUserId,
@@ -340,26 +347,44 @@ function AdminUserRow({
   onDeleteUser,
   onCopyRecoveryUrl,
 }) {
-  const isDirty = draft.full_name !== user.full_name || Boolean(draft.is_admin) !== Boolean(user.is_admin);
+  const isDirty = draft.full_name !== user.full_name
+    || Boolean(draft.is_admin) !== Boolean(user.is_admin)
+    || (phoneEnabled && (draft.phone || '') !== (user.phone || ''));
   const isBusy = savingUserId === user.id || deletingUserId === user.id;
   const hasGroups = user.group_count > 0;
 
   return (
-    <div className="flex flex-col">
-      <div className="flex items-center gap-x-3 px-4 py-2">
-        <UserAvatar
-          user={user}
-          title={getUserDisplayName(user)}
-          className="grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-full bg-[var(--app-surface-strong)] ring-1 ring-black/35"
-          imageClassName="h-full w-full object-cover"
-          initialsClassName="text-xs font-semibold text-[var(--text-primary)]"
-        />
-        <input
-          className="min-w-0 flex-1"
-          value={draft.full_name || ''}
-          onChange={(event) => onDraftChange(user.id, 'full_name', event.target.value)}
-          aria-label={t('auth.fullName')}
-        />
+    <div className="flex flex-col even:bg-[var(--app-surface-strong)] last:rounded-b-lg">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2 sm:flex-nowrap">
+        <div className="flex w-full min-w-0 items-center gap-3 sm:contents">
+          <UserAvatar
+            user={user}
+            title={getUserDisplayName(user)}
+            className="grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-full bg-[var(--app-surface-strong)] ring-1 ring-black/35"
+            imageClassName="h-full w-full object-cover"
+            initialsClassName="text-xs font-semibold text-[var(--text-primary)]"
+          />
+          <div className="admin-user-fields flex min-w-0 flex-1 flex-col gap-1">
+            <input
+              className="min-w-0"
+              value={draft.full_name || ''}
+              onChange={(event) => onDraftChange(user.id, 'full_name', event.target.value)}
+              aria-label={t('auth.fullName')}
+            />
+            {phoneEnabled && (
+              <input
+                type="tel"
+                className="min-w-0 text-sm"
+                value={draft.phone || ''}
+                maxLength={30}
+                onChange={(event) => onDraftChange(user.id, 'phone', sanitizePhoneInput(event.target.value))}
+                onBlur={(event) => onDraftChange(user.id, 'phone', formatPhoneNumber(event.target.value, phoneFormat))}
+                placeholder={getPhonePlaceholder(phoneFormat)}
+                aria-label={t('auth.phoneLabel')}
+              />
+            )}
+          </div>
+        </div>
         <div className="hidden w-14 shrink-0 justify-center sm:flex">
           <input
             type="checkbox"
@@ -374,42 +399,44 @@ function AdminUserRow({
             <History className="h-3.5 w-3.5 text-[var(--accent)]" aria-label={t('admin.passkeyMigrationPending')} title={t('admin.passkeyMigrationPendingTitle')} />
           ) : null}
         </span>
-        <AdminUserSaveButton
-          userId={user.id}
-          isDirty={isDirty}
-          isBusy={isBusy}
-          savingUserId={savingUserId}
-          onSaveUser={onSaveUser}
-        />
-        <AdminUserRecoveryButton
-          userId={user.id}
-          isPlaceholder={user.is_placeholder}
-          isGenerating={isGenerating}
-          isBusy={isBusy}
-          onGenerateRecoveryLink={onGenerateRecoveryLink}
-        />
-        <AdminUserDeleteButton
-          userId={user.id}
-          hasGroups={hasGroups}
-          isBusy={isBusy}
-          deletingUserId={deletingUserId}
-          onDeleteUser={onDeleteUser}
-        />
-      </div>
-      <div className="flex items-center gap-4 px-4 pb-2 sm:hidden">
-        <label className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
-          <input
-            type="checkbox"
-            checked={Boolean(draft.is_admin)}
-            onChange={(event) => onDraftChange(user.id, 'is_admin', event.target.checked)}
+        <div className="flex min-w-[7rem] flex-1 flex-wrap items-center gap-x-3 gap-y-1 sm:hidden">
+          <label className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
+            <input
+              type="checkbox"
+              checked={Boolean(draft.is_admin)}
+              onChange={(event) => onDraftChange(user.id, 'is_admin', event.target.checked)}
+            />
+            <span>Admin</span>
+          </label>
+          <span className="text-xs text-[var(--text-muted)]">{user.group_count} grupper</span>
+          <span className="text-xs text-[var(--text-muted)]">{user.passkey_count} passkeys</span>
+          {user.passkey_migration_pending ? (
+            <span className="text-xs text-[var(--accent)]">{t('admin.passkeyMigrationPending')}</span>
+          ) : null}
+        </div>
+        <div className="ml-auto flex shrink-0 gap-2 sm:ml-0 sm:gap-3">
+          <AdminUserSaveButton
+            userId={user.id}
+            isDirty={isDirty}
+            isBusy={isBusy}
+            savingUserId={savingUserId}
+            onSaveUser={onSaveUser}
           />
-          <span>Admin</span>
-        </label>
-        <span className="text-xs text-[var(--text-muted)]">{user.group_count} grupper</span>
-        <span className="text-xs text-[var(--text-muted)]">{user.passkey_count} passkeys</span>
-        {user.passkey_migration_pending ? (
-          <span className="text-xs text-[var(--accent)]">{t('admin.passkeyMigrationPending')}</span>
-        ) : null}
+          <AdminUserRecoveryButton
+            userId={user.id}
+            isPlaceholder={user.is_placeholder}
+            isGenerating={isGenerating}
+            isBusy={isBusy}
+            onGenerateRecoveryLink={onGenerateRecoveryLink}
+          />
+          <AdminUserDeleteButton
+            userId={user.id}
+            hasGroups={hasGroups}
+            isBusy={isBusy}
+            deletingUserId={deletingUserId}
+            onDeleteUser={onDeleteUser}
+          />
+        </div>
       </div>
       <AdminUserRecoveryUrl userId={user.id} recoveryUrl={recoveryUrl} onCopyRecoveryUrl={onCopyRecoveryUrl} />
     </div>
@@ -918,6 +945,7 @@ export default function Admin() {
   const [groups, setGroups] = useState([]);
   const [categories, setCategories] = useState([]);
   const [adminStatus, setAdminStatus] = useState(null);
+  const [phoneSettings, setPhoneSettings] = useState({ phone_enabled: false, phone_format: 'swedish' });
   const [userDrafts, setUserDrafts] = useState({});
   const [groupDrafts, setGroupDrafts] = useState({});
   const [categoryDrafts, setCategoryDrafts] = useState({});
@@ -953,20 +981,23 @@ export default function Admin() {
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [usersData, groupsData, categoriesData, registrationData, statusData] = await Promise.all([
+      const [usersData, groupsData, categoriesData, registrationData, statusData, settingsData] = await Promise.all([
         get('/api/admin/users'),
         get('/api/admin/groups'),
         get('/api/admin/categories'),
         get('/api/admin/registration-access'),
         get('/api/admin/status').catch(() => null),
+        get('/api/settings'),
       ]);
       setUsers(usersData);
       setGroups(groupsData);
       setCategories(categoriesData);
       setAdminStatus(statusData);
+      setPhoneSettings(settingsData);
       setUserDrafts(Object.fromEntries(usersData.map((user) => [user.id, {
         is_admin: Boolean(user.is_admin),
         full_name: user.full_name,
+        phone: user.phone || '',
       }])));
       setGroupDrafts(Object.fromEntries(groupsData.map((group) => [group.id, {
         ...toGroupDraft(group),
@@ -1066,18 +1097,22 @@ export default function Admin() {
 
   const handleSaveUser = async (userId) => {
     const draft = userDrafts[userId];
-    if (!draft) return;
+    const user = users.find((entry) => entry.id === userId);
+    if (!draft || !user) return;
     setSavingUserId(userId);
     setError('');
     try {
       const updated = await put(`/api/admin/users/${userId}`, {
         is_admin: Boolean(draft.is_admin),
         full_name: draft.full_name,
+        ...(phoneSettings.phone_enabled && (draft.phone || '') !== (user.phone || '')
+          ? { phone: formatPhoneNumber(draft.phone, phoneSettings.phone_format) }
+          : {}),
       });
       setUsers((previous) => previous.map((user) => (user.id === userId ? updated : user)));
       setUserDrafts((previous) => ({
         ...previous,
-        [userId]: { is_admin: Boolean(updated.is_admin), full_name: updated.full_name },
+        [userId]: { is_admin: Boolean(updated.is_admin), full_name: updated.full_name, phone: updated.phone || '' },
       }));
     } catch (saveError) {
       setError(saveError.message);
@@ -1339,6 +1374,8 @@ export default function Admin() {
               generatingRecoveryUserId={generatingRecoveryUserId}
               savingUserId={savingUserId}
               deletingUserId={deletingUserId}
+              phoneEnabled={phoneSettings.phone_enabled}
+              phoneFormat={phoneSettings.phone_format}
               handleUserDraftChange={handleUserDraftChange}
               handleSaveUser={handleSaveUser}
               handleGenerateRecoveryLink={handleGenerateRecoveryLink}

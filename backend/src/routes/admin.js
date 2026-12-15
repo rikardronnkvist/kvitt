@@ -35,6 +35,7 @@ router.use(requireAdmin);
 const updateUserSchema = z.object({
   is_admin: z.boolean(),
   full_name: z.string().trim().min(1).max(100),
+  phone: z.string().trim().max(30).regex(/^[\d+\-\s]*$/u).nullable().optional(),
 });
 
 const updateGroupSchema = z.object({
@@ -331,7 +332,7 @@ function isPasskeyMigrationPending(user) {
 
 router.get('/users', (_req, res) => {
   const users = db.prepare(`
-    SELECT u.id, u.is_admin, u.is_placeholder, u.full_name, u.initials, u.avatar_path, u.avatar_version, u.avatar_icon, u.created_at,
+    SELECT u.id, u.is_admin, u.is_placeholder, u.full_name, u.phone, u.initials, u.avatar_path, u.avatar_version, u.avatar_icon, u.created_at,
            COUNT(DISTINCT gm.group_id) AS group_count,
            COUNT(DISTINCT p.id) AS passkey_count,
            COUNT(DISTINCT CASE WHEN p.rp_id = ? THEN p.id END) AS current_rp_passkey_count
@@ -339,12 +340,17 @@ router.get('/users', (_req, res) => {
     LEFT JOIN group_members gm ON gm.user_id = u.id
     LEFT JOIN passkeys p ON p.user_id = u.id
     GROUP BY u.id
-    ORDER BY u.created_at ASC
+    ORDER BY (
+      SELECT MAX(al.created_at)
+      FROM activity_logs al
+      WHERE al.actor_user_id = u.id
+    ) DESC, u.created_at ASC, u.id ASC
   `).all(getWebAuthnConfig().rpID);
 
   return res.json(users.map((user) => ({
     id: user.id,
     full_name: user.full_name,
+    phone: user.phone,
     initials: user.initials,
     created_at: user.created_at,
     is_admin: Boolean(user.is_admin),
@@ -435,7 +441,7 @@ router.put('/users/:id', (req, res) => {
     return res.status(400).json({ error: 'Ogiltig användardata.', details: parsed.error.flatten() });
   }
 
-  const existingUser = db.prepare('SELECT id, is_admin, full_name FROM users WHERE id = ?').get(userId);
+  const existingUser = db.prepare('SELECT id, is_admin, full_name, phone FROM users WHERE id = ?').get(userId);
   if (!existingUser) {
     return res.status(404).json({ error: 'Användaren hittades inte.' });
   }
@@ -447,9 +453,12 @@ router.put('/users/:id', (req, res) => {
     }
   }
 
+  const phone = getPhoneAndSwishEnabled() && parsed.data.phone !== undefined
+    ? parsed.data.phone || null
+    : existingUser.phone;
   db.prepare(
-    'UPDATE users SET is_admin = ?, full_name = ? WHERE id = ?',
-  ).run(parsed.data.is_admin ? 1 : 0, parsed.data.full_name, userId);
+    'UPDATE users SET is_admin = ?, full_name = ?, phone = ? WHERE id = ?',
+  ).run(parsed.data.is_admin ? 1 : 0, parsed.data.full_name, phone, userId);
 
   tryLogActivity({
     eventType: 'admin.user.updated',
@@ -467,12 +476,13 @@ router.put('/users/:id', (req, res) => {
         is_admin: Boolean(parsed.data.is_admin),
         full_name: parsed.data.full_name,
       },
+      phone_changed: phone !== existingUser.phone,
     },
     ipAddress: resolveRequestIp(req),
   });
 
   const updated = db.prepare(`
-    SELECT u.id, u.is_admin, u.full_name, u.initials, u.avatar_path, u.avatar_version, u.avatar_icon, u.created_at,
+    SELECT u.id, u.is_admin, u.is_placeholder, u.full_name, u.phone, u.initials, u.avatar_path, u.avatar_version, u.avatar_icon, u.created_at,
            COUNT(DISTINCT gm.group_id) AS group_count,
            COUNT(DISTINCT p.id) AS passkey_count,
            COUNT(DISTINCT CASE WHEN p.rp_id = ? THEN p.id END) AS current_rp_passkey_count
@@ -486,9 +496,11 @@ router.put('/users/:id', (req, res) => {
   return res.json({
     id: updated.id,
     full_name: updated.full_name,
+    phone: updated.phone,
     initials: updated.initials,
     created_at: updated.created_at,
     is_admin: Boolean(updated.is_admin),
+    is_placeholder: Boolean(updated.is_placeholder),
     group_count: Number(updated.group_count),
     passkey_count: Number(updated.passkey_count),
     passkey_migration_pending: isPasskeyMigrationPending(updated),

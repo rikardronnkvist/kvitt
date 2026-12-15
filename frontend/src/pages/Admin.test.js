@@ -20,3 +20,20 @@ test('allows recovery links for accounts without passkeys but not placeholders',
     await server.close();
   }
 });
+
+test('allows phone edits below the name when phone support is enabled', async () => {
+  const server = await createServer({ root, logLevel: 'silent', server: { middlewareMode: true } });
+  try {
+    const { AdminUserRow } = await server.ssrLoadModule('/src/pages/Admin.jsx');
+    const user = { id: 1, full_name: 'Testperson', phone: '0701234567', is_admin: false, group_count: 0, passkey_count: 0 };
+    const draft = { full_name: user.full_name, phone: user.phone, is_admin: false };
+    const render = (overrides) => renderToStaticMarkup(React.createElement(AdminUserRow, { user, draft, phoneEnabled: true, phoneFormat: 'swedish', ...overrides }));
+    const unchanged = render({});
+    assert.match(unchanged, /aria-label="För och efternamn".*type="tel".*aria-label="Telefonnummer"/u);
+    assert.match(unchanged, /<button[^>]*disabled=""[^>]*title="Spara ändringar"/u);
+    assert.match(render({ draft: { ...draft, phone: '' } }), /<button(?![^>]*disabled)[^>]*title="Spara ändringar"/u);
+    assert.doesNotMatch(render({ phoneEnabled: false }), /aria-label="Telefonnummer"/u);
+  } finally {
+    await server.close();
+  }
+});

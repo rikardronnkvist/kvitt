@@ -121,6 +121,10 @@ input[type="radio"] {
   accent-color: var(--accent);
 }
 
+.admin-user-fields input {
+  padding-block: 0.25rem;
+}
+
 .surface-card {
   border-radius: var(--radius-card);
   background: var(--app-surface-strong);

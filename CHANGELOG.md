@@ -2,12 +2,16 @@
 
 ## Unreleased
 
+### Added
+- Administrators can edit users' phone numbers when phone support is enabled.
+
 ### Fixed
 - Allow admins to generate passkey recovery links for registered users without passkeys, who confirm their saved details before registration.
 - Recovery links and adding a passkey in Devbox create marked test passkeys without a WebAuthn prompt.
 
 ### Changed
 - After login with a current-RP passkey, also remove passkeys whose RP ID is unknown.
+- Sort the admin user list by the latest logged activity, with users without logged events last.
 
 ## 1.4.11 - 2026-12-15
 
