@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+## 1.4.11 - 2026-12-15
+
+### Added
+- Create trip lists and add multiple list items through MCP.
+- Use lists, places and weather in trip proposals, subject to participant interest.
+- Choose a main destination and up to three weather forecast locations independently of their order.
+
+### Changed
+- Refine trip list selection, editing and navigation, and apply the group color to trip views.
+- Disable weather navigation and hide the overview forecast for archived trips or linked groups.
+
 ## 1.4.10 - 2026-12-14
 
 ### Added
