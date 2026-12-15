@@ -483,7 +483,7 @@ describe('trip proposals', () => {
     }
   });
 
-  it('defaults weather visibility for the first three places and preserves explicit choices', async () => {
+  it('persists weather and main destination choices independently of place order', async () => {
     const trip = await createProposal();
     await request('POST', `/api/trips/${trip.id}/confirm`, adminId, {
       option_id: trip.date_options[0].id, participant_ids: [adminId],
@@ -497,33 +497,69 @@ describe('trip proposals', () => {
       places.push(response.body);
     }
     expect(places.map((place) => place.show_weather)).toEqual([true, true, true, false]);
+    expect(places.map((place) => place.is_main)).toEqual([true, false, false, false]);
+    expect((await request('PATCH', `/api/trips/${trip.id}/places/${places[3].id}`, adminId, { show_weather: true })).status).toBe(409);
+    expect((await request('POST', `/api/trips/${trip.id}/places`, adminId, { name: 'Extra', lat: 59, lng: 18, show_weather: true })).status).toBe(409);
     expect((await request('PATCH', `/api/trips/${trip.id}/places/${places[0].id}`, adminId, { show_weather: false })).body.show_weather).toBe(false);
-    expect((await request('PATCH', `/api/trips/${trip.id}/places/${places[3].id}`, adminId, { show_weather: true, sort: -1 })).body.show_weather).toBe(true);
+    const updated = await request('PATCH', `/api/trips/${trip.id}/places/${places[3].id}`, adminId, { show_weather: true, is_main: true, sort: -1 });
+    expect(updated.body).toEqual(expect.objectContaining({ show_weather: true, is_main: true }));
     expect((await request('PATCH', `/api/trips/${trip.id}/places/${places[3].id}`, adminId, { show_weather: 1 })).status).toBe(400);
     expect((await request('PATCH', `/api/trips/${trip.id}/places/${places[3].id}`, outsiderId, { show_weather: false })).status).toBe(404);
+    expect((await request('PATCH', `/api/trips/${trip.id}/places/${places[3].id}`, adminId, { is_main: false })).status).toBe(409);
     const explicit = await request('POST', `/api/trips/${trip.id}/places`, adminId, {
-      name: 'Extra plats', lat: 59, lng: 18, show_weather: true,
+      name: 'Extra plats', lat: 59, lng: 18, show_weather: false,
     });
-    expect(explicit.body.show_weather).toBe(true);
+    expect(explicit.body.show_weather).toBe(false);
+    const order = [places[1].id, places[0].id, places[2].id, places[3].id, explicit.body.id];
+    expect((await request('PUT', `/api/trips/${trip.id}/places/order`, adminId, { place_ids: order })).status).toBe(200);
     initializeDatabase();
     let listed = (await request('GET', `/api/trips/${trip.id}/places`, adminId)).body;
-    expect(listed.map((place) => place.show_weather)).toEqual([true, false, true, true, true]);
+    expect(listed.map((place) => place.show_weather)).toEqual([true, false, true, true, false]);
+    expect(listed.filter((place) => place.is_main).map((place) => place.id)).toEqual([places[3].id]);
+    expect((await request('DELETE', `/api/trips/${trip.id}/places/${places[3].id}`, adminId)).status).toBe(204);
+    listed = (await request('GET', `/api/trips/${trip.id}/places`, adminId)).body;
+    expect(listed.filter((place) => place.is_main).map((place) => place.id)).toEqual([places[1].id]);
+  });
 
+  it('upgrades existing places using saved weather choices and the first place as main destination', async () => {
+    const trip = await createProposal();
+    const places = [];
+    for (let i = 0; i < 5; i += 1) {
+      places.push((await request('POST', `/api/trips/${trip.id}/places`, adminId, { name: `Plats ${i}`, lat: 59, lng: 18, show_weather: false })).body);
+    }
     const other = await createProposal({ name: 'Andra resan' });
-    await request('POST', `/api/trips/${other.id}/confirm`, adminId, {
-      option_id: other.date_options[0].id, participant_ids: [adminId],
-    });
     const otherPlace = await request('POST', `/api/trips/${other.id}/places`, adminId, { name: 'Annan plats', lat: 59, lng: 18, show_weather: false });
-    expect(otherPlace.body.show_weather).toBe(false);
-    db.exec('ALTER TABLE trip_places DROP COLUMN show_weather');
+    db.exec('DROP INDEX idx_trip_places_main; ALTER TABLE trip_places DROP COLUMN is_main');
+    db.prepare('UPDATE trip_places SET show_weather = 1 WHERE trip_id = ? AND id != ?').run(trip.id, places[0].id);
+    initializeDatabase();
+    let listed = (await request('GET', `/api/trips/${trip.id}/places`, adminId)).body;
+    expect(listed.map((place) => place.show_weather)).toEqual([false, true, true, true, false]);
+    expect(listed.filter((place) => place.is_main).map((place) => place.id)).toEqual([places[0].id]);
+    expect((await request('GET', `/api/trips/${other.id}/places`, adminId)).body[0]).toEqual(expect.objectContaining({ id: otherPlace.body.id, show_weather: false, is_main: true }));
+    await request('PATCH', `/api/trips/${trip.id}/places/${places[3].id}`, adminId, { is_main: true });
     initializeDatabase();
     listed = (await request('GET', `/api/trips/${trip.id}/places`, adminId)).body;
-    expect(listed.map((place) => place.show_weather)).toEqual([true, true, true, false, false]);
-    expect((await request('GET', `/api/trips/${other.id}/places`, adminId)).body[0].show_weather).toBe(true);
-    await request('PATCH', `/api/trips/${trip.id}/places/${places[1].id}`, adminId, { show_weather: false });
-    await request('DELETE', `/api/trips/${trip.id}/places/${explicit.body.id}`, adminId);
-    initializeDatabase();
-    expect((await request('GET', `/api/trips/${trip.id}/places`, adminId)).body.find((place) => place.id === places[1].id).show_weather).toBe(false);
+    expect(listed.map((place) => place.show_weather)).toEqual([false, true, true, true, false]);
+    expect(listed.filter((place) => place.is_main).map((place) => place.id)).toEqual([places[3].id]);
+  });
+
+  it('limits concurrent forecast selections and restores a main destination when places are recreated', async () => {
+    const trip = await createProposal();
+    const base = `/api/trips/${trip.id}/places`;
+    const places = [];
+    for (let i = 0; i < 5; i += 1) {
+      places.push((await request('POST', base, adminId, { name: `Plats ${i}`, lat: 59, lng: 18 })).body);
+    }
+    await request('PATCH', `${base}/${places[0].id}`, adminId, { show_weather: false });
+    const results = await Promise.all([
+      request('PATCH', `${base}/${places[3].id}`, adminId, { show_weather: true }),
+      request('PATCH', `${base}/${places[4].id}`, adminId, { show_weather: true }),
+    ]);
+    expect(results.map((result) => result.status).sort()).toEqual([200, 409]);
+    expect((await request('GET', base, adminId)).body.filter((place) => place.show_weather)).toHaveLength(3);
+    for (const place of places) expect((await request('DELETE', `${base}/${place.id}`, adminId)).status).toBe(204);
+    const replacement = await request('POST', base, adminId, { name: 'Ny', lat: 59, lng: 18, is_main: false, show_weather: false });
+    expect(replacement.body).toEqual(expect.objectContaining({ is_main: true, show_weather: false }));
   });
 
   it('reorders places atomically, rejects stale or unauthorized orders and appends new places', async () => {

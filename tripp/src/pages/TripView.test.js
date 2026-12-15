@@ -34,17 +34,57 @@ test('shows proposal navigation with only Kvitt disabled and preserves settings 
   }
 });
 
-test('opens weather from the first three places', async () => {
+test('opens weather only for selected places', async () => {
   const server = await createServer({ root, logLevel: 'silent', server: { middlewareMode: true } });
   try {
     const { PlaceWeatherIcon } = await server.ssrLoadModule('/src/pages/TripView.jsx');
     let opened = false;
     const props = { name: 'Plats', onOpenWeather: () => { opened = true; } };
-    const render = (index) => renderToStaticMarkup(React.createElement(PlaceWeatherIcon, { ...props, index }));
-    for (const index of [0, 1, 2]) assert.match(render(index), /<button[^>]+aria-label="Visa väderprognos för Plats"/u);
-    assert.equal(render(3), '');
-    PlaceWeatherIcon({ ...props, index: 0 }).props.onClick();
+    const render = (showWeather) => renderToStaticMarkup(React.createElement(PlaceWeatherIcon, { ...props, showWeather }));
+    assert.match(render(true), /<button[^>]+aria-label="Visa väderprognos för Plats"/u);
+    assert.equal(render(false), '');
+    PlaceWeatherIcon({ ...props, showWeather: true }).props.onClick();
     assert.equal(opened, true);
+  } finally {
+    await server.close();
+  }
+});
+
+test('marks the selected main destination', async () => {
+  const server = await createServer({ root, logLevel: 'silent', server: { middlewareMode: true } });
+  try {
+    const { MainDestinationIcon } = await server.ssrLoadModule('/src/pages/TripView.jsx');
+    const render = (isMain) => renderToStaticMarkup(React.createElement(MainDestinationIcon, { isMain }));
+    assert.match(render(true), /role="img" aria-label="Huvudresmål"/u);
+    assert.doesNotMatch(render(false), /Huvudresmål/u);
+  } finally {
+    await server.close();
+  }
+});
+
+test('allows independent place choices and prevents selecting a fourth forecast', async () => {
+  const server = await createServer({ root, logLevel: 'silent', server: { middlewareMode: true } });
+  try {
+    const { PlaceOptions } = await server.ssrLoadModule('/src/pages/TripView.jsx');
+    let updated;
+    const draft = { show_weather: false, is_main: false, name: 'Plats' };
+    const props = { draft, weatherCount: 3, totalWeatherCount: 3, onChange: (value) => { updated = value; } };
+    const render = (overrides) => renderToStaticMarkup(React.createElement(PlaceOptions, { ...props, ...overrides }));
+    assert.match(render({}), /type="checkbox"[^>]*disabled=""/u);
+    assert.match(render({}), /id="place-weather-limit"[^>]*>Väderprognos kan visas för högst tre platser\./u);
+    assert.doesNotMatch(render({ weatherCount: 2, totalWeatherCount: 2 }), /id="place-weather-limit"/u);
+    assert.match(render({ draft: { ...draft, show_weather: true }, weatherCount: 2, totalWeatherCount: 3 }), /id="place-weather-limit"/u);
+    assert.doesNotMatch(render({ weatherCount: 2 }), /type="checkbox"[^>]*disabled=""/u);
+    assert.doesNotMatch(render({ draft: { ...draft, show_weather: true } }), /type="checkbox"[^>]*disabled=""/u);
+    const controls = PlaceOptions(props).props.children;
+    controls[0].props.children[0].props.onChange({ target: { checked: true } });
+    assert.deepEqual(updated, { ...draft, show_weather: true });
+    controls[2].props.children[0].props.onChange({ target: { checked: true } });
+    assert.deepEqual(updated, { ...draft, is_main: true });
+    controls[2].props.children[0].props.onChange({ target: { checked: false } });
+    assert.deepEqual(updated, { ...draft, is_main: false });
+    assert.match(render({ draft: { ...draft, is_main: true }, isCurrentMain: true }), /type="checkbox"[^>]*disabled=""[^>]*aria-describedby="place-main-hint"/u);
+    assert.match(render({ draft: { ...draft, is_main: true }, isCurrentMain: true }), /Välj en annan plats som huvudresmål/u);
   } finally {
     await server.close();
   }

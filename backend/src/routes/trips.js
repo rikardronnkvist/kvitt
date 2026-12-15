@@ -83,6 +83,7 @@ const placeSchema = z.object({
   lat: z.number().finite().min(-90).max(90),
   lng: z.number().finite().min(-180).max(180),
   show_weather: z.boolean().optional(),
+  is_main: z.boolean().optional(),
   url: placeUrlSchema,
   notes: optionalMarkdown(500),
   sort: z.number().int().optional(),
@@ -953,6 +954,7 @@ function serializePlace(place) {
     lat: place.lat,
     lng: place.lng,
     show_weather: Boolean(place.show_weather),
+    is_main: Boolean(place.is_main),
     url: place.url,
     notes: place.notes,
     sort: place.sort,
@@ -962,7 +964,7 @@ function serializePlace(place) {
 
 router.get('/:id/places', requireParticipant, requireTripContentAccess, (req, res) => {
   const places = db.prepare(`
-    SELECT id, trip_id, name, lat, lng, show_weather, url, notes, sort, created_by
+    SELECT id, trip_id, name, lat, lng, show_weather, is_main, url, notes, sort, created_by
     FROM trip_places
     WHERE trip_id = ?
     ORDER BY sort ASC, id ASC
@@ -1010,66 +1012,78 @@ router.post('/:id/places', requireParticipant, requireTripContentAccess, (req, r
     return res.status(403).json({ error: tripMessages.placeholderCannotEdit });
   }
   const data = parsed.data;
-  const result = db.prepare(`
-    INSERT INTO trip_places (trip_id, name, lat, lng, show_weather, url, notes, sort, created_by)
-    VALUES (?, ?, ?, ?, COALESCE(?, (SELECT COUNT(*) < 3 FROM trip_places WHERE trip_id = ?)), ?, ?,
-      COALESCE(?, (SELECT COALESCE(MAX(sort) + 1, 0) FROM trip_places WHERE trip_id = ?)), ?)
-  `).run(
-    req.trip.id,
-    data.name,
-    Number(data.lat.toFixed(5)),
-    Number(data.lng.toFixed(5)),
-    data.show_weather === undefined ? null : Number(data.show_weather),
-    req.trip.id,
-    data.url ?? null,
-    data.notes ?? null,
-    data.sort ?? null,
-    req.trip.id,
-    req.user.id,
-  );
-  const place = db.prepare('SELECT * FROM trip_places WHERE id = ?').get(Number(result.lastInsertRowid));
-  touchTrip(req.trip.id);
+  const create = db.transaction(() => {
+    const counts = db.prepare('SELECT COUNT(*) AS total, COALESCE(SUM(show_weather), 0) AS weather FROM trip_places WHERE trip_id = ?').get(req.trip.id);
+    const showWeather = data.show_weather ?? (counts.total < 3);
+    if (showWeather && counts.weather >= 3) return null;
+    const isMain = counts.total === 0 || data.is_main === true;
+    if (isMain) db.prepare('UPDATE trip_places SET is_main = 0 WHERE trip_id = ? AND is_main = 1').run(req.trip.id);
+    const result = db.prepare(`
+      INSERT INTO trip_places (trip_id, name, lat, lng, show_weather, is_main, url, notes, sort, created_by)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, (SELECT COALESCE(MAX(sort) + 1, 0) FROM trip_places WHERE trip_id = ?)), ?)
+    `).run(req.trip.id, data.name, Number(data.lat.toFixed(5)), Number(data.lng.toFixed(5)),
+      Number(showWeather), Number(isMain), data.url ?? null, data.notes ?? null, data.sort ?? null, req.trip.id, req.user.id);
+    touchTrip(req.trip.id);
+    return db.prepare('SELECT * FROM trip_places WHERE id = ?').get(Number(result.lastInsertRowid));
+  });
+  const place = create.immediate();
+  if (!place) return res.status(409).json({ error: tripMessages.placeWeatherLimit });
   return res.status(201).json(serializePlace(place));
 });
 
 router.patch('/:id/places/:placeId', requireParticipant, requireTripContentAccess, (req, res) => {
   const placeId = /^\d+$/u.test(String(req.params.placeId)) ? Number(req.params.placeId) : null;
-  const place = placeId ? db.prepare('SELECT * FROM trip_places WHERE id = ? AND trip_id = ?').get(placeId, req.trip.id) : null;
-  if (!place) {
-    return res.status(404).json({ error: tripMessages.placeNotFound });
-  }
-  const parsed = updatePlaceSchema.safeParse(req.body);
-  if (!parsed.success) {
-    return badRequest(res, parsed);
-  }
-  const data = parsed.data;
-  const next = {
-    name: data.name ?? place.name,
-    lat: data.lat === undefined ? place.lat : Number(data.lat.toFixed(5)),
-    lng: data.lng === undefined ? place.lng : Number(data.lng.toFixed(5)),
-    show_weather: data.show_weather === undefined ? place.show_weather : Number(data.show_weather),
-    url: data.url === undefined ? place.url : data.url,
-    notes: data.notes === undefined ? place.notes : data.notes,
-    sort: data.sort ?? place.sort,
-  };
-  db.prepare(`
-    UPDATE trip_places
-    SET name = ?, lat = ?, lng = ?, show_weather = ?, url = ?, notes = ?, sort = ?
-    WHERE id = ? AND trip_id = ?
-  `).run(next.name, next.lat, next.lng, next.show_weather, next.url, next.notes, next.sort, place.id, req.trip.id);
-  touchTrip(req.trip.id);
-  const updated = db.prepare('SELECT * FROM trip_places WHERE id = ?').get(place.id);
-  return res.json(serializePlace(updated));
+  const update = db.transaction(() => {
+    const place = placeId ? db.prepare('SELECT * FROM trip_places WHERE id = ? AND trip_id = ?').get(placeId, req.trip.id) : null;
+    if (!place) return { status: 404, error: tripMessages.placeNotFound };
+    const parsed = updatePlaceSchema.safeParse(req.body);
+    if (!parsed.success) return { invalid: parsed };
+    const data = parsed.data;
+    if (data.is_main === false && place.is_main) return { status: 409, error: tripMessages.placeMainRequired };
+    if (data.show_weather === true && !place.show_weather) {
+      const { count } = db.prepare('SELECT COUNT(*) AS count FROM trip_places WHERE trip_id = ? AND show_weather = 1').get(req.trip.id);
+      if (count >= 3) return { status: 409, error: tripMessages.placeWeatherLimit };
+    }
+    if (data.is_main === true && !place.is_main) {
+      db.prepare('UPDATE trip_places SET is_main = 0 WHERE trip_id = ? AND is_main = 1').run(req.trip.id);
+    }
+    const next = {
+      name: data.name ?? place.name,
+      lat: data.lat === undefined ? place.lat : Number(data.lat.toFixed(5)),
+      lng: data.lng === undefined ? place.lng : Number(data.lng.toFixed(5)),
+      show_weather: data.show_weather === undefined ? place.show_weather : Number(data.show_weather),
+      is_main: data.is_main === undefined ? place.is_main : Number(data.is_main),
+      url: data.url === undefined ? place.url : data.url,
+      notes: data.notes === undefined ? place.notes : data.notes,
+      sort: data.sort ?? place.sort,
+    };
+    db.prepare(`
+      UPDATE trip_places
+      SET name = ?, lat = ?, lng = ?, show_weather = ?, is_main = ?, url = ?, notes = ?, sort = ?
+      WHERE id = ? AND trip_id = ?
+    `).run(next.name, next.lat, next.lng, next.show_weather, next.is_main, next.url, next.notes, next.sort, place.id, req.trip.id);
+    touchTrip(req.trip.id);
+    return { place: db.prepare('SELECT * FROM trip_places WHERE id = ?').get(place.id) };
+  });
+  const result = update.immediate();
+  if (result.invalid) return badRequest(res, result.invalid);
+  if (result.error) return res.status(result.status).json({ error: result.error });
+  return res.json(serializePlace(result.place));
 });
 
 router.delete('/:id/places/:placeId', requireParticipant, requireTripContentAccess, (req, res) => {
   const placeId = /^\d+$/u.test(String(req.params.placeId)) ? Number(req.params.placeId) : null;
-  const place = placeId ? db.prepare('SELECT id FROM trip_places WHERE id = ? AND trip_id = ?').get(placeId, req.trip.id) : null;
-  if (!place) {
-    return res.status(404).json({ error: tripMessages.placeNotFound });
-  }
-  db.prepare('DELETE FROM trip_places WHERE id = ? AND trip_id = ?').run(place.id, req.trip.id);
-  touchTrip(req.trip.id);
+  const remove = db.transaction(() => {
+    const place = placeId ? db.prepare('SELECT id, is_main FROM trip_places WHERE id = ? AND trip_id = ?').get(placeId, req.trip.id) : null;
+    if (!place) return false;
+    db.prepare('DELETE FROM trip_places WHERE id = ? AND trip_id = ?').run(place.id, req.trip.id);
+    if (place.is_main) {
+      db.prepare('UPDATE trip_places SET is_main = 1 WHERE id = (SELECT id FROM trip_places WHERE trip_id = ? ORDER BY sort, id LIMIT 1)').run(req.trip.id);
+    }
+    touchTrip(req.trip.id);
+    return true;
+  });
+  if (!remove.immediate()) return res.status(404).json({ error: tripMessages.placeNotFound });
   return res.status(204).end();
 });
 

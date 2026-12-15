@@ -100,6 +100,8 @@ export const tripMessages = {
   dateOptionNotFound: 'Datumförslaget hittades inte.',
   placeNotFound: 'Platsen hittades inte.',
   placeOrderChanged: 'Platslistan har ändrats. Ladda om och försök igen.',
+  placeWeatherLimit: 'Högst tre platser kan visa väderprognos.',
+  placeMainRequired: 'Välj ett annat huvudresmål innan du ändrar detta.',
   listNotFound: 'Listan hittades inte.',
   listItemNotFound: 'Saken hittades inte.',
   listOrderChanged: 'Listan har ändrats. Ladda om och försök igen.',

@@ -696,6 +696,7 @@ function createTripSchema() {
       lat REAL NOT NULL CHECK (lat BETWEEN -90 AND 90),
       lng REAL NOT NULL CHECK (lng BETWEEN -180 AND 180),
       show_weather INTEGER NOT NULL DEFAULT 0 CHECK (show_weather IN (0, 1)),
+      is_main INTEGER NOT NULL DEFAULT 0 CHECK (is_main IN (0, 1)),
       url TEXT,
       notes TEXT CHECK (notes IS NULL OR length(notes) BETWEEN 0 AND 500),
       sort INTEGER NOT NULL DEFAULT 0,
@@ -845,6 +846,26 @@ function createTripSchema() {
       `);
     })();
   }
+  if (!tableHasColumn(tripPlaceColumns, 'is_main')) {
+    db.transaction(() => {
+      db.exec(`
+        ALTER TABLE trip_places ADD COLUMN is_main INTEGER NOT NULL DEFAULT 0 CHECK (is_main IN (0, 1));
+        UPDATE trip_places SET is_main = 1 WHERE id IN (
+          SELECT id FROM (
+            SELECT id, ROW_NUMBER() OVER (PARTITION BY trip_id ORDER BY sort, id) AS position
+            FROM trip_places
+          ) WHERE position = 1
+        );
+        UPDATE trip_places SET show_weather = 0 WHERE id IN (
+          SELECT id FROM (
+            SELECT id, ROW_NUMBER() OVER (PARTITION BY trip_id ORDER BY sort, id) AS position
+            FROM trip_places WHERE show_weather = 1
+          ) WHERE position > 3
+        );
+      `);
+    })();
+  }
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_trip_places_main ON trip_places(trip_id) WHERE is_main = 1');
   if (!tableHasColumn(db.prepare('PRAGMA table_info(trips)').all(), 'theme_color')) {
     db.exec('ALTER TABLE trips ADD COLUMN theme_color TEXT');
   }

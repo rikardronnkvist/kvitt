@@ -3,6 +3,10 @@ const MAX_DISTANCE_METERS = 1_000;
 export const MAX_WEATHER_PLACES = 3;
 const radians = (degrees) => degrees * Math.PI / 180;
 
+export function getOverviewWeatherPlace(places) {
+  return places.find((place) => place.is_main && place.show_weather);
+}
+
 function distanceMeters(a, b) {
   const lat1 = radians(a.lat);
   const lat2 = radians(b.lat);
@@ -14,7 +18,7 @@ function distanceMeters(a, b) {
 }
 
 export function groupWeatherPlaces(places) {
-  const selected = places.slice(0, MAX_WEATHER_PLACES);
+  const selected = places.filter((place) => place.show_weather);
   const visited = new Set();
   const groups = [];
   for (let i = 0; i < selected.length; i += 1) {
