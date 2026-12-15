@@ -159,9 +159,7 @@ html, body {
 .trip-list-composer {
   display: flex;
   gap: 0.5rem;
-  max-width: 960px;
-  margin: 0 auto;
-  padding: 0.5rem 1rem;
+  padding: 0.5rem max(1rem, calc((100% - 960px) / 2 + 1rem));
   border-top: 1px solid color-mix(in srgb, var(--accent) 50%, var(--border));
   background: color-mix(in srgb, var(--accent) 8%, var(--surface));
 }
