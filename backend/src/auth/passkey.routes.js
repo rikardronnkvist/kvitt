@@ -1,10 +1,11 @@
 import express from 'express';
 import { z } from 'zod';
 import { db } from '../db/database.js';
-import { isValidInviteToken, isValidRegistrationAccessToken } from '../utils/settings.js';
+import { getPhoneAndSwishEnabled, isValidInviteToken, isValidRegistrationAccessToken } from '../utils/settings.js';
 import requireAuth from '../middleware/auth.js';
 import {
   createAuthenticationOptions,
+  createDevboxPasskeyForUser,
   createRegistrationOptions,
   createUserPasskeyOptions,
   deleteUserPasskey,
@@ -17,6 +18,7 @@ import {
 } from './passkey.service.js';
 import { resolveRequestIp, tryLogActivity } from '../utils/activity-log.js';
 import { passkeyMessages } from '../i18n/sv-se.js';
+import { isDevboxEnabled } from '../utils/devbox-mode.js';
 
 const router = express.Router();
 
@@ -30,6 +32,7 @@ const verifyRegistrationSchema = z.object({
   requestId: z.string().uuid(),
   response: z.record(z.unknown()),
 });
+const verifyRecoverySchema = verifyRegistrationSchema.extend({ confirmDetails: z.boolean().optional() });
 
 const verifyLoginSchema = z.object({
   requestId: z.string().uuid(),
@@ -87,6 +90,16 @@ router.get('/mine', requireAuth, (req, res, next) => {
   try {
     const passkeys = listUserPasskeys(req.user.id);
     return res.json({ passkeys });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.post('/mine/devbox', requireAuth, (req, res, next) => {
+  if (!isDevboxEnabled()) return res.status(404).json({ error: passkeyMessages.devboxOnly });
+  try {
+    const data = db.transaction(() => createDevboxPasskeyForUser(req.user.id, { ipAddress: resolveRequestIp(req) }))();
+    return res.status(201).json(data);
   } catch (error) {
     return next(error);
   }
@@ -198,13 +211,55 @@ router.post('/login/verify', async (req, res, next) => {
 
 function getValidRecoveryToken(token) {
   return db.prepare(`
-    SELECT id, user_id
-    FROM user_recovery_tokens
-    WHERE token = ?
-      AND used_at IS NULL
-      AND datetime(expires_at) > datetime('now')
+    SELECT rt.id, rt.user_id, u.full_name, u.phone,
+           EXISTS(SELECT 1 FROM passkeys p WHERE p.user_id = u.id) AS has_passkeys
+    FROM user_recovery_tokens rt
+    JOIN users u ON u.id = rt.user_id AND u.is_placeholder = 0
+    WHERE rt.token = ?
+      AND rt.used_at IS NULL
+      AND datetime(rt.expires_at) > datetime('now')
   `).get(token);
 }
+
+router.post('/recover/:token/details', (req, res) => {
+  const row = getValidRecoveryToken(req.params.token);
+  res.set('Cache-Control', 'no-store');
+  if (!row) {
+    return res.status(410).json({ error: passkeyMessages.recoveryExpired });
+  }
+  const confirmationRequired = !row.has_passkeys;
+  const phoneEnabled = getPhoneAndSwishEnabled();
+  return res.json({
+    confirmation_required: confirmationRequired,
+    devbox_available: isDevboxEnabled(),
+    ...(confirmationRequired ? {
+      full_name: row.full_name,
+      phone_enabled: phoneEnabled,
+      ...(phoneEnabled ? { phone: row.phone } : {}),
+    } : {}),
+  });
+});
+
+router.post('/recover/:token/devbox', (req, res, next) => {
+  if (!isDevboxEnabled()) return res.status(404).json({ error: passkeyMessages.devboxOnly });
+  const parsed = z.object({ confirmDetails: z.boolean().optional() }).safeParse(req.body ?? {});
+  if (!parsed.success) return res.status(400).json({ error: passkeyMessages.invalidRegistration });
+  const row = getValidRecoveryToken(req.params.token);
+  if (!row) return res.status(410).json({ error: passkeyMessages.recoveryExpired });
+  if (!row.has_passkeys && parsed.data.confirmDetails !== true) {
+    return res.status(400).json({ error: passkeyMessages.recoveryDetailsConfirmationRequired });
+  }
+  try {
+    const data = db.transaction(() => {
+      const result = createDevboxPasskeyForUser(row.user_id, { ipAddress: resolveRequestIp(req) });
+      db.prepare('UPDATE user_recovery_tokens SET used_at = CURRENT_TIMESTAMP WHERE id = ?').run(row.id);
+      return result;
+    })();
+    return res.status(201).json(data);
+  } catch (error) {
+    return next(error);
+  }
+});
 
 router.post('/recover/:token/options', async (req, res, next) => {
   const recoveryToken = req.params.token;
@@ -212,7 +267,6 @@ router.post('/recover/:token/options', async (req, res, next) => {
   if (!row) {
     return res.status(410).json({ error: 'Återhämtningslänken har gått ut eller redan använts.' });
   }
-
   try {
     const data = await createUserPasskeyOptions(row.user_id);
     return res.json(data);
@@ -222,7 +276,7 @@ router.post('/recover/:token/options', async (req, res, next) => {
 });
 
 router.post('/recover/:token/verify', async (req, res, next) => {
-  const parsed = verifyRegistrationSchema.safeParse(req.body);
+  const parsed = verifyRecoverySchema.safeParse(req.body);
   if (!parsed.success) {
     return res.status(400).json({ error: 'Ogiltigt registreringssvar.', details: parsed.error.flatten() });
   }
@@ -231,6 +285,9 @@ router.post('/recover/:token/verify', async (req, res, next) => {
   const row = getValidRecoveryToken(recoveryToken);
   if (!row) {
     return res.status(410).json({ error: 'Återhämtningslänken har gått ut eller redan använts.' });
+  }
+  if (!row.has_passkeys && parsed.data.confirmDetails !== true) {
+    return res.status(400).json({ error: passkeyMessages.recoveryDetailsConfirmationRequired });
   }
 
   try {

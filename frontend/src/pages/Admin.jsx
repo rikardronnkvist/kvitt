@@ -259,13 +259,6 @@ function getDeleteButtonClass(hasGroups) {
   return `size-9 min-h-0 shrink-0 rounded-lg border p-0 text-sm font-semibold transition-colors ${hasGroups ? 'cursor-not-allowed border-[var(--border-subtle)] bg-[var(--app-surface-strong)] text-[var(--text-muted)]' : 'border-[var(--danger)] bg-[var(--danger)] text-white hover:opacity-90'}`;
 }
 
-function getRecoveryButtonTitle(passkeyCount) {
-  if (passkeyCount === 0) {
-    return t('admin.userNoPasskeysUseRegisterLink');
-  }
-  return t('admin.generateRecoveryLink');
-}
-
 function AdminUserSaveButton({ userId, isDirty, isBusy, savingUserId, onSaveUser }) {
   const isSaving = savingUserId === userId;
   return (
@@ -281,14 +274,14 @@ function AdminUserSaveButton({ userId, isDirty, isBusy, savingUserId, onSaveUser
   );
 }
 
-function AdminUserRecoveryButton({ userId, passkeyCount, isGenerating, isBusy, onGenerateRecoveryLink }) {
+export function AdminUserRecoveryButton({ userId, isPlaceholder, isGenerating, isBusy, onGenerateRecoveryLink }) {
   return (
     <button
       type="button"
       className="size-9 min-h-0 shrink-0 rounded-lg border border-[var(--border-subtle)] bg-[var(--app-surface-strong)] p-0 text-sm font-semibold transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-40"
       onClick={() => onGenerateRecoveryLink(userId)}
-      disabled={isGenerating || passkeyCount === 0 || isBusy}
-      title={getRecoveryButtonTitle(passkeyCount)}
+      disabled={isGenerating || isPlaceholder || isBusy}
+      title={t(isPlaceholder ? 'admin.placeholderCannotRecover' : 'admin.generateRecoveryLink')}
     >
       {isGenerating ? '…' : <Link2 className="mx-auto h-4 w-4" />}
     </button>
@@ -390,7 +383,7 @@ function AdminUserRow({
         />
         <AdminUserRecoveryButton
           userId={user.id}
-          passkeyCount={user.passkey_count}
+          isPlaceholder={user.is_placeholder}
           isGenerating={isGenerating}
           isBusy={isBusy}
           onGenerateRecoveryLink={onGenerateRecoveryLink}

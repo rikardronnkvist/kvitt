@@ -1,6 +1,8 @@
 import fs from 'node:fs';
+import { createHash, generateKeyPairSync, randomBytes } from 'node:crypto';
 import express from 'express';
 import rateLimit from 'express-rate-limit';
+import { isoCBOR } from '@simplewebauthn/server/helpers';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 const databasePath = `./data/group-route-tests-${process.pid}.db`;
@@ -11,6 +13,7 @@ const { db, initializeDatabase } = await import('../../db/database.js');
 const { signToken } = await import('../../auth/token.js');
 const { default: groupsRouter } = await import('../groups.js');
 const { default: adminRouter } = await import('../admin.js');
+const { default: passkeyRouter } = await import('../../auth/passkey.routes.js');
 const { groupMembershipMessages } = await import('../../i18n/sv-se.js');
 const { default: authMiddleware } = await import('../../middleware/auth.js');
 const { requireGroupMember } = await import('../../middleware/group-membership.js');
@@ -81,6 +84,7 @@ beforeAll(async () => {
   app.use(express.json());
   app.use('/api/groups', groupsRouter);
   app.use('/api/admin', adminRouter);
+  app.use('/api/auth/passkey', passkeyRouter);
   app.get('/test/:groupKey', authMiddleware, requireGroupMember('groupKey'), (req, res) => res.json({ groupId: req.groupId }));
   server = app.listen(0);
   await new Promise((resolve) => server.once('listening', resolve));
@@ -118,6 +122,180 @@ afterAll(async () => {
   for (const suffix of ['', '-shm', '-wal']) {
     fs.rmSync(`${databasePath}${suffix}`, { force: true });
   }
+});
+
+describe('admin recovery links', () => {
+  it('lets a user without passkeys register one using a single-use recovery link', async () => {
+    db.prepare('UPDATE users SET phone = ? WHERE id = ?').run('0701234567', otherUserId);
+    const request = (path, body = {}, token) => fetch(`${baseUrl}${path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      body: JSON.stringify(body),
+    });
+    const linkPath = `/api/admin/users/${otherUserId}/recovery-link`;
+    const nonAdminToken = signToken(db.prepare('SELECT * FROM users WHERE id = ?').get(otherUserId));
+    expect((await request(linkPath, {}, nonAdminToken)).status).toBe(403);
+
+    const first = await request(linkPath, {}, sessionToken);
+    expect(first.status).toBe(200);
+    const firstToken = new URL((await first.json()).url).searchParams.get('token');
+    const second = await request(linkPath, {}, sessionToken);
+    expect(second.status).toBe(200);
+    const token = new URL((await second.json()).url).searchParams.get('token');
+    expect((await request(`/api/auth/passkey/recover/${firstToken}/options`)).status).toBe(410);
+    expect((await request(`/api/auth/passkey/recover/${firstToken}/details`)).status).toBe(410);
+    const previousPhoneEnabled = process.env.KVITT_PHONE_ENABLED;
+    try {
+      process.env.KVITT_PHONE_ENABLED = 'true';
+      const details = await request(`/api/auth/passkey/recover/${token}/details`);
+      expect(details.headers.get('cache-control')).toBe('no-store');
+      expect(await details.json()).toEqual({
+        confirmation_required: true, devbox_available: false, full_name: 'Other User', phone_enabled: true, phone: '0701234567',
+      });
+      process.env.KVITT_PHONE_ENABLED = 'false';
+      expect(await (await request(`/api/auth/passkey/recover/${token}/details`)).json()).toEqual({
+        confirmation_required: true, devbox_available: false, full_name: 'Other User', phone_enabled: false,
+      });
+    } finally {
+      if (previousPhoneEnabled === undefined) delete process.env.KVITT_PHONE_ENABLED;
+      else process.env.KVITT_PHONE_ENABLED = previousPhoneEnabled;
+    }
+
+    const optionsResponse = await request(`/api/auth/passkey/recover/${token}/options`);
+    expect(optionsResponse.status).toBe(200);
+    const { requestId, options } = await optionsResponse.json();
+    expect(options.excludeCredentials).toEqual([]);
+    for (const confirmDetails of [undefined, false]) {
+      const denied = await request(`/api/auth/passkey/recover/${token}/verify`, { requestId, response: {}, confirmDetails });
+      expect(denied.status).toBe(400);
+      expect((await denied.json()).error).toBe('Bekräfta dina uppgifter innan du registrerar en passkey.');
+    }
+    const { publicKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+    const jwk = publicKey.export({ format: 'jwk' });
+    const credentialId = randomBytes(32);
+    const cose = Buffer.concat([
+      Buffer.from('a5010203262001215820', 'hex'), Buffer.from(jwk.x, 'base64url'),
+      Buffer.from('225820', 'hex'), Buffer.from(jwk.y, 'base64url'),
+    ]);
+    const rpId = options.rp.id;
+    const origin = process.env.PASSKEY_ORIGIN?.split(',')[0].trim() || 'http://localhost:5173';
+    const authData = Buffer.concat([
+      createHash('sha256').update(rpId).digest(),
+      Buffer.from([0x45, 0, 0, 0, 0]), Buffer.alloc(16), Buffer.from([0, credentialId.length]), credentialId, cose,
+    ]);
+    const response = {
+      id: credentialId.toString('base64url'),
+      rawId: credentialId.toString('base64url'),
+      type: 'public-key',
+      response: {
+        clientDataJSON: Buffer.from(JSON.stringify({ type: 'webauthn.create', challenge: options.challenge, origin })).toString('base64url'),
+        attestationObject: Buffer.from(isoCBOR.encode(new Map([
+          ['fmt', 'none'], ['attStmt', new Map()], ['authData', new Uint8Array(authData)],
+        ]))).toString('base64url'),
+      },
+    };
+    const verify = await request(`/api/auth/passkey/recover/${token}/verify`, { requestId, response, confirmDetails: true });
+    expect(verify.status).toBe(201);
+    expect((await verify.json()).user.id).toBe(otherUserId);
+    expect(db.prepare('SELECT COUNT(*) AS count FROM passkeys WHERE user_id = ?').get(otherUserId).count).toBe(1);
+    expect((await request(`/api/auth/passkey/recover/${token}/options`)).status).toBe(410);
+    expect((await request(`/api/auth/passkey/recover/${token}/details`)).status).toBe(410);
+  });
+
+  it('does not request confirmation or expose personal details when a passkey already exists', async () => {
+    db.prepare("INSERT INTO passkeys (user_id, credential_id, public_key, device_type) VALUES (?, 'existing-key', 'key', 'singleDevice')").run(otherUserId);
+    const link = await fetch(`${baseUrl}/api/admin/users/${otherUserId}/recovery-link`, {
+      method: 'POST', headers: { Authorization: `Bearer ${sessionToken}` },
+    });
+    expect(link.status).toBe(200);
+    const token = new URL((await link.json()).url).searchParams.get('token');
+    const details = await fetch(`${baseUrl}/api/auth/passkey/recover/${token}/details`, { method: 'POST' });
+    expect(await details.json()).toEqual({ confirmation_required: false, devbox_available: false });
+  });
+
+  it('creates a test passkey through a confirmed recovery link only in Devbox', async () => {
+    const request = (path, body = {}, token) => fetch(`${baseUrl}${path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      body: JSON.stringify(body),
+    });
+    const link = await request(`/api/admin/users/${otherUserId}/recovery-link`, {}, sessionToken);
+    const token = new URL((await link.json()).url).searchParams.get('token');
+    const path = `/api/auth/passkey/recover/${token}/devbox`;
+    const previousMode = process.env.npm_lifecycle_event;
+    try {
+      process.env.npm_lifecycle_event = 'test';
+      expect((await request(path, { confirmDetails: true })).status).toBe(404);
+      expect(db.prepare('SELECT COUNT(*) AS count FROM passkeys WHERE user_id = ?').get(otherUserId).count).toBe(0);
+      process.env.npm_lifecycle_event = 'dev';
+      const details = await request(`/api/auth/passkey/recover/${token}/details`);
+      expect((await details.json()).devbox_available).toBe(true);
+      expect((await request(path, {})).status).toBe(400);
+      const recovered = await request(path, { confirmDetails: true });
+      expect(recovered.status).toBe(201);
+      const { user, token: session } = await recovered.json();
+      expect(user.id).toBe(otherUserId);
+      expect(session).toBeTruthy();
+      const passkey = db.prepare('SELECT name, public_key, rp_id FROM passkeys WHERE user_id = ?').get(otherUserId);
+      expect(passkey.name).toMatch(/Devbox/);
+      expect(Buffer.from(passkey.public_key, 'base64url')).toEqual(Buffer.from([0xff]));
+      expect(passkey.rp_id).toBeTruthy();
+      expect((await request(path, { confirmDetails: true })).status).toBe(410);
+      expect((await request('/api/auth/passkey/recover/invalid/devbox', { confirmDetails: true })).status).toBe(410);
+      expect(db.prepare("SELECT COUNT(*) AS count FROM activity_logs WHERE event_type = 'auth.passkey.created' AND target_user_id = ?").get(otherUserId).count).toBe(1);
+    } finally {
+      if (previousMode === undefined) delete process.env.npm_lifecycle_event;
+      else process.env.npm_lifecycle_event = previousMode;
+    }
+  });
+
+  it('keeps recovery disabled for placeholder members', async () => {
+    db.prepare("INSERT INTO users (id, full_name, user_handle, is_placeholder) VALUES (93003, 'Placeholder', 'placeholder', 1)").run();
+    const headers = { Authorization: `Bearer ${sessionToken}` };
+    const users = await (await fetch(`${baseUrl}/api/admin/users`, { headers })).json();
+    expect(users.find((user) => user.id === otherUserId)).toMatchObject({ is_placeholder: false, passkey_count: 0 });
+    expect(users.find((user) => user.id === 93003)).toMatchObject({ is_placeholder: true, passkey_count: 0 });
+    expect((await fetch(`${baseUrl}/api/admin/users/93003/recovery-link`, { method: 'POST', headers })).status).toBe(404);
+  });
+});
+
+describe('Devbox profile passkeys', () => {
+  it('creates a marked passkey for the authenticated user only in Devbox', async () => {
+    const request = (token, body = {}) => fetch(`${baseUrl}/api/auth/passkey/mine/devbox`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      body: JSON.stringify(body),
+    });
+    const previousMode = process.env.npm_lifecycle_event;
+    try {
+      process.env.npm_lifecycle_event = 'test';
+      expect((await (await fetch(`${baseUrl}/api/auth/passkey/available`)).json()).devbox_available).toBe(false);
+      expect((await request(sessionToken)).status).toBe(404);
+      process.env.npm_lifecycle_event = 'dev';
+      expect((await (await fetch(`${baseUrl}/api/auth/passkey/available`)).json()).devbox_available).toBe(true);
+      expect((await request()).status).toBe(401);
+      const response = await request(sessionToken, { user_id: otherUserId });
+      expect(response.status).toBe(201);
+      const result = await response.json();
+      expect(result.user.id).toBe(userId);
+      const passkey = db.prepare('SELECT id, name, public_key FROM passkeys WHERE user_id = ?').get(userId);
+      expect(passkey.name).toMatch(/Devbox/);
+      expect(Buffer.from(passkey.public_key, 'base64url')).toEqual(Buffer.from([0xff]));
+      expect(db.prepare('SELECT COUNT(*) AS count FROM passkeys WHERE user_id = ?').get(otherUserId).count).toBe(0);
+      const profile = await fetch(`${baseUrl}/api/auth/passkey/mine`, { headers: { Authorization: `Bearer ${result.token}` } });
+      expect(profile.status).toBe(200);
+      expect((await profile.json()).passkeys).toEqual([expect.objectContaining({ id: passkey.id, name: passkey.name })]);
+      expect(passkey.name).toBe(`Devbox #${passkey.id} (inte en riktig Passkey)`);
+      expect((await request(result.token)).status).toBe(201);
+      const passkeys = db.prepare('SELECT id, name FROM passkeys WHERE user_id = ? ORDER BY id').all(userId);
+      expect(passkeys).toHaveLength(2);
+      expect(passkeys[1].name).toBe(`Devbox #${passkeys[1].id} (inte en riktig Passkey)`);
+      expect(passkeys[1].name).not.toBe(passkeys[0].name);
+    } finally {
+      if (previousMode === undefined) delete process.env.npm_lifecycle_event;
+      else process.env.npm_lifecycle_event = previousMode;
+    }
+  });
 });
 
 describe('admin user deletion', () => {

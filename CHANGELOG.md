@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+- Allow admins to generate passkey recovery links for registered users without passkeys, who confirm their saved details before registration.
+- Recovery links and adding a passkey in Devbox create marked test passkeys without a WebAuthn prompt.
+
 ### Changed
 - After login with a current-RP passkey, also remove passkeys whose RP ID is unknown.
 

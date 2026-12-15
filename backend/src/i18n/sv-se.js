@@ -85,7 +85,9 @@ export const passkeyMessages = {
   invalidRegistration: 'Ogiltiga registreringsuppgifter.',
   registrationDenied: 'Registrering är inte tillgänglig med den här länken.',
   devboxOnly: 'Hittades inte.',
-  devboxPasskey: 'Devbox (inte en riktig Passkey)',
+  devboxPasskey: (id) => `Devbox #${id} (inte en riktig Passkey)`,
+  recoveryExpired: 'Återhämtningslänken har gått ut eller redan använts.',
+  recoveryDetailsConfirmationRequired: 'Bekräfta dina uppgifter innan du registrerar en passkey.',
 };
 
 export const tripMessages = {

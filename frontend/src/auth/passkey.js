@@ -80,6 +80,10 @@ export async function listMyPasskeys() {
 }
 
 export async function addPasskeyToAccount() {
+  const availability = await fetchServerAvailability();
+  if (availability.devbox_available === true) {
+    return post('/api/auth/passkey/mine/devbox', {});
+  }
   const optionsResponse = await post('/api/auth/passkey/mine/options', {});
   const response = await startRegistrationCompat(optionsResponse.options);
   return post('/api/auth/passkey/mine/verify', {

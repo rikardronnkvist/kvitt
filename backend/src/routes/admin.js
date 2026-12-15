@@ -331,7 +331,7 @@ function isPasskeyMigrationPending(user) {
 
 router.get('/users', (_req, res) => {
   const users = db.prepare(`
-    SELECT u.id, u.is_admin, u.full_name, u.initials, u.avatar_path, u.avatar_version, u.avatar_icon, u.created_at,
+    SELECT u.id, u.is_admin, u.is_placeholder, u.full_name, u.initials, u.avatar_path, u.avatar_version, u.avatar_icon, u.created_at,
            COUNT(DISTINCT gm.group_id) AS group_count,
            COUNT(DISTINCT p.id) AS passkey_count,
            COUNT(DISTINCT CASE WHEN p.rp_id = ? THEN p.id END) AS current_rp_passkey_count
@@ -348,6 +348,7 @@ router.get('/users', (_req, res) => {
     initials: user.initials,
     created_at: user.created_at,
     is_admin: Boolean(user.is_admin),
+    is_placeholder: Boolean(user.is_placeholder),
     group_count: Number(user.group_count),
     passkey_count: Number(user.passkey_count),
     passkey_migration_pending: isPasskeyMigrationPending(user),
@@ -359,11 +360,6 @@ router.post('/users/:id/recovery-link', (req, res) => {
   const userId = Number(req.params.id);
   const user = db.prepare('SELECT id, full_name FROM users WHERE id = ? AND is_placeholder = 0').get(userId);
   if (!user) return res.status(404).json({ error: 'Användaren hittades inte.' });
-
-  const passkeyCount = db.prepare('SELECT COUNT(*) AS count FROM passkeys WHERE user_id = ?').get(userId);
-  if (Number(passkeyCount.count) === 0) {
-    return res.status(400).json({ error: 'Användaren har inga passkeys. Använd registreringslänken istället.' });
-  }
 
   const token = randomBytes(32).toString('hex');
   const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();

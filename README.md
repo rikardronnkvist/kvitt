@@ -196,7 +196,7 @@ A passkey is permanently bound to the RP ID it was created for and cannot be mov
 2. Set `PASSKEY_RP_ID=mydomain.se` and `PASSKEY_LEGACY_RP_IDS=kvitt.mydomain.se`. Keep `PASSKEY_ORIGIN` as it is (`https://kvitt.mydomain.se`); only the RP ID changes.
 3. Login first attempts a passkey on the new RP ID and then falls back to the old one. After login, users who have no passkey on the new RP ID must create one before they can continue. The next successful login with a passkey on the new RP ID removes that user's passkeys with older or unknown RP IDs from Kvitt. An unknown RP ID may also belong to a valid passkey on the new RP ID; it must be registered again if needed. This does not remove passkeys from a device or password manager.
 4. Monitor migration progress in the admin panel. When no users are pending a new passkey, remove `PASSKEY_LEGACY_RP_IDS`.
-5. A user who is locked out after step 4 can be helped with a recovery link from the admin panel, which registers a passkey on the new RP ID.
+5. A registered user who is locked out, including one with no remaining passkeys, can be helped with a recovery link from the admin panel, which registers a passkey on the new RP ID. Users without passkeys must confirm their saved name and, when enabled, phone number before registering; the phone number remains optional. Placeholder members must instead join through a group invitation.
 
 Moving to an unrelated domain (a different `PASSKEY_ORIGIN` host) additionally requires WebAuthn Related Origin Requests and is not covered by this migration.
 
@@ -257,7 +257,7 @@ The backend starts on `http://localhost:3000`, Kvitt on `http://localhost:5173`,
 
 The root development command enables the Tripp API by default, sets its public origin to `http://localhost:5174` when not configured, and adds that origin to `PASSKEY_ORIGIN` for local passkey login. Explicit `TRIPP_ENABLED` and `TRIPP_PUBLIC_ORIGIN` settings are respected; set `TRIPP_ENABLED=true` if it is explicitly disabled in `backend/.env`. These defaults do not apply to production or to the standalone backend command below.
 
-Devbox quick-login and registration are available in both Kvitt and Tripp when the backend is started with `npm run dev` (watch mode). Registration still requires a valid registration or invite link, but creates a placeholder credential instead of a real passkey. These test accounts can only use Devbox quick-login until a real passkey is added; do not use Devbox with production data.
+Devbox quick-login and registration are available in both Kvitt and Tripp when the backend is started with `npm run dev` (watch mode). Registration still requires a valid registration or invite link, but creates a placeholder credential instead of a real passkey. Recovery links and the add-passkey button in Devbox also create marked test passkeys without a WebAuthn prompt. These test accounts can only use Devbox quick-login until a real passkey is added; do not use Devbox with production data.
 
 Alternatively, run each in a separate terminal:
 

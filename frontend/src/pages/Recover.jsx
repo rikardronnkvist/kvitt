@@ -18,6 +18,31 @@ function startRegistrationCompat(optionsJSON) {
   }
 }
 
+export function RecoveryDetails({ details, confirmed, onConfirm }) {
+  if (!details?.confirmation_required) return null;
+  return (
+    <div className="space-y-3">
+      <p className="text-sm font-semibold">{t('recover.confirmDetailsTitle')}</p>
+      <dl className="space-y-2 text-sm">
+        <div>
+          <dt className="text-[var(--text-secondary)]">{t('auth.fullName')}</dt>
+          <dd className="m-0 break-words">{details.full_name || t('recover.notProvided')}</dd>
+        </div>
+        {details.phone_enabled && (
+          <div>
+            <dt className="text-[var(--text-secondary)]">{t('auth.phoneLabel')}</dt>
+            <dd className="m-0 break-words">{details.phone || t('recover.notProvided')}</dd>
+          </div>
+        )}
+      </dl>
+      <label className="flex items-start gap-2 text-sm">
+        <input type="checkbox" checked={confirmed} onChange={(event) => onConfirm(event.target.checked)} />
+        {t('recover.confirmDetails')}
+      </label>
+    </div>
+  );
+}
+
 export default function Recover() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -29,6 +54,9 @@ export default function Recover() {
   const [loading, setLoading] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState('');
+  const [details, setDetails] = useState(null);
+  const [detailsLoading, setDetailsLoading] = useState(true);
+  const [confirmed, setConfirmed] = useState(false);
 
   useEffect(() => {
     if (!token) {
@@ -36,28 +64,45 @@ export default function Recover() {
     }
   }, [token, navigate]);
 
+  useEffect(() => {
+    if (!token) return undefined;
+    let active = true;
+    setDetails(null);
+    setConfirmed(false);
+    setError('');
+    setDetailsLoading(true);
+    post(`/api/auth/passkey/recover/${encodeURIComponent(token)}/details`, {})
+      .then((result) => { if (active) setDetails(result); })
+      .catch((err) => { if (active) setError(err.message); })
+      .finally(() => { if (active) setDetailsLoading(false); });
+    return () => { active = false; };
+  }, [token]);
+
   const handleRecover = async () => {
     setError('');
     setLoading(true);
+    let registering = false;
     try {
       const encodedToken = encodeURIComponent(token);
-      const optionsResponse = await post(`/api/auth/passkey/recover/${encodedToken}/options`, {});
-      const response = await startRegistrationCompat(optionsResponse.options);
-      const data = await post(`/api/auth/passkey/recover/${encodedToken}/verify`, {
-        requestId: optionsResponse.requestId,
-        response,
-      });
+      let data;
+      if (details.devbox_available) {
+        data = await post(`/api/auth/passkey/recover/${encodedToken}/devbox`, { confirmDetails: confirmed });
+      } else {
+        const optionsResponse = await post(`/api/auth/passkey/recover/${encodedToken}/options`, {});
+        registering = true;
+        const response = await startRegistrationCompat(optionsResponse.options);
+        registering = false;
+        data = await post(`/api/auth/passkey/recover/${encodedToken}/verify`, {
+          requestId: optionsResponse.requestId,
+          response,
+          confirmDetails: confirmed,
+        });
+      }
       localStorage.setItem('token', data.token);
       setDone(true);
       setTimeout(() => navigateAfterLogin(navigate), 1500);
     } catch (err) {
-      const msg = err?.message || '';
-      // Surface expired/used token errors directly; wrap other errors in a generic message
-      if (msg.includes('gått ut') || msg.includes('redan använts')) {
-        setError(msg);
-      } else {
-        setError(getPasskeyErrorMessage(err, 'register'));
-      }
+      setError(registering ? getPasskeyErrorMessage(err, 'register') : (err?.message || t('common.genericError')));
     } finally {
       setLoading(false);
     }
@@ -67,7 +112,7 @@ export default function Recover() {
     return (
       <div className="flex min-h-screen items-center justify-center p-4">
         <div className="surface-card w-full max-w-sm space-y-4 p-8 text-center">
-          <p className="text-lg font-semibold">{t('recover.passkeyRegistered')}</p>
+          <p className="text-lg font-semibold">{t(details?.devbox_available ? 'recover.devboxRegistered' : 'recover.passkeyRegistered')}</p>
           <p className="text-sm text-[var(--text-secondary)]">{t('recover.autoLogin')}</p>
         </div>
       </div>
@@ -86,13 +131,16 @@ export default function Recover() {
 
         <ErrorMessage message={error} />
 
+        {details?.devbox_available && <p className="text-sm text-[var(--text-secondary)]">{t('recover.devboxNotice')}</p>}
+        <RecoveryDetails details={details} confirmed={confirmed} onConfirm={setConfirmed} />
+
         <button
           type="button"
           className="btn-primary w-full"
           onClick={handleRecover}
-          disabled={loading || !token}
+          disabled={loading || detailsLoading || !details || (details.confirmation_required && !confirmed)}
         >
-          {loading ? t('recover.waiting') : t('recover.registerNewPasskey')}
+          {loading ? t('recover.waiting') : t(details?.devbox_available ? 'recover.registerDevbox' : 'recover.registerNewPasskey')}
         </button>
       </div>
     </div>
