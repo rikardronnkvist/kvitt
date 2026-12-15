@@ -33,10 +33,10 @@ const tripViews = [
   { id: 'kvitt', label: 'account.kvittLink', Icon: Wallet },
   { id: 'settings', label: 'trip.settings', Icon: Settings },
 ];
-const isTripViewDisabled = (id, isProposal, notInterested) => isProposal
-  && (id === 'kvitt' || (notInterested && ['lists', 'places', 'weather'].includes(id)));
+const isTripViewDisabled = (id, isProposal, notInterested, isWeatherDisabled) => (id === 'weather' && isWeatherDisabled)
+  || (isProposal && (id === 'kvitt' || (notInterested && ['lists', 'places', 'weather'].includes(id))));
 
-export function TripBottomNav({ activeView, isProposal, notInterested, canAccessSettings, onSelect, composerRef }) {
+export function TripBottomNav({ activeView, isProposal, notInterested, isWeatherDisabled, canAccessSettings, onSelect, composerRef }) {
   return (
     <div className="trip-bottom-bar trip-content-theme">
       <div ref={composerRef} />
@@ -47,7 +47,7 @@ export function TripBottomNav({ activeView, isProposal, notInterested, canAccess
               key={id}
               type="button"
               className="trip-bottom-nav-item"
-              disabled={isTripViewDisabled(id, isProposal, notInterested)}
+              disabled={isTripViewDisabled(id, isProposal, notInterested, isWeatherDisabled)}
               aria-current={activeView === id ? 'page' : undefined}
               onClick={() => onSelect(id)}
             >
@@ -260,7 +260,7 @@ export function PlaceWeatherIcon({ showWeather, name, onOpenWeather }) {
   if (!showWeather) return null;
   const label = t('trip.placeOpenWeather', { name });
   return (
-    <button type="button" className="flex h-11 w-11 items-center justify-center text-[var(--weather-sun)]" aria-label={label} title={label} onClick={onOpenWeather}>
+    <button type="button" className="flex h-11 w-11 items-center justify-center text-[var(--weather-sun)] disabled:cursor-not-allowed disabled:opacity-40" aria-label={label} title={label} disabled={!onOpenWeather} onClick={onOpenWeather}>
       <CloudSun size={18} aria-hidden="true" />
     </button>
   );
@@ -794,10 +794,9 @@ export default function TripView() {
   }, [trip?.id]);
 
   useEffect(() => {
-    if (trip?.status === 'proposal' && trip.my_interest === 'no') {
-      setSelectedView((view) => isTripViewDisabled(view, true, true) ? 'overview' : view);
-    }
-  }, [trip?.status, trip?.my_interest]);
+    if (!trip) return;
+    setSelectedView((view) => isTripViewDisabled(view, trip.status === 'proposal', trip.my_interest === 'no', trip.can_edit_notes === false) ? 'overview' : view);
+  }, [trip?.status, trip?.my_interest, trip?.can_edit_notes]);
 
   const run = async (action, after) => {
     setBusy(true);
@@ -831,11 +830,12 @@ export default function TripView() {
   const isProposal = trip.status === 'proposal';
   const isConfirmed = trip.status === 'confirmed';
   const isArchived = Boolean(trip.archived_at);
+  const isWeatherDisabled = isArchived || trip.can_edit_notes === false;
   const canEditSettings = trip.can_rename || trip.can_edit_description || trip.can_update_theme || trip.can_manage_archive;
   const isGroupOwner = trip.group?.is_owner === true;
   const canAccessSettings = isProposal ? canEditSettings : isGroupOwner;
   const notInterested = trip.my_interest === 'no';
-  const activeView = (selectedView === 'settings' && !canAccessSettings) || isTripViewDisabled(selectedView, isProposal, notInterested) ? 'overview' : selectedView;
+  const activeView = (selectedView === 'settings' && !canAccessSettings) || isTripViewDisabled(selectedView, isProposal, notInterested, isWeatherDisabled) ? 'overview' : selectedView;
   const base = `/api/trips/${trip.id}`;
   const theme = getTripTheme(trip);
 
@@ -905,7 +905,7 @@ export default function TripView() {
         }} />
       )}
 
-      {isConfirmed && activeView === 'overview' && <OverviewWeather key={base} base={base} />}
+      {isConfirmed && activeView === 'overview' && !isWeatherDisabled && <OverviewWeather key={base} base={base} />}
 
       {isConfirmed && activeView === 'kvitt' && (
         <section className="flex flex-col items-start gap-4" aria-label={t('account.kvittLink')}>
@@ -940,7 +940,7 @@ export default function TripView() {
             busy={busy}
             onBusyChange={setBusy}
             onError={setError}
-            onOpenWeather={() => setSelectedView('weather')}
+            onOpenWeather={isWeatherDisabled ? undefined : () => setSelectedView('weather')}
           />
         </section>
       )}
@@ -1111,7 +1111,7 @@ export default function TripView() {
           </Section>
         </>
       )}
-      <TripBottomNav activeView={activeView} isProposal={isProposal} notInterested={notInterested} canAccessSettings={canAccessSettings} composerRef={setComposerTarget} onSelect={(id) => {
+      <TripBottomNav activeView={activeView} isProposal={isProposal} notInterested={notInterested} isWeatherDisabled={isWeatherDisabled} canAccessSettings={canAccessSettings} composerRef={setComposerTarget} onSelect={(id) => {
         setSelectedView(id);
         window.scrollTo({ top: 0 });
       }} />

@@ -28,6 +28,13 @@ test('shows proposal navigation with only Kvitt disabled and preserves settings 
       assert.match(notInterested, new RegExp(`<button(?![^>]*disabled)[^>]*>(?:(?!<\\/button>).)*${label}<\\/button>`, 'u'));
     }
     assert.doesNotMatch(render({ isProposal: false }), /<button[^>]*disabled=""[^>]*>(?:(?!<\/button>).)*Kvitt<\/button>/u);
+    for (const isProposal of [true, false]) {
+      const archived = render({ isProposal, isWeatherDisabled: true });
+      assert.match(archived, /<button[^>]*disabled=""[^>]*>(?:(?!<\/button>).)*Väder<\/button>/u);
+      for (const label of ['Översikt', 'Listor', 'Platser']) {
+        assert.match(archived, new RegExp(`<button(?![^>]*disabled)[^>]*>(?:(?!<\\/button>).)*${label}<\\/button>`, 'u'));
+      }
+    }
     assert.doesNotMatch(render({ canAccessSettings: false }), /Inställningar/u);
   } finally {
     await server.close();
@@ -43,6 +50,7 @@ test('opens weather only for selected places', async () => {
     const render = (showWeather) => renderToStaticMarkup(React.createElement(PlaceWeatherIcon, { ...props, showWeather }));
     assert.match(render(true), /<button[^>]+aria-label="Visa väderprognos för Plats"/u);
     assert.equal(render(false), '');
+    assert.match(renderToStaticMarkup(React.createElement(PlaceWeatherIcon, { ...props, showWeather: true, onOpenWeather: undefined })), /disabled=""/u);
     PlaceWeatherIcon({ ...props, showWeather: true }).props.onClick();
     assert.equal(opened, true);
   } finally {
