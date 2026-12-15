@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Changed
+- After login with a current-RP passkey, also remove passkeys whose RP ID is unknown.
+
 ## 1.4.11 - 2026-12-15
 
 ### Added

@@ -574,7 +574,7 @@ export async function verifyAuthentication({ requestId, response }, context = {}
     if (verification.authenticationInfo.rpID === config.rpID) {
       const oldPasskeys = db.prepare(`
         SELECT id, name FROM passkeys
-        WHERE user_id = ? AND rp_id IS NOT NULL AND rp_id <> '' AND rp_id <> ?
+        WHERE user_id = ? AND (rp_id IS NULL OR rp_id <> ?)
       `).all(user.id, config.rpID);
       const remove = db.prepare('DELETE FROM passkeys WHERE id = ? AND user_id = ?');
       for (const oldPasskey of oldPasskeys) {

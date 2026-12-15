@@ -143,28 +143,31 @@ describe('authentication options', () => {
 });
 
 describe('passkey migration', () => {
-  it('removes only the authenticated user\'s known old RP IDs after a verified current-RP login', async () => {
+  it('removes the authenticated user\'s old and unknown RP IDs after a verified current-RP login', async () => {
     process.env.PASSKEY_LEGACY_RP_IDS = 'kvitt.teambail.se';
     const legacy = createSigningPasskey('kvitt.teambail.se');
     const current = createSigningPasskey('teambail.se');
     insertPasskey('other-current', 'teambail.se');
     insertPasskey('other-old', 'former.teambail.se');
     insertPasskey('unknown', null);
+    insertPasskey('empty', '');
     db.prepare('INSERT INTO users (id, full_name, user_handle, is_placeholder) VALUES (?, ?, ?, 0)')
       .run(userId + 1, 'Other User', 'other-user');
     db.prepare("INSERT INTO passkeys (user_id, credential_id, public_key, device_type, rp_id) VALUES (?, 'other-user-old', 'key', 'singleDevice', 'kvitt.teambail.se')")
       .run(userId + 1);
+    db.prepare("INSERT INTO passkeys (user_id, credential_id, public_key, device_type, rp_id) VALUES (?, 'other-user-unknown', 'key', 'singleDevice', NULL)")
+      .run(userId + 1);
 
     await verifyAuthentication(await legacy.assertion());
     await expect(verifyAuthentication(await current.assertion('https://evil.teambail.se'))).rejects.toMatchObject({ status: 401 });
-    expect(listUserPasskeys(userId)).toHaveLength(5);
+    expect(listUserPasskeys(userId)).toHaveLength(6);
 
     expect(await verifyAuthentication(await current.assertion())).toHaveProperty('token');
     expect(listUserPasskeys(userId).map((passkey) => passkey.credential_id).sort())
-      .toEqual([current.id, 'other-current', 'unknown'].sort());
-    expect(db.prepare('SELECT COUNT(*) AS count FROM passkeys WHERE user_id = ?').get(userId + 1).count).toBe(1);
+      .toEqual([current.id, 'other-current'].sort());
+    expect(db.prepare('SELECT COUNT(*) AS count FROM passkeys WHERE user_id = ?').get(userId + 1).count).toBe(2);
     const deletions = db.prepare("SELECT entity_id, metadata_json FROM activity_logs WHERE event_type = 'auth.passkey.deleted' ORDER BY entity_id").all();
-    expect(deletions).toHaveLength(2);
+    expect(deletions).toHaveLength(4);
     expect(deletions.every((entry) => JSON.parse(entry.metadata_json).reason === 'rp_id_migration')).toBe(true);
   });
 
@@ -179,6 +182,7 @@ describe('passkey migration', () => {
   it('rolls back cleanup if recording the deletion fails', async () => {
     const current = createSigningPasskey('teambail.se');
     insertPasskey('old-credential', 'kvitt.teambail.se');
+    insertPasskey('unknown-credential', null);
     db.exec(`
       CREATE TRIGGER reject_passkey_deletion_log BEFORE INSERT ON activity_logs
       WHEN NEW.event_type = 'auth.passkey.deleted'
@@ -186,7 +190,7 @@ describe('passkey migration', () => {
     `);
     try {
       await expect(verifyAuthentication(await current.assertion())).rejects.toThrow('audit unavailable');
-      expect(listUserPasskeys(userId).map((passkey) => passkey.credential_id).sort()).toEqual([current.id, 'old-credential'].sort());
+      expect(listUserPasskeys(userId).map((passkey) => passkey.credential_id).sort()).toEqual([current.id, 'old-credential', 'unknown-credential'].sort());
     } finally {
       db.exec('DROP TRIGGER reject_passkey_deletion_log');
     }
