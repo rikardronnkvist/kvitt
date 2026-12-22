@@ -9,6 +9,7 @@
 
 ### Security
 - Update `semver` in the backend to fix a ReDoS vulnerability (GHSA-rfgr-cjwv-66j6).
+- Update `hono` in MCP to fix CVE-2026-150300, CVE-2026-150301 and CVE-2026-154431.
 
 ## 1.4.12 - 2026-12-15
 
