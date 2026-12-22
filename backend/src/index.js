@@ -2,7 +2,7 @@ import 'dotenv/config';
 import { createRequire } from 'node:module';
 import express from 'express';
 import cors from 'cors';
-import rateLimit from 'express-rate-limit';
+import { rateLimit } from 'express-rate-limit';
 import { initializeDatabase } from './db/database.js';
 import { getPublicSettings, getRegistrationAccessToken } from './utils/settings.js';
 import { getCorsAllowedOrigins, getFrontendPublicOrigin, validatePublicOrigins } from './utils/public-origin.js';

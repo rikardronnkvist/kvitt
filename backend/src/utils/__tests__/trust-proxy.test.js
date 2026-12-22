@@ -1,5 +1,5 @@
 import express from 'express';
-import rateLimit from 'express-rate-limit';
+import { rateLimit } from 'express-rate-limit';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { resolveRequestIp } from '../activity-log.js';
 import { configureTrustProxy, getTrustProxySetting } from '../trust-proxy.js';
