@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Changed
+- CI runs the tests for backend, frontend, Tripp and MCP, and builds the frontend and Tripp, on every push.
+- Dependabot also updates the Tripp and MCP dependencies.
+- Use the named `rateLimit` export from `express-rate-limit`, since the default export is deprecated.
+
+### Security
+- Update `semver` in the backend to fix a ReDoS vulnerability (GHSA-rfgr-cjwv-66j6).
+
 ## 1.4.12 - 2026-12-15
 
 ### Added

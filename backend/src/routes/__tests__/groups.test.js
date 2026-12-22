@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import { createHash, generateKeyPairSync, randomBytes } from 'node:crypto';
 import express from 'express';
-import rateLimit from 'express-rate-limit';
+import { rateLimit } from 'express-rate-limit';
 import { isoCBOR } from '@simplewebauthn/server/helpers';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
