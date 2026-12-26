@@ -10,10 +10,42 @@ import PasskeyLogin from '../components/PasskeyLogin.jsx';
 import DevboxLogin from '../components/DevboxLogin.jsx';
 import QrLoginModal from '../components/QrLoginModal.jsx';
 import EmbeddedBrowserNotice from '../components/EmbeddedBrowserNotice.jsx';
+import MarkdownText from '../components/MarkdownText.jsx';
 import { formatRange } from '../lib/format.js';
 import { getToken, setToken } from '../lib/session.js';
 import { t } from '../lib/i18n.js';
 import { formatPhoneNumber, getPhonePlaceholder, sanitizePhoneInput } from '../lib/phone.js';
+
+export function InviteSummary({ invite }) {
+  return (
+    <>
+      <div className="card flex flex-col gap-2 p-5">
+        <p className="m-0 text-xs font-semibold uppercase tracking-wide text-secondary">{t('join.title')}</p>
+        <h1 className="m-0 text-2xl font-bold">{invite.name}</h1>
+        {invite.description && <MarkdownText>{invite.description}</MarkdownText>}
+      </div>
+      <div className="card flex flex-col gap-2 p-5">
+        {invite.date_options.length > 0 && (
+          <section className="flex flex-col gap-1">
+            <h2 className="m-0 text-sm font-semibold">{t('newTrip.dates')}</h2>
+            <ul className="m-0 flex list-none flex-col gap-1 p-0 text-sm">
+              {invite.date_options.map((option, index) => (
+                <li key={`${option.start_date}-${option.end_date}-${index}`} className="flex items-center gap-1">
+                  <CalendarDays size={14} aria-hidden="true" />
+                  {formatRange(option.start_date, option.end_date)}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        <p className="m-0 text-sm text-secondary">
+          {invite.created_by_name ? `${t('join.invitedBy', { name: invite.created_by_name })} · ` : ''}
+          {t('join.participants', { count: invite.participant_count })}
+        </p>
+      </div>
+    </>
+  );
+}
 
 export default function JoinTrip() {
   const { token } = useParams();
@@ -101,21 +133,7 @@ export default function JoinTrip() {
       {invite && (
         <>
           <EmbeddedBrowserNotice forceShow={passkeyFailed} />
-          <div className="card flex flex-col gap-2 p-5">
-            <p className="m-0 text-xs font-semibold uppercase tracking-wide text-secondary">{t('join.title')}</p>
-            <h1 className="m-0 text-2xl font-bold">{invite.name}</h1>
-            {invite.description && <p className="m-0 whitespace-pre-line text-sm">{invite.description}</p>}
-            {invite.date_options.length > 0 && (
-              <p className="m-0 flex flex-wrap items-center gap-1 text-sm">
-                <CalendarDays size={14} aria-hidden="true" />
-                {invite.date_options.map((option) => formatRange(option.start_date, option.end_date)).join(' · ')}
-              </p>
-            )}
-            <p className="m-0 text-sm text-secondary">
-              {invite.created_by_name ? `${t('join.invitedBy', { name: invite.created_by_name })} · ` : ''}
-              {t('join.participants', { count: invite.participant_count })}
-            </p>
-          </div>
+          <InviteSummary invite={invite} />
 
           <ErrorText message={error} />
 
