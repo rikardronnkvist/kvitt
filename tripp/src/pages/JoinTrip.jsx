@@ -11,6 +11,7 @@ import DevboxLogin from '../components/DevboxLogin.jsx';
 import QrLoginModal from '../components/QrLoginModal.jsx';
 import EmbeddedBrowserNotice from '../components/EmbeddedBrowserNotice.jsx';
 import MarkdownText from '../components/MarkdownText.jsx';
+import { useTripTitle } from '../hooks/useTripTitle.js';
 import { formatRange } from '../lib/format.js';
 import { getToken, setToken } from '../lib/session.js';
 import { t } from '../lib/i18n.js';
@@ -66,6 +67,8 @@ export default function JoinTrip() {
   const [qrLoginOpen, setQrLoginOpen] = useState(false);
   const [passkeyFailed, setPasskeyFailed] = useState(false);
   const interestRef = useRef(null);
+
+  useTripTitle(invite?.name);
 
   useEffect(() => {
     get(`/api/trip-invites/${encodeURIComponent(token)}`)

@@ -15,6 +15,7 @@ import MarkdownText from '../components/MarkdownText.jsx';
 import TripNotes from '../components/TripNotes.jsx';
 import TripLists from '../components/TripLists.jsx';
 import WeatherForecast from '../components/WeatherForecast.jsx';
+import { useTripTitle } from '../hooks/useTripTitle.js';
 import { formatRange, formatRangeDetail } from '../lib/format.js';
 import { getCurrentUserId } from '../lib/session.js';
 import { t } from '../lib/i18n.js';
@@ -745,6 +746,8 @@ export default function TripView() {
   const [nameDraft, setNameDraft] = useState('');
   const [descriptionDraft, setDescriptionDraft] = useState('');
   const draftTripId = useRef(null);
+
+  useTripTitle(trip?.name);
 
   useEffect(() => {
     let active = true;
