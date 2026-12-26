@@ -6,6 +6,7 @@ import PasskeyLogin from '../components/PasskeyLogin.jsx';
 import DevboxLogin from '../components/DevboxLogin.jsx';
 import QrLoginModal from '../components/QrLoginModal.jsx';
 import QrScannerModal from '../components/QrScannerModal.jsx';
+import EmbeddedBrowserNotice from '../components/EmbeddedBrowserNotice.jsx';
 import { useQrScanner } from '../hooks/useQrScanner.js';
 import { consumeAfterLogin } from '../lib/session.js';
 import { t } from '../lib/i18n.js';
@@ -17,6 +18,7 @@ export default function Login() {
   const { scannerOpen, openScanner, closeScanner, onDetected } = useQrScanner();
   const [devboxAvailable, setDevboxAvailable] = useState(null);
   const [devboxExpanded, setDevboxExpanded] = useState(false);
+  const [passkeyFailed, setPasskeyFailed] = useState(false);
   const devboxHeadingRef = useRef(null);
 
   return (
@@ -31,6 +33,7 @@ export default function Login() {
             <p className="m-0 text-sm text-secondary">{getTagline()}</p>
           </div>
         </div>
+        <EmbeddedBrowserNotice forceShow={passkeyFailed} />
         <div className="auth-body">
           <p className="m-0 text-sm text-secondary">{t('auth.loginHint')}</p>
           <div className="auth-actions">
@@ -38,6 +41,7 @@ export default function Login() {
               buttonClassName="btn-secondary login-passkey w-full"
               disabled={devboxAvailable === null}
               onOpenDevbox={devboxAvailable ? () => { setDevboxExpanded(true); devboxHeadingRef.current?.focus(); } : undefined}
+              onPasskeyFailure={() => setPasskeyFailed(true)}
               onLoggedIn={() => navigate(consumeAfterLogin(), { replace: true })}
             />
             <button type="button" className="btn-secondary w-full" onClick={() => setQrLoginOpen(true)}>

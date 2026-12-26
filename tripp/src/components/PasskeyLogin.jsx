@@ -7,7 +7,7 @@ import { setToken } from '../lib/session.js';
 import { t } from '../lib/i18n.js';
 import ErrorText from './ErrorText.jsx';
 
-export default function PasskeyLogin({ onLoggedIn, disabled = false, buttonClassName = 'btn-primary flex items-center justify-center gap-2', onOpenDevbox }) {
+export default function PasskeyLogin({ onLoggedIn, disabled = false, buttonClassName = 'btn-primary flex items-center justify-center gap-2', onOpenDevbox, onPasskeyFailure }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [supported, setSupported] = useState(true);
@@ -21,6 +21,7 @@ export default function PasskeyLogin({ onLoggedIn, disabled = false, buttonClass
   const run = async (login) => {
     if (!supported) {
       setError(t('auth.deviceNoPasskey'));
+      onPasskeyFailure?.();
       return;
     }
     setError('');
@@ -31,6 +32,7 @@ export default function PasskeyLogin({ onLoggedIn, disabled = false, buttonClass
       onLoggedIn();
     } catch (err) {
       setError(getPasskeyErrorMessage(err, 'login'));
+      onPasskeyFailure?.();
     } finally {
       setLoading(false);
     }

@@ -9,6 +9,7 @@ import AnswerButtons from '../components/AnswerButtons.jsx';
 import PasskeyLogin from '../components/PasskeyLogin.jsx';
 import DevboxLogin from '../components/DevboxLogin.jsx';
 import QrLoginModal from '../components/QrLoginModal.jsx';
+import EmbeddedBrowserNotice from '../components/EmbeddedBrowserNotice.jsx';
 import { formatRange } from '../lib/format.js';
 import { getToken, setToken } from '../lib/session.js';
 import { t } from '../lib/i18n.js';
@@ -31,6 +32,7 @@ export default function JoinTrip() {
   const [loggedIn, setLoggedIn] = useState(Boolean(getToken()));
   const [interest, setInterest] = useState(null);
   const [qrLoginOpen, setQrLoginOpen] = useState(false);
+  const [passkeyFailed, setPasskeyFailed] = useState(false);
   const interestRef = useRef(null);
 
   useEffect(() => {
@@ -82,6 +84,7 @@ export default function JoinTrip() {
       await accept(interestRef.current);
     } catch (err) {
       setError(getPasskeyErrorMessage(err, 'register'));
+      if (!devboxAvailable) setPasskeyFailed(true);
       setBusy(false);
     }
   };
@@ -97,6 +100,7 @@ export default function JoinTrip() {
 
       {invite && (
         <>
+          <EmbeddedBrowserNotice forceShow={passkeyFailed} />
           <div className="card flex flex-col gap-2 p-5">
             <p className="m-0 text-xs font-semibold uppercase tracking-wide text-secondary">{t('join.title')}</p>
             <h1 className="m-0 text-2xl font-bold">{invite.name}</h1>
@@ -136,7 +140,7 @@ export default function JoinTrip() {
             <>
               <div className="card flex flex-col gap-3 p-5">
                 <p className="m-0 text-sm font-semibold">{t('auth.alreadyHaveAccount')}</p>
-                <PasskeyLogin disabled={busy || devboxAvailable === null || (!devboxAvailable && !interest)} onOpenDevbox={devboxAvailable ? () => { setDevboxExpanded(true); devboxHeadingRef.current?.focus(); } : undefined} onLoggedIn={() => { setLoggedIn(true); void accept(interestRef.current); }} />
+                <PasskeyLogin disabled={busy || devboxAvailable === null || (!devboxAvailable && !interest)} onOpenDevbox={devboxAvailable ? () => { setDevboxExpanded(true); devboxHeadingRef.current?.focus(); } : undefined} onPasskeyFailure={() => setPasskeyFailed(true)} onLoggedIn={() => { setLoggedIn(true); void accept(interestRef.current); }} />
                 <button type="button" className="btn-secondary flex w-full items-center justify-center gap-2" disabled={busy || !interest} onClick={() => setQrLoginOpen(true)}>
                   <QrCode size={16} aria-hidden="true" />{t('auth.loginQr')}
                 </button>
