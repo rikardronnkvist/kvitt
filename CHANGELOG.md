@@ -2,10 +2,18 @@
 
 ## Unreleased
 
+## 1.4.13 - 2026-12-26
+
 ### Changed
 - CI runs the tests for backend, frontend, Tripp and MCP, and builds the frontend and Tripp, on every push.
 - Dependabot also updates the Tripp and MCP dependencies.
 - Use the named `rateLimit` export from `express-rate-limit`, since the default export is deprecated.
+- Show trip names in browser titles on trip and invitation pages.
+- Improve trip invitation pages with Markdown descriptions and date options in a separate card.
+- Update backend, frontend, Tripp and MCP dependencies.
+
+### Fixed
+- Help users open Tripp invitations in a regular browser when passkeys fail or an embedded browser is detected.
 
 ### Security
 - Update `semver` in the backend to fix a ReDoS vulnerability (GHSA-rfgr-cjwv-66j6).
