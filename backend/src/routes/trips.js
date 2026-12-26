@@ -1,5 +1,5 @@
 import express from 'express';
-import rateLimit from 'express-rate-limit';
+import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
 import { randomBytes } from 'node:crypto';
 import authMiddleware from '../middleware/auth.js';
