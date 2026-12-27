@@ -501,7 +501,7 @@ export default function Login() {
         </form>
       </section>
 
-      {!isRegisterMode && devboxAvailable ? (
+      {devboxAvailable ? (
         <DevboxSection devboxUsers={devboxUsers} isBusy={isBusy} onLogin={handleDevboxUserLogin} expanded={devboxExpanded} setExpanded={setDevboxExpanded} headingRef={devboxHeadingRef} />
       ) : null}
 

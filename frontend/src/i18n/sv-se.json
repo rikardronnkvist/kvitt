@@ -64,7 +64,7 @@
     "phoneLabel": "Telefonnummer",
     "phonePlaceholder": "T.ex. +46-70-123 45 67",
     "signupPasskey": "Skapa konto med Passkey",
-    "signupDevbox": "Skapa testkonto (Devbox)",
+    "signupDevbox": "Skapa testkonto",
     "loginPasskey": "Logga in med Passkey",
     "startPasskey": "Startar Passkey...",
     "scanInviteQr": "Scanna QR-kod",
