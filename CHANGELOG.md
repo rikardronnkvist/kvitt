@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+## 1.4.14 - 2026-12-27
+
+### Added
+- Respond to trip date proposals on the invitation page before joining or registering.
+
+### Changed
+- Show date details and notes alongside invitation responses and make Devbox available on the registration page.
+
+### Fixed
+- Prevent new registrations from using a phone number already held by a registered user, with a prompt to log in instead.
+
 ## 1.4.13 - 2026-12-26
 
 ### Changed
