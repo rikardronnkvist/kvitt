@@ -22,6 +22,8 @@ Cleanup runs in a database transaction. Removal counts and failures are logged i
 ### Tripp API compatibility
 The `response_deadline` field is no longer part of the Tripp API: it is ignored in create/update requests and omitted from trip and invitation responses. Existing SQLite databases can retain the unused nullable column; no destructive migration is required.
 
+Trip invitation previews include date option IDs and notes. `POST /api/trip-invites/:token/accept` optionally accepts `date_votes`, an array of `{ "option_id": 1, "answer": "yes" }` objects, alongside an `interest` of `yes` or `maybe`. Answers can be `yes`, `maybe` or `no`; unspecified votes remain unchanged. As with trip voting, at least two date options are required. Setting interest to `no` removes existing date votes.
+
 Trip descriptions support Markdown, up to 1,000 characters; an empty or whitespace-only string or `null` clears the description. Only the trip creator can edit a proposal's description; after confirmation, only the linked Kvitt group owner can edit it. Trip responses expose `can_edit_description` for this permission. Markdown in descriptions and notes supports GitHub-flavored tables; images are displayed as links rather than loaded automatically.
 
 Trip participants can view and edit shared Markdown notes on the overview. `PUT /api/trips/:id/notes` accepts `notes` and `previous_notes` (each a string up to 10,000 characters or `null`); an empty `notes` string clears the notes. The previous value is required to detect concurrent edits, which are rejected with HTTP 409 without overwriting either editor's work. Archived trips and linked groups remain read-only. Trip responses include `notes` and `can_edit_notes`.

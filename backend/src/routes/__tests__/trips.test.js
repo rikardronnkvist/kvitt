@@ -746,6 +746,8 @@ describe('trip proposals', () => {
     const info = await request('GET', `/api/trip-invites/${invite.body.token}`);
     expect(info.status).toBe(200);
     expect(info.body.trip).toEqual(expect.objectContaining({ name: 'Nissedal vår', created_by_name: 'Anna Admin', participant_count: 1 }));
+    expect(info.body.trip.date_options.map((option) => option.id)).toEqual(trip.date_options.map((option) => option.id));
+    expect(info.body.trip.date_options.map((option) => option.note)).toEqual(['Kristi himmelsfärd', null]);
     expect(isValidInviteToken(invite.body.token)).toBe(true);
     expect((await request('GET', '/api/trip-invites/not-a-real-token-123456')).status).toBe(410);
   });
@@ -814,6 +816,53 @@ describe('trip proposals', () => {
     expect((await request('GET', `/api/trips/${trip.id}`, memberId)).status).toBe(404);
     expect((await request('POST', `/api/trip-invites/${invite.body.token}/accept`, adminId, { interest: 'no' })).status).toBe(403);
     expect((await request('GET', `/api/trips/${trip.id}`, adminId)).body.my_interest).toBe('yes');
+  });
+
+  it('saves invitation date votes atomically and preserves unspecified votes', async () => {
+    const trip = await createProposal();
+    const invite = await request('POST', `/api/trips/${trip.id}/invite`, adminId);
+    const path = `/api/trip-invites/${invite.body.token}/accept`;
+    const [first, second] = trip.date_options.map((option) => option.id);
+    const accepted = await request('POST', path, memberId, {
+      interest: 'maybe',
+      date_votes: [{ option_id: first, answer: 'yes' }, { option_id: second, answer: 'no' }],
+    });
+    expect(accepted.status).toBe(200);
+    let detail = await request('GET', `/api/trips/${trip.id}`, memberId);
+    expect(detail.body.date_options.map((option) => option.my_answer)).toEqual(['yes', 'no']);
+
+    expect((await request('POST', path, memberId, {
+      interest: 'yes', date_votes: [{ option_id: first, answer: 'maybe' }],
+    })).status).toBe(200);
+    detail = await request('GET', `/api/trips/${trip.id}`, memberId);
+    expect(detail.body.date_options.map((option) => option.my_answer)).toEqual(['maybe', 'no']);
+
+    expect((await request('POST', path, memberId, { interest: 'no' })).status).toBe(200);
+    detail = await request('GET', `/api/trips/${trip.id}`, memberId);
+    expect(detail.body.date_options.map((option) => option.my_answer)).toEqual([null, null]);
+  });
+
+  it('rejects invalid invitation date votes without joining or changing votes', async () => {
+    const trip = await createProposal();
+    const other = await createProposal({ name: 'Annan resa' });
+    const invite = await request('POST', `/api/trips/${trip.id}/invite`, adminId);
+    const path = `/api/trip-invites/${invite.body.token}/accept`;
+    const first = trip.date_options[0].id;
+    for (const body of [
+      { interest: 'yes', date_votes: [{ option_id: other.date_options[0].id, answer: 'yes' }] },
+      { interest: 'yes', date_votes: [{ option_id: first, answer: 'yes' }, { option_id: first, answer: 'no' }] },
+      { interest: 'yes', date_votes: [{ option_id: first, answer: 'invalid' }] },
+      { interest: 'no', date_votes: [{ option_id: first, answer: 'yes' }] },
+      { date_votes: [{ option_id: first, answer: 'yes' }] },
+    ]) {
+      expect((await request('POST', path, outsiderId, body)).status).toBeGreaterThanOrEqual(400);
+      expect((await request('GET', `/api/trips/${trip.id}`, outsiderId)).status).toBe(404);
+    }
+    const single = await createProposal({ date_options: [{ start_date: '2027-05-01', end_date: '2027-05-02' }] });
+    const singleInvite = await request('POST', `/api/trips/${single.id}/invite`, adminId);
+    expect((await request('POST', `/api/trip-invites/${singleInvite.body.token}/accept`, outsiderId, {
+      interest: 'yes', date_votes: [{ option_id: single.date_options[0].id, answer: 'yes' }],
+    })).status).toBe(409);
   });
 
   it('only lets admins change the proposal and date options', async () => {

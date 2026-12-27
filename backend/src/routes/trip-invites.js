@@ -18,6 +18,10 @@ router.use(tripInviteRateLimit);
 
 const acceptInviteSchema = z.object({
   interest: z.enum(['yes', 'maybe', 'no']).optional(),
+  date_votes: z.array(z.object({
+    option_id: z.number().int().positive(),
+    answer: z.enum(['yes', 'maybe', 'no']),
+  })).max(12).optional(),
 });
 
 function getValidTripInvite(token) {
@@ -42,7 +46,7 @@ router.get('/:token', (req, res) => {
   }
   const participantCount = db.prepare('SELECT COUNT(*) AS count FROM trip_participants WHERE trip_id = ?').get(invite.trip_id).count;
   const dateOptions = db.prepare(`
-    SELECT start_date, end_date FROM trip_date_options WHERE trip_id = ? ORDER BY start_date ASC, id ASC
+    SELECT id, start_date, end_date, note FROM trip_date_options WHERE trip_id = ? ORDER BY start_date ASC, id ASC
   `).all(invite.trip_id);
 
   return res.json({
@@ -68,6 +72,21 @@ router.post('/:token/accept', authMiddleware, requireInteractiveSession, (req, r
     return res.status(400).json({ error: tripMessages.invalidData, details: parsed.error.flatten() });
   }
   const interest = parsed.data.interest;
+  const dateVotes = parsed.data.date_votes ?? [];
+  if (dateVotes.length > 0) {
+    if (interest !== 'yes' && interest !== 'maybe') {
+      return res.status(409).json({ error: tripMessages.notInterestedCannotVote });
+    }
+    const options = db.prepare('SELECT id FROM trip_date_options WHERE trip_id = ?').all(invite.trip_id);
+    if (options.length < 2) {
+      return res.status(409).json({ error: tripMessages.voteNeedsMultipleDates });
+    }
+    const optionIds = new Set(options.map((option) => option.id));
+    const voteIds = new Set(dateVotes.map((vote) => vote.option_id));
+    if (voteIds.size !== dateVotes.length || dateVotes.some((vote) => !optionIds.has(vote.option_id))) {
+      return res.status(400).json({ error: tripMessages.invalidData });
+    }
+  }
   const isCreator = invite.created_by !== null && Number(invite.created_by) === Number(req.user.id);
   if (isCreator && interest !== undefined && interest !== 'yes') {
     return res.status(403).json({ error: tripMessages.creatorMustBeInterested });
@@ -98,6 +117,15 @@ router.post('/:token/accept', authMiddleware, requireInteractiveSession, (req, r
         DELETE FROM trip_date_votes
         WHERE user_id = ? AND option_id IN (SELECT id FROM trip_date_options WHERE trip_id = ?)
       `).run(req.user.id, invite.trip_id);
+    }
+
+    const saveVote = db.prepare(`
+      INSERT INTO trip_date_votes (option_id, user_id, answer, updated_at)
+      VALUES (?, ?, ?, CURRENT_TIMESTAMP)
+      ON CONFLICT(option_id, user_id) DO UPDATE SET answer = excluded.answer, updated_at = CURRENT_TIMESTAMP
+    `);
+    for (const vote of dateVotes) {
+      saveVote.run(vote.option_id, req.user.id, vote.answer);
     }
 
     if (interest !== undefined) {

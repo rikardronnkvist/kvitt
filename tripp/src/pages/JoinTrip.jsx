@@ -12,7 +12,7 @@ import QrLoginModal from '../components/QrLoginModal.jsx';
 import EmbeddedBrowserNotice from '../components/EmbeddedBrowserNotice.jsx';
 import MarkdownText from '../components/MarkdownText.jsx';
 import { useTripTitle } from '../hooks/useTripTitle.js';
-import { formatRange } from '../lib/format.js';
+import { formatRange, formatRangeDetail } from '../lib/format.js';
 import { getToken, setToken } from '../lib/session.js';
 import { t } from '../lib/i18n.js';
 import { formatPhoneNumber, getPhonePlaceholder, sanitizePhoneInput } from '../lib/phone.js';
@@ -26,25 +26,53 @@ export function InviteSummary({ invite }) {
         {invite.description && <MarkdownText>{invite.description}</MarkdownText>}
       </div>
       <div className="card flex flex-col gap-2 p-5">
-        {invite.date_options.length > 0 && (
-          <section className="flex flex-col gap-1">
-            <h2 className="m-0 text-sm font-semibold">{t('newTrip.dates')}</h2>
-            <ul className="m-0 flex list-none flex-col gap-1 p-0 text-sm">
-              {invite.date_options.map((option, index) => (
-                <li key={`${option.start_date}-${option.end_date}-${index}`} className="flex items-center gap-1">
-                  <CalendarDays size={14} aria-hidden="true" />
-                  {formatRange(option.start_date, option.end_date)}
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
         <p className="m-0 text-sm text-secondary">
           {invite.created_by_name ? `${t('join.invitedBy', { name: invite.created_by_name })} · ` : ''}
           {t('join.participants', { count: invite.participant_count })}
         </p>
       </div>
     </>
+  );
+}
+
+function InviteDateInfo({ option }) {
+  return (
+    <div>
+      <p className="m-0 text-sm font-semibold">{formatRange(option.start_date, option.end_date)}</p>
+      <p className="m-0 text-xs text-secondary">
+        {formatRangeDetail(option.start_date, option.end_date)}{option.note ? ` · ${option.note}` : ''}
+      </p>
+    </div>
+  );
+}
+
+export function InviteDateVotes({ options, interest, dateVotes, disabled, onChange }) {
+  if (options.length === 0) return null;
+  if (options.length === 1) {
+    return (
+      <div className="card flex items-start gap-2 p-4">
+        <CalendarDays size={16} aria-hidden="true" />
+        <InviteDateInfo option={options[0]} />
+      </div>
+    );
+  }
+  if (interest === 'no') return null;
+  return (
+    <section className="flex flex-col gap-3">
+      <h2 className="m-0 text-sm font-semibold">{t('join.dateVotes')}</h2>
+      {options.map((option) => (
+        <div key={option.id} className="card flex flex-col gap-2 p-4">
+          <InviteDateInfo option={option} />
+          <AnswerButtons
+            label={formatRange(option.start_date, option.end_date)}
+            labels={{ yes: t('trip.answers.yes'), maybe: t('trip.answers.maybe'), no: t('trip.answers.no') }}
+            value={dateVotes[option.id] ?? null}
+            disabled={disabled}
+            onChange={(answer) => onChange(option.id, answer)}
+          />
+        </div>
+      ))}
+    </section>
   );
 }
 
@@ -64,9 +92,11 @@ export default function JoinTrip() {
   const devboxHeadingRef = useRef(null);
   const [loggedIn, setLoggedIn] = useState(Boolean(getToken()));
   const [interest, setInterest] = useState(null);
+  const [dateVotes, setDateVotes] = useState({});
   const [qrLoginOpen, setQrLoginOpen] = useState(false);
   const [passkeyFailed, setPasskeyFailed] = useState(false);
   const interestRef = useRef(null);
+  const dateVotesRef = useRef({});
 
   useTripTitle(invite?.name);
 
@@ -93,7 +123,9 @@ export default function JoinTrip() {
     setBusy(true);
     setError('');
     try {
-      const result = await post(`/api/trip-invites/${encodeURIComponent(token)}/accept`, { interest: answer });
+      const date_votes = answer === 'no' ? [] : Object.entries(dateVotesRef.current)
+        .map(([option_id, vote]) => ({ option_id: Number(option_id), answer: vote }));
+      const result = await post(`/api/trip-invites/${encodeURIComponent(token)}/accept`, { interest: answer, date_votes });
       navigate(`/trips/${encodeURIComponent(result.trip_slug)}`, { replace: true });
     } catch (err) {
       setError(err.message);
@@ -151,11 +183,28 @@ export default function JoinTrip() {
               onChange={(answer) => {
                 interestRef.current = answer;
                 setInterest(answer);
-                if (loggedIn) void accept(answer);
+                if (answer === 'no') {
+                  dateVotesRef.current = {};
+                  setDateVotes({});
+                }
               }}
             />
             {!interest && <p className="m-0 text-sm text-secondary">{t(loggedIn ? 'join.chooseAfterLogin' : devboxAvailable ? 'join.chooseDevboxFirst' : 'join.chooseFirst')}</p>}
           </div>
+
+          <InviteDateVotes options={invite.date_options} interest={interest} dateVotes={dateVotes} disabled={busy} onChange={(optionId, answer) => {
+            const next = { ...dateVotesRef.current };
+            if (answer === null) delete next[optionId];
+            else next[optionId] = answer;
+            dateVotesRef.current = next;
+            setDateVotes(next);
+          }} />
+
+          {loggedIn && (
+            <button type="button" className="btn-secondary" disabled={busy || !interest} onClick={() => void accept(interest)}>
+              {t('join.submit')}
+            </button>
+          )}
 
           {!loggedIn && (
             <>
