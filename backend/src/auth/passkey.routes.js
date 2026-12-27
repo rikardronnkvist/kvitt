@@ -24,7 +24,7 @@ const router = express.Router();
 
 export const registerOptionsSchema = z.object({
   displayName: z.string().trim().min(1).max(100),
-  phone: z.string().trim().max(30).optional().or(z.literal('')),
+  phone: z.string().trim().max(30).regex(/^(?:\+?[0-9][0-9\s-]*)?$/u).optional(),
   registration_token: z.string().trim().min(1),
 });
 
@@ -61,7 +61,7 @@ router.get('/available', (_req, res) => {
 router.post('/register/options', async (req, res, next) => {
   const parsed = registerOptionsSchema.safeParse(req.body);
   if (!parsed.success) {
-    return res.status(400).json({ error: 'Ogiltigt visningsnamn.', details: parsed.error.flatten() });
+    return res.status(400).json({ error: passkeyMessages.invalidRegistration, details: parsed.error.flatten() });
   }
 
   try {

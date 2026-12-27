@@ -83,6 +83,7 @@ export const inviteMessages = {
 export const passkeyMessages = {
   invalidRpId: 'Ogiltig passkey-adress.',
   invalidRegistration: 'Ogiltiga registreringsuppgifter.',
+  phoneAlreadyRegistered: 'Telefonnumret är redan registrerat. Logga in i stället.',
   registrationDenied: 'Registrering är inte tillgänglig med den här länken.',
   devboxOnly: 'Hittades inte.',
   devboxPasskey: (id) => `Devbox #${id} (inte en riktig Passkey)`,

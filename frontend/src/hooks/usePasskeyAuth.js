@@ -71,7 +71,7 @@ export function usePasskeyAuth({ navigate, setError }) {
         : await registerWithPasskey(displayName, phone, registrationToken);
       finishAuth(data);
     } catch (error) {
-      setPasskeyFailed(true);
+      if (!error.status) setPasskeyFailed(true);
       setError(getPasskeyErrorMessage(error, 'register'));
     } finally {
       setPasskeyLoading(false);

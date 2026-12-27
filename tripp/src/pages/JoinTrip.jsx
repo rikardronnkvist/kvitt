@@ -82,6 +82,7 @@ export default function JoinTrip() {
   const [invite, setInvite] = useState(null);
   const [invalid, setInvalid] = useState(false);
   const [error, setError] = useState('');
+  const [registrationError, setRegistrationError] = useState('');
   const [busy, setBusy] = useState(false);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
@@ -141,6 +142,7 @@ export default function JoinTrip() {
     }
     setBusy(true);
     setError('');
+    setRegistrationError('');
     try {
       const formattedPhone = settings.phone_enabled ? formatPhoneNumber(phone, settings.phone_format) : '';
       const data = devboxAvailable
@@ -150,8 +152,8 @@ export default function JoinTrip() {
       setLoggedIn(true);
       await accept(interestRef.current);
     } catch (err) {
-      setError(getPasskeyErrorMessage(err, 'register'));
-      if (!devboxAvailable) setPasskeyFailed(true);
+      setRegistrationError(getPasskeyErrorMessage(err, 'register'));
+      if (!devboxAvailable && !err.status) setPasskeyFailed(true);
       setBusy(false);
     }
   };
@@ -229,10 +231,11 @@ export default function JoinTrip() {
                 {settings?.phone_enabled && (
                   <label className="flex flex-col gap-1 text-sm" htmlFor="register-phone">
                     {t('auth.phoneLabel')}
-                    <input id="register-phone" className="field" type="tel" maxLength={30} autoComplete="tel" pattern="[\d+\-\s]*" placeholder={getPhonePlaceholder(settings.phone_format)} value={phone} onChange={(event) => setPhone(sanitizePhoneInput(event.target.value))} onBlur={(event) => setPhone(formatPhoneNumber(event.target.value, settings.phone_format))} />
+                    <input id="register-phone" className="field" type="tel" maxLength={30} autoComplete="tel" pattern="[\d+\-\s]*" placeholder={getPhonePlaceholder(settings.phone_format)} value={phone} onChange={(event) => { setPhone(sanitizePhoneInput(event.target.value)); setRegistrationError(''); }} onBlur={(event) => setPhone(formatPhoneNumber(event.target.value, settings.phone_format))} />
                   </label>
                 )}
                 <ErrorText message={settingsError} />
+                <ErrorText message={registrationError} />
                 <button type="submit" className="btn-secondary flex items-center justify-center gap-2" disabled={busy || !interest || name.trim().length < 3 || !settings || devboxAvailable === null}>
                   <UserPlus size={16} aria-hidden="true" />{t(devboxAvailable ? 'auth.createDevboxAccount' : 'auth.createAccount')}
                 </button>

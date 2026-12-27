@@ -10,7 +10,8 @@ import { assignRandomAvatarIcon } from '../utils/avatar-icons.js';
 import { challengeStore } from './challenge-store.js';
 import { getWebAuthnConfig } from './webauthn.config.js';
 import { getAuthUserById, signToken } from './token.js';
-import { getPhoneAndSwishEnabled, isValidInviteToken, isValidRegistrationAccessToken } from '../utils/settings.js';
+import { getPhoneAndSwishEnabled, getPhoneFormat, isValidInviteToken, isValidRegistrationAccessToken } from '../utils/settings.js';
+import { normalizePhoneForComparison } from '../utils/phone.js';
 import { logActivity, tryLogActivity } from '../utils/activity-log.js';
 import { passkeyMessages } from '../i18n/sv-se.js';
 import { isDevboxEnabled } from '../utils/devbox-mode.js';
@@ -70,7 +71,20 @@ function getFirstUserAdminFlag() {
   return Number(userCount.count) === 0 ? 1 : 0;
 }
 
+function assertPhoneAvailable(phone) {
+  const format = getPhoneFormat();
+  const normalized = normalizePhoneForComparison(phone, format);
+  if (!normalized) return;
+  const users = db.prepare('SELECT phone FROM users WHERE is_placeholder = 0 AND phone IS NOT NULL').iterate();
+  for (const user of users) {
+    if (normalizePhoneForComparison(user.phone, format) === normalized) {
+      throw createHttpError(409, passkeyMessages.phoneAlreadyRegistered);
+    }
+  }
+}
+
 function createPasskeyUser(displayName, phone, userHandle) {
+  assertPhoneAvailable(phone);
   const insertUser = db.prepare(`
     INSERT INTO users (is_admin, full_name, phone, user_handle)
     VALUES (?, ?, ?, ?)
@@ -224,6 +238,8 @@ export async function createRegistrationOptions(displayName, phone, registration
     throw createHttpError(403, 'Registrering är inte tillgänglig med den här länken.');
   }
 
+  const savedPhone = getPhoneAndSwishEnabled() && phone?.trim() ? phone.trim() : null;
+  assertPhoneAvailable(savedPhone);
   const config = getWebAuthnConfig();
   const requestId = randomUUID();
   const userHandle = randomUUID();
@@ -250,7 +266,7 @@ export async function createRegistrationOptions(displayName, phone, registration
     challenge: options.challenge,
     userHandle,
     displayName,
-    phone: getPhoneAndSwishEnabled() && phone && phone.trim().length > 0 ? phone.trim() : null,
+    phone: savedPhone,
     expiresAt: Date.now() + config.challengeTtlMs,
   });
 

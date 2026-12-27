@@ -1,5 +1,7 @@
 import fs from 'node:fs';
+import { createHash, generateKeyPairSync, randomBytes } from 'node:crypto';
 import express from 'express';
+import { isoCBOR } from '@simplewebauthn/server/helpers';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getThemeForGroup, GROUP_THEMES } from '../../../../frontend/src/lib/groupTheme.js';
 import { getTripTheme } from '../../../../tripp/src/lib/tripTheme.js';
@@ -785,6 +787,93 @@ describe('trip proposals', () => {
       else process.env.npm_lifecycle_event = previousMode;
       if (previousPhone === undefined) delete process.env.KVITT_PHONE_ENABLED;
       else process.env.KVITT_PHONE_ENABLED = previousPhone;
+    }
+  });
+
+  it('rejects registered phone numbers in both registration paths', async () => {
+    const previousMode = process.env.npm_lifecycle_event;
+    const previousPhone = process.env.KVITT_PHONE_ENABLED;
+    const previousFormat = process.env.KVITT_PHONE_FORMAT;
+    try {
+      process.env.npm_lifecycle_event = 'dev';
+      process.env.KVITT_PHONE_ENABLED = 'true';
+      process.env.KVITT_PHONE_FORMAT = 'swedish';
+      db.prepare('UPDATE users SET phone = ? WHERE id = ?').run('070-123 45 67', memberId);
+      const token = ensureRegistrationAccessToken();
+      const body = { displayName: 'Testperson', phone: '+46 70 123 45 67', registration_token: token };
+      for (const path of ['/api/auth/devbox/register', '/api/auth/passkey/register/options']) {
+        const duplicate = await request('POST', path, null, body);
+        expect(duplicate.status).toBe(409);
+        expect(duplicate.body.error).toBe('Telefonnumret är redan registrerat. Logga in i stället.');
+        expect((await request('POST', path, null, { ...body, registration_token: 'invalid' })).status).toBe(403);
+        expect((await request('POST', path, null, { ...body, phone: '+46abcdef' })).status).toBe(400);
+      }
+
+      db.prepare('UPDATE users SET phone = ? WHERE id = ?').run('08-123 456', memberId);
+      expect((await request('POST', '/api/auth/devbox/register', null, { ...body, phone: '0046 8 123 456' })).status).toBe(409);
+      db.prepare('INSERT INTO users (full_name, phone, user_handle, is_placeholder) VALUES (?, ?, ?, 1)')
+        .run('Platshållare', '+46 70 111 22 33', 'phone-test-placeholder');
+      expect((await request('POST', '/api/auth/devbox/register', null, { ...body, phone: '0701112233' })).status).toBe(201);
+
+      process.env.KVITT_PHONE_FORMAT = 'norwegian';
+      db.prepare('UPDATE users SET phone = ? WHERE id = ?').run('123 45 678', memberId);
+      expect((await request('POST', '/api/auth/devbox/register', null, { ...body, phone: '0047 123 45 678' })).status).toBe(409);
+      expect((await request('POST', '/api/auth/devbox/register', null, { ...body, phone: '+47 123 45 679' })).status).toBe(201);
+      expect((await request('POST', '/api/auth/devbox/register', null, { ...body, phone: '' })).status).toBe(201);
+      process.env.KVITT_PHONE_ENABLED = 'false';
+      expect((await request('POST', '/api/auth/devbox/register', null, { ...body, phone: '+47 123 45 678' })).status).toBe(201);
+    } finally {
+      if (previousMode === undefined) delete process.env.npm_lifecycle_event;
+      else process.env.npm_lifecycle_event = previousMode;
+      if (previousPhone === undefined) delete process.env.KVITT_PHONE_ENABLED;
+      else process.env.KVITT_PHONE_ENABLED = previousPhone;
+      if (previousFormat === undefined) delete process.env.KVITT_PHONE_FORMAT;
+      else process.env.KVITT_PHONE_FORMAT = previousFormat;
+    }
+  });
+
+  it('rechecks the phone number when a passkey registration completes', async () => {
+    const previousPhone = process.env.KVITT_PHONE_ENABLED;
+    const previousFormat = process.env.KVITT_PHONE_FORMAT;
+    try {
+      process.env.KVITT_PHONE_ENABLED = 'true';
+      process.env.KVITT_PHONE_FORMAT = 'swedish';
+      const optionsResponse = await request('POST', '/api/auth/passkey/register/options', null, {
+        displayName: 'Testperson', phone: '070-123 45 67', registration_token: ensureRegistrationAccessToken(),
+      });
+      expect(optionsResponse.status).toBe(200);
+      const { requestId, options } = optionsResponse.body;
+      db.prepare('UPDATE users SET phone = ? WHERE id = ?').run('+46 70 123 45 67', memberId);
+      const { publicKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+      const jwk = publicKey.export({ format: 'jwk' });
+      const credentialId = randomBytes(32);
+      const cose = Buffer.concat([
+        Buffer.from('a5010203262001215820', 'hex'), Buffer.from(jwk.x, 'base64url'),
+        Buffer.from('225820', 'hex'), Buffer.from(jwk.y, 'base64url'),
+      ]);
+      const authData = Buffer.concat([
+        createHash('sha256').update(options.rp.id).digest(), Buffer.from([0x45, 0, 0, 0, 0]),
+        Buffer.alloc(16), Buffer.from([0, credentialId.length]), credentialId, cose,
+      ]);
+      const origin = process.env.PASSKEY_ORIGIN?.split(',')[0].trim() || 'http://localhost:5173';
+      const response = {
+        id: credentialId.toString('base64url'), rawId: credentialId.toString('base64url'), type: 'public-key',
+        response: {
+          clientDataJSON: Buffer.from(JSON.stringify({ type: 'webauthn.create', challenge: options.challenge, origin })).toString('base64url'),
+          attestationObject: Buffer.from(isoCBOR.encode(new Map([
+            ['fmt', 'none'], ['attStmt', new Map()], ['authData', new Uint8Array(authData)],
+          ]))).toString('base64url'),
+        },
+      };
+      const rejected = await request('POST', '/api/auth/passkey/register/verify', null, { requestId, response });
+      expect(rejected.status).toBe(409);
+      expect(rejected.body.error).toBe('Telefonnumret är redan registrerat. Logga in i stället.');
+      expect(db.prepare('SELECT COUNT(*) AS count FROM users WHERE full_name = ?').get('Testperson').count).toBe(0);
+    } finally {
+      if (previousPhone === undefined) delete process.env.KVITT_PHONE_ENABLED;
+      else process.env.KVITT_PHONE_ENABLED = previousPhone;
+      if (previousFormat === undefined) delete process.env.KVITT_PHONE_FORMAT;
+      else process.env.KVITT_PHONE_FORMAT = previousFormat;
     }
   });
 

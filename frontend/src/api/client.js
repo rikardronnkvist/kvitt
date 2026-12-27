@@ -108,7 +108,9 @@ async function request(url, options = {}, responseType = 'json') {
         cause,
       }));
     }
-    throw new Error(message);
+    const error = new Error(message);
+    error.status = response.status;
+    throw error;
   }
 
   if (responseType === 'blob') {
