@@ -4,7 +4,7 @@ import express from 'express';
 import cors from 'cors';
 import { rateLimit } from 'express-rate-limit';
 import { initializeDatabase } from './db/database.js';
-import { getPublicSettings, getRegistrationAccessToken } from './utils/settings.js';
+import { getPublicSettings } from './utils/settings.js';
 import { getCorsAllowedOrigins, getFrontendPublicOrigin, validatePublicOrigins } from './utils/public-origin.js';
 import { configureLocalTripp, isDevboxEnabled } from './utils/devbox-mode.js';
 import authRoutes from './routes/auth.js';
@@ -18,6 +18,7 @@ import { mountTrippRoutes } from './routes/tripp.js';
 import oauthRoutes, { oauthApiRouter, oauthMetadataRouter } from './routes/oauth.js';
 import { avatarDirectory, ensureAvatarDirectory } from './utils/avatar.js';
 import { avatarIconDirectory } from './utils/avatar-icons.js';
+import { getSetupRegistrationUrl } from './utils/setup-registration.js';
 import { configureTrustProxy } from './utils/trust-proxy.js';
 import errorHandler from './middleware/error-handler.js';
 import { startLinkCleanup } from './utils/link-cleanup.js';
@@ -85,15 +86,6 @@ function getSafeRegisterQuery(originalUrl) {
   }
 
   return '';
-}
-
-function getRegistrationUrl() {
-  const token = getRegistrationAccessToken();
-  if (!token) {
-    return null;
-  }
-
-  return `${getFrontendPublicOrigin()}/register?${encodeURIComponent(token)}`;
 }
 
 function isSensitiveAuthAttempt(req) {
@@ -199,7 +191,7 @@ app.listen(port, () => {
   console.log(`Kvitt backend v${version} listening on port ${port}`);
   console.log(`Backend mode: ${isDevMode ? 'development' : 'production'}`);
   console.log(`Tripp module: ${trippEnabled ? 'enabled' : 'disabled'}`);
-  const registrationUrl = getRegistrationUrl();
+  const registrationUrl = getSetupRegistrationUrl();
   if (registrationUrl) {
     console.log(`Registration URL: ${registrationUrl}`);
   }

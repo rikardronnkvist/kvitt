@@ -29,6 +29,8 @@ PORT=3001 npm start
 
 Ange tillåtna browser-origins som en kommaseparerad miljövariabel i `MCP_ALLOWED_ORIGINS`. För server-till-server-klienter behövs normalt ingen Origin-header.
 
+`TRUST_PROXY` anger vilka proxyadresser som servern litar på när den läser `X-Forwarded-For`, i samma format som för backend. Standardvärdet `loopback, linklocal, uniquelocal` passar när Traefik når tjänsten via ett internt nät.
+
 Verktyg: `whoami`, `list_groups`, `get_group`, `search_users`, `create_group`, `add_group_member`, `add_placeholder_member`, `list_expense_categories`, `list_expenses`, `list_settlements`, `get_balances`, `create_expense`, `update_expense`, `delete_expense`, `list_trips`, `list_trip_lists`, `create_trip_list`, `add_trip_list_item`, `add_trip_list_items`, `list_places`, `resolve_place` och `add_place`. Belopp anges som hela valutaenheter; skrivverktygen för utgifter kräver `expenses:write` och gruppverktygen (`create_group`, `add_group_member`, `add_placeholder_member`) kräver `groups:write`.
 
 Använd `list_trips` och `list_trip_lists` för att hitta rätt resa och lista. `create_trip_list` skapar en lista, `add_trip_list_item` lägger till en sak och `add_trip_list_items` lägger till flera saker i ordning. Listnamn och saker får vara högst 64 tecken. Om ett anrop för flera saker misslyckas avbryts det och svaret anger tillagda saker, saken vars utfall är okänt och saker som inte har försökt läggas till. Kontrollera listan innan ett nytt försök för att undvika dubbletter.

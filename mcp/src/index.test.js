@@ -362,6 +362,19 @@ test('resolves a Google Maps link and adds a place with the caller token', async
   assert.deepEqual(tripRequests[0].body, { input: url });
 });
 
+test('rate limits each client behind the proxy separately', async () => {
+  const remaining = async (forwardedFor) => {
+    const response = await fetch(`${mcpUrl}/mcp`, { method: 'POST', headers: { 'X-Forwarded-For': forwardedFor } });
+    return Number(response.headers.get('ratelimit').match(/remaining=(\d+)/u)[1]);
+  };
+
+  const first = await remaining('198.51.100.10');
+  assert.equal(await remaining('198.51.100.10'), first - 1);
+  assert.equal(await remaining('198.51.100.11'), first);
+  // A client cannot pick its own key: only the address added by the trusted proxy counts.
+  assert.equal(await remaining('192.0.2.66, 198.51.100.10'), first - 2);
+});
+
 test('serves protected resource metadata at both RFC 9728 paths', async () => {
   const pathMetadata = await fetch(`${mcpUrl}/.well-known/oauth-protected-resource/mcp`);
   const rootMetadata = await fetch(`${mcpUrl}/.well-known/oauth-protected-resource`);

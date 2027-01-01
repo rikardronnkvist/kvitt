@@ -633,6 +633,8 @@ const app = express();
 const sessions = new Map();
 
 app.disable('x-powered-by');
+// Same default as the backend: rate limits must see the client behind Traefik, not Traefik itself.
+app.set('trust proxy', process.env.TRUST_PROXY?.trim() || 'loopback, linklocal, uniquelocal');
 app.use(express.json({ limit: '256kb' }));
 const mcpRateLimit = rateLimit({
   windowMs: 60_000,

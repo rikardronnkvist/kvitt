@@ -7,6 +7,7 @@ services:
       MCP_RESOURCE_URL: ${MCP_RESOURCE_URL:-https://${MCP_HOST:-kvitt.mydomain.se}/mcp}
       PORT: 3001
       MCP_ALLOWED_ORIGINS: ${MCP_ALLOWED_ORIGINS:-}
+      TRUST_PROXY: ${TRUST_PROXY:-loopback, linklocal, uniquelocal}
     networks:
       - backend
       - traefik
