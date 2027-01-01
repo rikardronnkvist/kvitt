@@ -160,6 +160,7 @@ export default function JoinTrip() {
     setError('');
     setRegistrationError('');
     setRegistrationHelp('');
+    setPasskeyFailed(false);
     try {
       const formattedPhone = settings.phone_enabled ? formatPhoneNumber(phone, settings.phone_format) : '';
       const data = devboxAvailable
