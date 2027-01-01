@@ -107,6 +107,7 @@ function isSensitiveAuthAttempt(req) {
     || authPath === '/devbox/register'
     || authPath === '/passkey/register/options'
     || authPath === '/passkey/register/verify'
+    || authPath === '/passkey/register/client-error'
     || authPath === '/passkey/login/options'
     || authPath === '/passkey/login/verify'
     || authPath === '/passkey/mine/devbox'

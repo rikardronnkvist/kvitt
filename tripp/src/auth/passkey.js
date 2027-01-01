@@ -53,6 +53,15 @@ export async function loginWithLegacyPasskey() {
   return runWithRpIdFallback(await getLegacyRpIds(), loginAttempt, isCancelError);
 }
 
+// These failures happen entirely in the browser, so the server only learns about them from this report.
+export async function reportRegistrationError(error) {
+  try {
+    await post('/api/auth/passkey/register/client-error', { name: String(error?.name || 'Error') });
+  } catch {
+    // Reporting must never hide the original error.
+  }
+}
+
 // A valid trip invite token is accepted as a registration token by the backend.
 export async function registerWithPasskey(displayName, phone, registrationToken) {
   const optionsResponse = await post('/api/auth/passkey/register/options', {
@@ -60,11 +69,18 @@ export async function registerWithPasskey(displayName, phone, registrationToken)
     phone,
     registration_token: registrationToken,
   });
-  const response = await startRegistration({ optionsJSON: optionsResponse.options });
+  let response;
+  try {
+    response = await startRegistration({ optionsJSON: optionsResponse.options });
+  } catch (error) {
+    void reportRegistrationError(error);
+    throw error;
+  }
   return post('/api/auth/passkey/register/verify', { requestId: optionsResponse.requestId, response });
 }
 
 export function getPasskeyErrorMessage(error, mode) {
+  if (mode === 'register' && error?.name === 'InvalidStateError') return t('auth.passkeyAlreadyRegistered');
   if (!isCancelError(error) && error?.message) return error.message;
   return mode === 'register' ? t('auth.passkeyRegistrationCancelled') : t('auth.passkeyLoginFailed');
 }

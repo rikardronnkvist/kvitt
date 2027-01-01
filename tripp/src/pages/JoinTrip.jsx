@@ -10,9 +10,12 @@ import PasskeyLogin from '../components/PasskeyLogin.jsx';
 import DevboxLogin from '../components/DevboxLogin.jsx';
 import QrLoginModal from '../components/QrLoginModal.jsx';
 import EmbeddedBrowserNotice from '../components/EmbeddedBrowserNotice.jsx';
+import PasskeyRegistrationHelp from '../components/PasskeyRegistrationHelp.jsx';
 import MarkdownText from '../components/MarkdownText.jsx';
 import { useTripTitle } from '../hooks/useTripTitle.js';
 import { formatRange, formatRangeDetail } from '../lib/format.js';
+import { isAppleMobile, isEmbeddedBrowser } from '../lib/embeddedBrowser.js';
+import { clearJoinDraft, loadJoinDraft, saveJoinDraft } from '../lib/joinDraft.js';
 import { getToken, setToken } from '../lib/session.js';
 import { t } from '../lib/i18n.js';
 import { formatPhoneNumber, getPhonePlaceholder, sanitizePhoneInput } from '../lib/phone.js';
@@ -79,33 +82,46 @@ export function InviteDateVotes({ options, interest, dateVotes, disabled, onChan
 export default function JoinTrip() {
   const { token } = useParams();
   const navigate = useNavigate();
+  const [draft] = useState(() => loadJoinDraft(token));
   const [invite, setInvite] = useState(null);
   const [invalid, setInvalid] = useState(false);
   const [error, setError] = useState('');
   const [registrationError, setRegistrationError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [name, setName] = useState('');
-  const [phone, setPhone] = useState('');
+  const [name, setName] = useState(draft.name);
+  const [phone, setPhone] = useState(draft.phone);
   const [settings, setSettings] = useState(null);
   const [settingsError, setSettingsError] = useState('');
   const [devboxAvailable, setDevboxAvailable] = useState(null);
   const [devboxExpanded, setDevboxExpanded] = useState(false);
   const devboxHeadingRef = useRef(null);
   const [loggedIn, setLoggedIn] = useState(Boolean(getToken()));
-  const [interest, setInterest] = useState(null);
-  const [dateVotes, setDateVotes] = useState({});
+  const [interest, setInterest] = useState(draft.interest);
+  const [dateVotes, setDateVotes] = useState(draft.dateVotes);
   const [qrLoginOpen, setQrLoginOpen] = useState(false);
   const [passkeyFailed, setPasskeyFailed] = useState(false);
-  const interestRef = useRef(null);
-  const dateVotesRef = useRef({});
+  const [registrationHelp, setRegistrationHelp] = useState('');
+  const interestRef = useRef(draft.interest);
+  const dateVotesRef = useRef(draft.dateVotes);
 
   useTripTitle(invite?.name);
 
   useEffect(() => {
     get(`/api/trip-invites/${encodeURIComponent(token)}`)
-      .then((data) => setInvite(data.trip))
+      .then((data) => {
+        // A restored draft can hold votes for date options that have been removed since.
+        const optionIds = new Set(data.trip.date_options.map((option) => String(option.id)));
+        const votes = Object.fromEntries(Object.entries(dateVotesRef.current).filter(([id]) => optionIds.has(id)));
+        dateVotesRef.current = votes;
+        setDateVotes(votes);
+        setInvite(data.trip);
+      })
       .catch(() => setInvalid(true));
   }, [token]);
+
+  useEffect(() => {
+    saveJoinDraft(token, { name, phone, interest, dateVotes });
+  }, [token, name, phone, interest, dateVotes]);
 
   useEffect(() => {
     if (loggedIn) return undefined;
@@ -127,6 +143,7 @@ export default function JoinTrip() {
       const date_votes = answer === 'no' ? [] : Object.entries(dateVotesRef.current)
         .map(([option_id, vote]) => ({ option_id: Number(option_id), answer: vote }));
       const result = await post(`/api/trip-invites/${encodeURIComponent(token)}/accept`, { interest: answer, date_votes });
+      clearJoinDraft(token);
       navigate(`/trips/${encodeURIComponent(result.trip_slug)}`, { replace: true });
     } catch (err) {
       setError(err.message);
@@ -143,6 +160,7 @@ export default function JoinTrip() {
     setBusy(true);
     setError('');
     setRegistrationError('');
+    setRegistrationHelp('');
     try {
       const formattedPhone = settings.phone_enabled ? formatPhoneNumber(phone, settings.phone_format) : '';
       const data = devboxAvailable
@@ -153,7 +171,13 @@ export default function JoinTrip() {
       await accept(interestRef.current);
     } catch (err) {
       setRegistrationError(getPasskeyErrorMessage(err, 'register'));
-      if (!devboxAvailable && !err.status) setPasskeyFailed(true);
+      if (!devboxAvailable && !err.status) {
+        if (err.name === 'NotAllowedError' && isAppleMobile(navigator) && !isEmbeddedBrowser(navigator.userAgent)) {
+          setRegistrationHelp(err.name);
+        } else if (err.name !== 'InvalidStateError') {
+          setPasskeyFailed(true);
+        }
+      }
       setBusy(false);
     }
   };
@@ -236,8 +260,9 @@ export default function JoinTrip() {
                 )}
                 <ErrorText message={settingsError} />
                 <ErrorText message={registrationError} />
+                {registrationHelp && <PasskeyRegistrationHelp errorName={registrationHelp} />}
                 <button type="submit" className="btn-secondary flex items-center justify-center gap-2" disabled={busy || !interest || name.trim().length < 3 || !settings || devboxAvailable === null}>
-                  <UserPlus size={16} aria-hidden="true" />{t(devboxAvailable ? 'auth.createDevboxAccount' : 'auth.createAccount')}
+                  <UserPlus size={16} aria-hidden="true" />{t(devboxAvailable ? 'auth.createDevboxAccount' : registrationHelp ? 'auth.retryCreateAccount' : 'auth.createAccount')}
                 </button>
               </form>
             </>
