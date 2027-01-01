@@ -45,6 +45,7 @@ it('logs the error name and a bounded user agent, and nothing else from the clie
   expect(line).not.toContain('secret-token');
   const entry = JSON.parse(line);
   expect(entry).toMatchObject({ event: 'passkey.register.client_error', name: 'NotAllowedError' });
+  expect(entry.host).toBe(new URL(url).host);
   expect(entry.user_agent).toHaveLength(300);
 });
 

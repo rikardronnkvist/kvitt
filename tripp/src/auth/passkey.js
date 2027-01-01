@@ -1,5 +1,6 @@
 import { browserSupportsWebAuthn, startAuthentication, startRegistration } from '@simplewebauthn/browser';
 import { get, post } from '../api/client.js';
+import { isAppleMobile, isEmbeddedBrowser } from '../lib/embeddedBrowser.js';
 import { t } from '../lib/i18n.js';
 import { runWithRpIdFallback } from '../lib/passkeyFallback.js';
 
@@ -77,6 +78,13 @@ export async function registerWithPasskey(displayName, phone, registrationToken)
     throw error;
   }
   return post('/api/auth/passkey/register/verify', { requestId: optionsResponse.requestId, response });
+}
+
+// On iOS in a regular browser, the likely cause is the chosen passkey provider, not the browser.
+export function needsAppleRegistrationHelp(error) {
+  return error?.name === 'NotAllowedError'
+    && isAppleMobile(navigator)
+    && !isEmbeddedBrowser(navigator.userAgent, { standalone: navigator.standalone === true });
 }
 
 export function getPasskeyErrorMessage(error, mode) {

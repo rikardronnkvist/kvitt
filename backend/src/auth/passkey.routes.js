@@ -103,6 +103,7 @@ router.post('/register/client-error', (req, res) => {
   console.warn(JSON.stringify({
     event: 'passkey.register.client_error',
     name: parsed.data.name,
+    host: String(req.get('host') || '').slice(0, 100),
     user_agent: String(req.get('user-agent') || '').slice(0, 300),
   }));
   return res.status(204).send();

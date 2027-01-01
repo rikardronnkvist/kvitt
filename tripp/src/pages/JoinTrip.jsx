@@ -3,7 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { CalendarDays, QrCode, UserPlus } from 'lucide-react';
 import Logo from '../components/Logo.jsx';
 import { get, post } from '../api/client.js';
-import { getPasskeyErrorMessage, registerWithPasskey } from '../auth/passkey.js';
+import { getPasskeyErrorMessage, needsAppleRegistrationHelp, registerWithPasskey } from '../auth/passkey.js';
 import ErrorText from '../components/ErrorText.jsx';
 import AnswerButtons from '../components/AnswerButtons.jsx';
 import PasskeyLogin from '../components/PasskeyLogin.jsx';
@@ -14,7 +14,6 @@ import PasskeyRegistrationHelp from '../components/PasskeyRegistrationHelp.jsx';
 import MarkdownText from '../components/MarkdownText.jsx';
 import { useTripTitle } from '../hooks/useTripTitle.js';
 import { formatRange, formatRangeDetail } from '../lib/format.js';
-import { isAppleMobile, isEmbeddedBrowser } from '../lib/embeddedBrowser.js';
 import { clearJoinDraft, loadJoinDraft, saveJoinDraft } from '../lib/joinDraft.js';
 import { getToken, setToken } from '../lib/session.js';
 import { t } from '../lib/i18n.js';
@@ -172,7 +171,7 @@ export default function JoinTrip() {
     } catch (err) {
       setRegistrationError(getPasskeyErrorMessage(err, 'register'));
       if (!devboxAvailable && !err.status) {
-        if (err.name === 'NotAllowedError' && isAppleMobile(navigator) && !isEmbeddedBrowser(navigator.userAgent)) {
+        if (needsAppleRegistrationHelp(err)) {
           setRegistrationHelp(err.name);
         } else if (err.name !== 'InvalidStateError') {
           setPasskeyFailed(true);
