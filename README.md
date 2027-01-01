@@ -89,7 +89,7 @@ Policy:
 | `PORT` | `backend` | `3000` | Backend HTTP port inside the backend container or during local backend development. |
 | `FRONTEND_PORT` | Compose (host) | `8080` | Host port mapped to the frontend container. |
 | `DB_PATH` | `backend` | `/app/data/kvitt.db` | SQLite database path used by the backend. |
-| `TRUST_PROXY` | `backend` | `loopback, linklocal, uniquelocal` | Comma-separated Express proxy IPs/subnets trusted while resolving forwarding headers. The default supports the internal Traefik → nginx → backend path and direct local requests. Keep the backend private and, where possible, replace the defaults with the exact nginx and Traefik network CIDRs/addresses; never use a numeric hop count or `true`. |
+| `TRUST_PROXY` | `backend`, `mcp` | `loopback, linklocal, uniquelocal` | Comma-separated Express proxy IPs/subnets trusted while resolving forwarding headers. The default supports the internal Traefik → nginx → backend path and direct local requests. Keep the backend private and, where possible, replace the defaults with the exact nginx and Traefik network CIDRs/addresses; never use a numeric hop count or `true`. |
 | `OAUTH_CIMD_ALLOW_PRIVATE` | `backend` | `false` | Allows CIMD metadata on private IPs only when exactly `true`. Leave disabled in production; this is intended only for isolated local development. DNS results are still pinned for the outbound request. |
 | `PASSKEY_RP_ID` | `backend` | `localhost` | WebAuthn relying party ID. Use your domain in production. |
 | `PASSKEY_RP_NAME` | `backend` | `Kvitt` | Displayed relying party name for passkey prompts. |
@@ -207,6 +207,7 @@ Moving to an unrelated domain (a different `PASSKEY_ORIGIN` host) additionally r
 ### Registration access control
 - New account registration requires an admin-managed invite URL (`/register?<token>`).
 - The active registration link is managed in the admin panel.
+- On a new installation, the backend prints the link at startup until the first admin exists. It is not logged after that.
 
 ### Phone numbers and Swish
 - Phone numbers are controlled by `KVITT_PHONE_ENABLED` and are enabled by default.

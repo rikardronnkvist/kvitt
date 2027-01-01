@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Fixed
+- Rate limit each MCP client separately behind a reverse proxy, instead of counting all clients as one. Set `TRUST_PROXY` for the MCP service if the proxy is not on a private network.
+
+### Security
+- Stop logging the registration link at startup once an admin exists. Reset the link in the admin panel if others can read your old logs.
+
 ## 1.4.15 - 2027-01-01
 
 ### Added
