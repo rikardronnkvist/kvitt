@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.4.16 - 2027-01-01
+
 ### Fixed
 - Rate limit each MCP client separately behind a reverse proxy, instead of counting all clients as one. Set `TRUST_PROXY` for the MCP service if the proxy is not on a private network.
 
