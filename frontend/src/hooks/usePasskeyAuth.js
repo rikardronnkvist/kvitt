@@ -5,16 +5,19 @@ import {
   getPasskeyErrorMessage,
   loginWithLegacyPasskey,
   loginWithPasskey,
+  needsAppleRegistrationHelp,
   registerWithPasskey,
 } from '../auth/passkey.js';
 import { t } from '../lib/i18n.js';
 import { post } from '../api/client.js';
+import { clearRegisterDraft } from '../lib/registerDraft.js';
 import { navigateAfterLogin } from '../lib/postLoginNavigation.js';
 
 export function usePasskeyAuth({ navigate, setError }) {
   const [passkeyLoading, setPasskeyLoading] = useState(false);
   const [passkeySupported, setPasskeySupported] = useState(true);
   const [passkeyFailed, setPasskeyFailed] = useState(false);
+  const [registrationHelp, setRegistrationHelp] = useState('');
   const [legacyPasskeyAvailable, setLegacyPasskeyAvailable] = useState(false);
 
   useEffect(() => {
@@ -64,14 +67,17 @@ export function usePasskeyAuth({ navigate, setError }) {
 
     setError('');
     setPasskeyFailed(false);
+    setRegistrationHelp('');
     setPasskeyLoading(true);
     try {
       const data = devboxAvailable
         ? await post('/api/auth/devbox/register', { displayName, phone, registration_token: registrationToken })
         : await registerWithPasskey(displayName, phone, registrationToken);
+      clearRegisterDraft(registrationToken);
       finishAuth(data);
     } catch (error) {
-      if (!error.status) setPasskeyFailed(true);
+      if (needsAppleRegistrationHelp(error)) setRegistrationHelp(error.name);
+      else if (!error.status && error.name !== 'InvalidStateError') setPasskeyFailed(true);
       setError(getPasskeyErrorMessage(error, 'register'));
     } finally {
       setPasskeyLoading(false);
@@ -103,6 +109,7 @@ export function usePasskeyAuth({ navigate, setError }) {
   return {
     passkeyLoading,
     passkeyFailed,
+    registrationHelp,
     legacyPasskeyAvailable,
     handlePasskeySignup,
     handlePasskeyLogin,

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { isEmbeddedBrowser } from './embeddedBrowser.js';
+import { isAppleMobile, isEmbeddedBrowser } from './embeddedBrowser.js';
 
 test('recognizes known embedded browsers on iOS and Android', () => {
   for (const userAgent of [
@@ -30,4 +30,11 @@ test('recognizes an unbranded iOS webview but excludes standalone apps', () => {
   const userAgent = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148';
   assert.equal(isEmbeddedBrowser(userAgent), true);
   assert.equal(isEmbeddedBrowser(userAgent, { standalone: true }), false);
+});
+
+test('recognizes iPhone and iPad but not Mac or Android', () => {
+  assert.equal(isAppleMobile({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 27_0_1 like Mac OS X)', maxTouchPoints: 5 }), true);
+  assert.equal(isAppleMobile({ userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', maxTouchPoints: 5 }), true);
+  assert.equal(isAppleMobile({ userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', maxTouchPoints: 0 }), false);
+  assert.equal(isAppleMobile({ userAgent: 'Mozilla/5.0 (Linux; Android 15)', maxTouchPoints: 5 }), false);
 });

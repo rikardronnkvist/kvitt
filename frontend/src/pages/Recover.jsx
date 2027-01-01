@@ -1,22 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { startRegistration } from '@simplewebauthn/browser';
 import { post } from '../api/client.js';
-import { getPasskeyErrorMessage } from '../auth/passkey.js';
+import { getPasskeyErrorMessage, needsAppleRegistrationHelp, startRegistrationCompat } from '../auth/passkey.js';
 import { t } from '../lib/i18n.js';
 import ErrorMessage from '../components/ErrorMessage.jsx';
+import PasskeyRegistrationHelp from '../components/PasskeyRegistrationHelp.jsx';
 import { navigateAfterLogin } from '../lib/postLoginNavigation.js';
-
-function startRegistrationCompat(optionsJSON) {
-  try {
-    return startRegistration({ optionsJSON });
-  } catch (error) {
-    if (error instanceof TypeError) {
-      return startRegistration(optionsJSON);
-    }
-    throw error;
-  }
-}
 
 export function RecoveryDetails({ details, confirmed, onConfirm }) {
   if (!details?.confirmation_required) return null;
@@ -54,6 +43,7 @@ export default function Recover() {
   const [loading, setLoading] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState('');
+  const [registrationHelp, setRegistrationHelp] = useState('');
   const [details, setDetails] = useState(null);
   const [detailsLoading, setDetailsLoading] = useState(true);
   const [confirmed, setConfirmed] = useState(false);
@@ -80,6 +70,7 @@ export default function Recover() {
 
   const handleRecover = async () => {
     setError('');
+    setRegistrationHelp('');
     setLoading(true);
     let registering = false;
     try {
@@ -102,6 +93,7 @@ export default function Recover() {
       setDone(true);
       setTimeout(() => navigateAfterLogin(navigate), 1500);
     } catch (err) {
+      if (registering && needsAppleRegistrationHelp(err)) setRegistrationHelp(err.name);
       setError(registering ? getPasskeyErrorMessage(err, 'register') : (err?.message || t('common.genericError')));
     } finally {
       setLoading(false);
@@ -130,6 +122,7 @@ export default function Recover() {
         </div>
 
         <ErrorMessage message={error} />
+        {registrationHelp && <PasskeyRegistrationHelp errorName={registrationHelp} />}
 
         {details?.devbox_available && <p className="text-sm text-[var(--text-secondary)]">{t('recover.devboxNotice')}</p>}
         <RecoveryDetails details={details} confirmed={confirmed} onConfirm={setConfirmed} />

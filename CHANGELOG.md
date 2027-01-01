@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Added
+- Help iPhone and iPad users save their passkey in Passwords when registration in Kvitt or Tripp fails, for example because iOS opened Microsoft Authenticator.
+- Log the error name, host and browser when passkey registration fails.
+
+### Changed
+- Keep the name on the Kvitt registration page, and the name and answers on the Tripp invitation page, if the browser reloads the tab before registration is complete.
+
 ## 1.4.14 - 2026-12-27
 
 ### Added

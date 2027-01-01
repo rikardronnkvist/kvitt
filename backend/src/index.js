@@ -101,12 +101,14 @@ function isSensitiveAuthAttempt(req) {
     return false;
   }
 
-  const authPath = req.path || '';
+  // Express routes ignore case and a trailing slash, so the limiter must too.
+  const authPath = (req.path || '').toLowerCase().replace(/\/$/u, '');
   return (
     authPath === '/devbox/login'
     || authPath === '/devbox/register'
     || authPath === '/passkey/register/options'
     || authPath === '/passkey/register/verify'
+    || authPath === '/passkey/register/client-error'
     || authPath === '/passkey/login/options'
     || authPath === '/passkey/login/verify'
     || authPath === '/passkey/mine/devbox'

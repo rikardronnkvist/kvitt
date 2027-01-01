@@ -5,6 +5,7 @@ import { get, post } from '../api/client.js';
 import PasskeyButton from '../components/PasskeyButton.jsx';
 import ErrorMessage from '../components/ErrorMessage.jsx';
 import EmbeddedBrowserNotice from '../components/EmbeddedBrowserNotice.jsx';
+import PasskeyRegistrationHelp from '../components/PasskeyRegistrationHelp.jsx';
 import QrScannerModal from '../components/QrScannerModal.jsx';
 import QrLoginModal from '../components/QrLoginModal.jsx';
 import { usePasskeyAuth } from '../hooks/usePasskeyAuth.js';
@@ -13,10 +14,9 @@ import { useAppSettings } from '../hooks/useAppSettings.js';
 import { applyThemePreference, getStoredThemePreference, getSystemTheme } from '../lib/theme.js';
 import { extractInviteToken } from '../lib/inviteToken.js';
 import { extractQrLoginPath } from '../lib/qrCode.js';
+import { loadRegisterDraft, saveRegisterDraft } from '../lib/registerDraft.js';
 import { t } from '../lib/i18n.js';
 import { getInviteTokenFromSearch, navigateAfterLogin, rememberAccountDestination } from '../lib/postLoginNavigation.js';
-
-const registerInitialState = { full_name: '', phone: '' };
 
 function parseRegistrationToken(search) {
   const raw = search.startsWith('?') ? search.slice(1) : '';
@@ -188,6 +188,7 @@ function RegisterSection({
   hasValidRegisterName,
   passkeyLoading,
   devboxAvailable,
+  retry,
   onPasskeySignup,
 }) {
   return (
@@ -225,7 +226,7 @@ function RegisterSection({
       ) : null}
       <div className="space-y-4">
         <PasskeyButton
-          label={t(devboxAvailable ? 'auth.signupDevbox' : 'auth.signupPasskey')}
+          label={t(devboxAvailable ? 'auth.signupDevbox' : retry ? 'auth.retrySignup' : 'auth.signupPasskey')}
           loadingLabel={t('auth.startPasskey')}
           loading={passkeyLoading}
           disabled={isBusy || !hasValidRegistrationToken || !hasValidRegisterName}
@@ -341,7 +342,7 @@ export default function Login() {
   const isRegisterRoute = useMemo(() => location.pathname === '/register', [location.pathname]);
   const registrationToken = useMemo(() => parseRegistrationToken(location.search), [location.search]);
   const inviteToken = getInviteTokenFromSearch(location.search);
-  const [registerForm, setRegisterForm] = useState(registerInitialState);
+  const [registerForm, setRegisterForm] = useState(() => ({ phone: '', ...loadRegisterDraft(registrationToken) }));
   const [devboxLoginLoading, setDevboxLoginLoading] = useState(false);
   const [devboxExpanded, setDevboxExpanded] = useState(false);
   const devboxHeadingRef = useRef(null);
@@ -360,6 +361,7 @@ export default function Login() {
   const {
     passkeyLoading,
     passkeyFailed,
+    registrationHelp,
     legacyPasskeyAvailable,
     handlePasskeySignup,
     handlePasskeyLogin,
@@ -371,6 +373,10 @@ export default function Login() {
     setDevboxExpanded(true);
     devboxHeadingRef.current?.focus();
   };
+
+  useEffect(() => {
+    if (isRegisterMode && registrationToken) saveRegisterDraft(registrationToken, registerForm);
+  }, [isRegisterMode, registrationToken, registerForm]);
 
   useEffect(() => {
     rememberAccountDestination(location.search);
@@ -475,6 +481,7 @@ export default function Login() {
               hasValidRegisterName={hasValidRegisterName}
               passkeyLoading={passkeyLoading}
               devboxAvailable={devboxAvailable}
+              retry={Boolean(registrationHelp)}
               onPasskeySignup={onPasskeySignup}
             />
           ) : (
@@ -491,6 +498,7 @@ export default function Login() {
           )}
 
           <ErrorMessage message={error} />
+          {isRegisterMode && registrationHelp && <PasskeyRegistrationHelp errorName={registrationHelp} formSaved />}
 
           <AuthFooter
             isRegisterMode={isRegisterMode}

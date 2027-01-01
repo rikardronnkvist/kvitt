@@ -28,6 +28,14 @@ export const registerOptionsSchema = z.object({
   registration_token: z.string().trim().min(1),
 });
 
+// Only known error names are logged: the endpoint is public, so free text could fill or forge log lines.
+const clientErrorSchema = z.object({
+  name: z.enum([
+    'AbortError', 'ConstraintError', 'InvalidStateError', 'NotAllowedError', 'NotReadableError',
+    'NotSupportedError', 'SecurityError', 'TypeError', 'UnknownError',
+  ]).catch('other'),
+});
+
 const verifyRegistrationSchema = z.object({
   requestId: z.string().uuid(),
   response: z.record(z.unknown()),
@@ -84,6 +92,21 @@ router.post('/register/verify', async (req, res, next) => {
   } catch (error) {
     return next(error);
   }
+});
+
+router.post('/register/client-error', (req, res) => {
+  const parsed = clientErrorSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: passkeyMessages.invalidRegistration });
+  }
+
+  console.warn(JSON.stringify({
+    event: 'passkey.register.client_error',
+    name: parsed.data.name,
+    host: String(req.get('host') || '').slice(0, 100),
+    user_agent: String(req.get('user-agent') || '').slice(0, 300),
+  }));
+  return res.status(204).send();
 });
 
 router.get('/mine', requireAuth, (req, res, next) => {

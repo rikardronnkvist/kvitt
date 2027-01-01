@@ -1,5 +1,6 @@
 import { browserSupportsWebAuthn, startAuthentication, startRegistration } from '@simplewebauthn/browser';
 import { del, get, post, put } from '../api/client.js';
+import { isAppleMobile, isEmbeddedBrowser } from '../lib/embeddedBrowser.js';
 import { t } from '../lib/i18n.js';
 import { runWithRpIdFallback } from '../lib/passkeyFallback.js';
 
@@ -9,13 +10,27 @@ function isCancelError(error) {
     || String(error?.message || '').toLowerCase().includes('cancel');
 }
 
-async function startRegistrationCompat(optionsJSON) {
+// These failures happen entirely in the browser, so the server only learns about them from this report.
+export async function reportRegistrationError(error) {
   try {
-    return await startRegistration({ optionsJSON });
-  } catch (error) {
-    if (error instanceof TypeError) {
-      return startRegistration(optionsJSON);
+    await post('/api/auth/passkey/register/client-error', { name: String(error?.name || 'Error') });
+  } catch {
+    // Reporting must never hide the original error.
+  }
+}
+
+export async function startRegistrationCompat(optionsJSON) {
+  try {
+    try {
+      return await startRegistration({ optionsJSON });
+    } catch (error) {
+      if (error instanceof TypeError) {
+        return await startRegistration(optionsJSON);
+      }
+      throw error;
     }
+  } catch (error) {
+    void reportRegistrationError(error);
     throw error;
   }
 }
@@ -120,7 +135,15 @@ export async function loginWithLegacyPasskey() {
   return runWithRpIdFallback(legacyRpIds, loginAttempt, isCancelError);
 }
 
+// On iOS in a regular browser, the likely cause is the chosen passkey provider, not the browser.
+export function needsAppleRegistrationHelp(error) {
+  return error?.name === 'NotAllowedError'
+    && isAppleMobile(navigator)
+    && !isEmbeddedBrowser(navigator.userAgent, { standalone: navigator.standalone === true });
+}
+
 export function getPasskeyErrorMessage(error, mode) {
+  if (mode === 'register' && error?.name === 'InvalidStateError') return t('auth.passkeyAlreadyRegistered');
   if (isCancelError(error)) {
     return mode === 'register' ? t('auth.passkeyRegistrationCancelled') : t('auth.passkeyLoginFailed');
   }
