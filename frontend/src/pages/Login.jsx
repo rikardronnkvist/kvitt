@@ -342,7 +342,7 @@ export default function Login() {
   const isRegisterRoute = useMemo(() => location.pathname === '/register', [location.pathname]);
   const registrationToken = useMemo(() => parseRegistrationToken(location.search), [location.search]);
   const inviteToken = getInviteTokenFromSearch(location.search);
-  const [registerForm, setRegisterForm] = useState(() => loadRegisterDraft(registrationToken));
+  const [registerForm, setRegisterForm] = useState(() => ({ phone: '', ...loadRegisterDraft(registrationToken) }));
   const [devboxLoginLoading, setDevboxLoginLoading] = useState(false);
   const [devboxExpanded, setDevboxExpanded] = useState(false);
   const devboxHeadingRef = useRef(null);

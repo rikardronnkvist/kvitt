@@ -3,7 +3,7 @@ import { afterEach, beforeEach, test } from 'node:test';
 import { clearJoinDraft, loadJoinDraft, saveJoinDraft } from './joinDraft.js';
 
 const original = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage');
-const empty = { name: '', phone: '', interest: null, dateVotes: {} };
+const empty = { name: '', interest: null, dateVotes: {} };
 let store;
 
 function stubStorage(value) {
@@ -25,7 +25,7 @@ afterEach(() => {
 });
 
 test('restores a draft for its own invitation only, until it is cleared', () => {
-  const draft = { name: 'Anna Berg', phone: '070', interest: 'yes', dateVotes: { 1: 'maybe' } };
+  const draft = { name: 'Anna Berg', interest: 'yes', dateVotes: { 1: 'maybe' } };
   saveJoinDraft('a', draft);
   assert.deepEqual(loadJoinDraft('a'), draft);
   assert.deepEqual(loadJoinDraft('b'), empty);

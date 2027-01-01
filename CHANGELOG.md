@@ -7,7 +7,7 @@
 - Log the error name, host and browser when passkey registration fails.
 
 ### Changed
-- Keep what the user has entered on the Kvitt registration page and Tripp invitation page if the browser reloads the tab before registration is complete.
+- Keep the name on the Kvitt registration page, and the name and answers on the Tripp invitation page, if the browser reloads the tab before registration is complete.
 
 ## 1.4.14 - 2026-12-27
 

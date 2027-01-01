@@ -88,7 +88,7 @@ export default function JoinTrip() {
   const [registrationError, setRegistrationError] = useState('');
   const [busy, setBusy] = useState(false);
   const [name, setName] = useState(draft.name);
-  const [phone, setPhone] = useState(draft.phone);
+  const [phone, setPhone] = useState('');
   const [settings, setSettings] = useState(null);
   const [settingsError, setSettingsError] = useState('');
   const [devboxAvailable, setDevboxAvailable] = useState(null);
@@ -108,9 +108,9 @@ export default function JoinTrip() {
   useEffect(() => {
     get(`/api/trip-invites/${encodeURIComponent(token)}`)
       .then((data) => {
-        // A restored draft can hold votes for date options that have been removed since.
+        // Date options can be removed after a draft was saved, and a single option takes no votes.
         const optionIds = new Set(data.trip.date_options.map((option) => String(option.id)));
-        const votes = Object.fromEntries(Object.entries(dateVotesRef.current).filter(([id]) => optionIds.has(id)));
+        const votes = optionIds.size < 2 ? {} : Object.fromEntries(Object.entries(dateVotesRef.current).filter(([id]) => optionIds.has(id)));
         dateVotesRef.current = votes;
         setDateVotes(votes);
         setInvite(data.trip);
@@ -119,8 +119,8 @@ export default function JoinTrip() {
   }, [token]);
 
   useEffect(() => {
-    saveJoinDraft(token, { name, phone, interest, dateVotes });
-  }, [token, name, phone, interest, dateVotes]);
+    saveJoinDraft(token, { name, interest, dateVotes });
+  }, [token, name, interest, dateVotes]);
 
   useEffect(() => {
     if (loggedIn) return undefined;

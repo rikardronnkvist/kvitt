@@ -3,7 +3,7 @@ import { afterEach, beforeEach, test } from 'node:test';
 import { clearRegisterDraft, loadRegisterDraft, saveRegisterDraft } from './registerDraft.js';
 
 const original = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage');
-const empty = { full_name: '', phone: '' };
+const empty = { full_name: '' };
 let store;
 
 function stubStorage(value) {
@@ -25,16 +25,16 @@ afterEach(() => {
 });
 
 test('restores a draft for its own registration link only, until it is cleared', () => {
-  const draft = { full_name: 'Anna Berg', phone: '070' };
-  saveRegisterDraft('a', draft);
-  assert.deepEqual(loadRegisterDraft('a'), draft);
+  saveRegisterDraft('a', { full_name: 'Anna Berg', phone: '070' });
+  assert.doesNotMatch([...store.values()].join(), /070/u);
+  assert.deepEqual(loadRegisterDraft('a'), { full_name: 'Anna Berg' });
   assert.deepEqual(loadRegisterDraft('b'), empty);
   clearRegisterDraft('a');
   assert.deepEqual(loadRegisterDraft('a'), empty);
 });
 
 test('ignores malformed drafts and unavailable storage', () => {
-  for (const value of ['{', 'null', '"text"', '{"full_name":1,"phone":[]}']) {
+  for (const value of ['{', 'null', '"text"', '{"full_name":1}']) {
     store.set('kvitt_register_draft:a', value);
     assert.deepEqual(loadRegisterDraft('a'), empty, value);
   }

@@ -69,7 +69,7 @@
     "registrationHelpStepSettings": "Öppna Inställningar → Allmänt → Autofyll och lösenord.",
     "registrationHelpStepPasswords": "Slå på Lösenord.",
     "registrationHelpStepRetry": "Kom tillbaka hit och försök igen. Välj Lösenord om du får frågan var passkeyn ska sparas.",
-    "registrationHelpKept": "Det du har fyllt i finns kvar.",
+    "registrationHelpKept": "Ditt namn finns kvar.",
     "registrationHelpAuthenticatorTitle": "Kommer Authenticator upp ändå?",
     "registrationHelpAuthenticator": "Stäng av Authenticator i samma lista, skapa passkeyn och slå sedan på Authenticator igen.",
     "registrationHelpStillFailingTitle": "Fungerar det fortfarande inte?",
